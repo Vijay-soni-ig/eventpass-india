@@ -100,12 +100,13 @@ export default function EventExhibit() {
               {floorPlans.length > 0 && (
                 <Tabs value={view} onValueChange={(value) => { setFound(null); setView(value as "map" | "list"); }}>
                   <TabsList>
-                    <TabsTrigger value="map">Map view</TabsTrigger>
-                    <TabsTrigger value="list">List view</TabsTrigger>
+                    <TabsTrigger value="map" aria-controls="exhibit-stall-choices">Map view</TabsTrigger>
+                    <TabsTrigger value="list" aria-controls="exhibit-stall-choices">List view</TabsTrigger>
                   </TabsList>
                 </Tabs>
               )}
             </div>
+            <div id="exhibit-stall-choices" className="min-w-0 space-y-4" {...(floorPlans.length > 0 ? { role: "tabpanel", "aria-label": view === "map" ? "Stalls on the map" : "Stalls in a list" } : {})}>
             {floorPlans.length > 0 && !floorPlansQuery.isError && !exhibitionQuery.isError && (
               <StallFinder floorPlans={floorPlans} onShow={(stallId, byKeyboard) => { setView("map"); setFound({ stallId, token: Date.now(), byKeyboard }); }} />
             )}
@@ -120,6 +121,7 @@ export default function EventExhibit() {
             ) : (
               <StallFloorPlan exhibitionId={linkedExhibitionId} hideTitle stalls={exhibition?.stalls ?? []} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
             )}
+            </div>
           </section>
 
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">

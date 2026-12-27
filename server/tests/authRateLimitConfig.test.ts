@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
-import { DEFAULT_AUTH_ATTEMPT_LIMIT, MAX_AUTH_ATTEMPT_LIMIT_OVERRIDE, resolveAuthAttemptLimit } from "../src/lib/authRateLimitConfig";
+import { DEFAULT_AUTH_ATTEMPT_LIMIT, MAX_AUTH_ATTEMPT_LIMIT_OVERRIDE, resolveAuthAttemptLimit, resolveSignInCeiling } from "../src/lib/authRateLimitConfig";
 
 test("the sign-in limit defaults to 20 attempts", () => {
   assert.equal(DEFAULT_AUTH_ATTEMPT_LIMIT, 20);
@@ -40,4 +40,17 @@ test("the login and signup limiter really uses it", () => {
   const source = fs.readFileSync(path.resolve(__dirname, "..", "src", "routes", "auth.ts"), "utf8");
   assert.match(source, /limit:\s*resolveAuthAttemptLimit\(\)/);
   assert.doesNotMatch(source, /const authRateLimit = rateLimit\(\{[^}]*limit:\s*20,/s, "no hard-coded 20 left behind");
+});
+
+test("all sign-ins together have a ceiling too, in production whatever the override says", () => {
+  assert.equal(resolveSignInCeiling({}), 600);
+  assert.equal(resolveSignInCeiling({ NODE_ENV: "production", AUTH_RATE_LIMIT_MAX: "5000" }), 600);
+  assert.equal(resolveSignInCeiling({ AUTH_RATE_LIMIT_MAX: "5000" }), 5000);
+});
+
+test("every sign-in route has both limits", () => {
+  const source = fs.readFileSync(path.resolve(__dirname, "..", "src", "routes", "auth.ts"), "utf8");
+  for (const route of ["/login", "/login/2fa", "/google", "/email-code/verify"]) {
+    assert.ok(source.includes(`router.post("${route}", signInCeiling, authRateLimit,`), route);
+  }
 });

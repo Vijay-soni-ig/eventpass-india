@@ -104,8 +104,8 @@ export function EventImageField({ id, label, hint, value, onChange, disabled: di
         <div className="space-y-3">
           <Tabs value={mode} onValueChange={(v) => setMode(v as "upload" | "link")}>
             <TabsList>
-              <TabsTrigger value="upload"><Upload className="mr-1.5 h-4 w-4" />Upload</TabsTrigger>
-              <TabsTrigger value="link"><Link2 className="mr-1.5 h-4 w-4" />From a link</TabsTrigger>
+              <TabsTrigger value="upload" aria-controls={undefined}><Upload className="mr-1.5 h-4 w-4" />Upload</TabsTrigger>
+              <TabsTrigger value="link" aria-controls={undefined}><Link2 className="mr-1.5 h-4 w-4" />From a link</TabsTrigger>
             </TabsList>
           </Tabs>
           {mode === "upload" ? (

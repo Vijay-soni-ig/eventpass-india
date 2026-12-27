@@ -72,7 +72,8 @@ const FALLBACK: RGB = [0.5, 0.5, 0.5];
 export function createThemeReader(host: HTMLElement = document.body): ThemeReader {
   const probe = document.createElement("span");
   probe.setAttribute("aria-hidden", "true");
-  probe.style.cssText = "position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;visibility:hidden";
+  // In a high-contrast mode the browser would answer with its own colours, and the whole hall would be black.
+  probe.style.cssText = "forced-color-adjust:none;position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;visibility:hidden";
   host.appendChild(probe);
   const cache = new Map<string, RGB>();
 

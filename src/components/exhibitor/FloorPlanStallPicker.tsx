@@ -197,17 +197,20 @@ export default function FloorPlanStallPicker({
   useEffect(() => {
     if (selectedId) keepMapClear(mapRef.current, detailsRef.current);
   }, [selectedId]);
+  // Opened with the keyboard: the details come after every other stall on the map, so the focus goes to them.
   const toCard = useRef(false);
   const focusToken = focus?.token;
   useEffect(() => {
     if (focusToken) showMap(mapRef.current, detailsRef.current);
+  }, [focusToken]);
+  useEffect(() => {
     if (toCard.current) detailsRef.current?.focus({ preventScroll: true });
     toCard.current = false;
-  }, [focusToken]);
+  }, [selectedId, focusToken]);
   const closeDetails = (byKeyboard: boolean) => {
     // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
     const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
-    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
+    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[data-place-jump]') ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
     setSelectedStall(null);
     back?.focus({ preventScroll: true });
   };
@@ -237,6 +240,16 @@ export default function FloorPlanStallPicker({
     if (!disabledSet.has(stall.id)) setSelectedStall(stall);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, size: Math.min(toNumber(object.width), toNumber(object.height)), token: Date.now() });
   };
+
+  // Chosen by its name instead of pressed in the picture: the camera goes there too. The same function every time, or the
+  // whole 3D hall is drawn again.
+  const jumpRef = useRef(jumpTo);
+  jumpRef.current = jumpTo;
+  const openIn3d = useCallback((stall: PublicStallSummary, byName?: boolean) => {
+    if (!byName) return setSelectedStall(stall);
+    toCard.current = true;
+    jumpRef.current(stall);
+  }, []);
 
   // A stall that the new filters hide can no longer stay selected.
   useEffect(() => {
@@ -358,7 +371,7 @@ export default function FloorPlanStallPicker({
               selectedStallId={selectedStall?.id ?? null}
               canSelect={canOpen}
               emphasis={emphasisOf}
-              onSelectStall={setSelectedStall}
+              onSelectStall={openIn3d}
               resetToken={resetToken}
               focus={focus3d}
               walk={walk}
@@ -401,7 +414,11 @@ export default function FloorPlanStallPicker({
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={(e) => (tooSmallToTap(e.currentTarget) ? jumpTo(stall) : setSelectedStall(stall))}
+                    onClick={(e) => {
+                      toCard.current = e.detail === 0;
+                      if (tooSmallToTap(e.currentTarget)) jumpTo(stall);
+                      else setSelectedStall(stall);
+                    }}
                     disabled={!opens}
                     aria-label={isMine ? `${stallAriaLabel(stall)}, your stall` : stall.heldForYou ? `${stallAriaLabel(stall)}, held for you` : stallAriaLabel(stall)}
                     aria-pressed={selectedStall?.id === stall.id}

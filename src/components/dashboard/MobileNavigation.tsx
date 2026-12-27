@@ -87,7 +87,7 @@ export function MobileNavigation({
                             cn(
                               "flex min-h-11 items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
                               isActive || (item.alsoActivePrefixes ?? []).some((prefix) => pathname.startsWith(prefix))
-                                ? "bg-primary/10 font-medium text-primary"
+                                ? "bg-primary/10 font-medium text-primary dark:text-info-ink"
                                 : "text-muted-foreground hover:bg-muted hover:text-foreground"
                             )
                           }

@@ -162,5 +162,9 @@ export default {
     require("@tailwindcss/typography"),
     // `sideways:` a phone held sideways: wide enough for two things side by side, with no height to stack them.
     ({ addVariant }) => addVariant("sideways", "@media (min-width: 600px) and (max-width: 1279px) and (max-height: 500px)"),
+    // `short:` a phone held sideways, or a page zoomed in to 400%: nothing may stay at the top and take what is left.
+    ({ addVariant }) => addVariant("short", "@media (max-height: 500px)"),
+    // `roomy:` high enough for a card at the bottom of the screen and the part of a map it is about above it.
+    ({ addVariant }) => addVariant("roomy", "@media (min-height: 600px), (min-width: 1024px) and (min-height: 560px)"),
   ],
 } satisfies Config;

@@ -44,8 +44,8 @@ export interface HallView3DProps {
   view: MapView;
   disabledStallIds?: Set<string>;
   selectedStallId: string | null;
-  /** Called with a stall the caller said can be opened. */
-  onSelectStall: (stall: PublicStallSummary) => void;
+  /** Called with a stall the caller said can be opened; `byName` when it was chosen from the list, not in the picture. */
+  onSelectStall: (stall: PublicStallSummary, byName?: boolean) => void;
   canSelect: (stall: PublicStallSummary) => boolean;
   /** Stages with a schedule: what their sign says is on, by element id, and what pressing one does. */
   stages?: { signs: ReadonlyMap<string, string | null>; selectedId: string | null; onSelect: (elementId: string) => void } | null;
@@ -380,18 +380,18 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         kind={openableStages.length > 0 ? "place" : "stall"}
         onOpen={(id) => {
           const stall = openable.find((s) => s.id === id);
-          if (stall) onSelectStall(stall);
+          if (stall) onSelectStall(stall, true);
           else stages?.onSelect(id);
         }}
       />
     )}
     {walking && <WalkPad onChange={setWalkInput} />}
     {!walking && !replay && (
-      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3">
-        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1 / ZOOM_STEP)}>
+      <div role="group" aria-label="Zoom" className="absolute bottom-3 right-3 flex flex-col gap-1 max-xl:group-data-[card=true]/plan:bottom-auto max-xl:group-data-[card=true]/plan:top-3 group-data-[covered=true]/plan:bottom-auto group-data-[covered=true]/plan:top-1/2 group-data-[covered=true]/plan:-translate-y-1/2">
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 bg-card shadow-sm md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1 / ZOOM_STEP)}>
           <ZoomIn className="w-4 h-4" />
         </Button>
-        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 md:h-8 md:w-8" aria-label="Zoom out" onClick={() => zoomBy(ZOOM_STEP)}>
+        <Button type="button" size="icon" variant="outline" className="h-11 w-11 shrink-0 bg-card shadow-sm md:h-8 md:w-8" aria-label="Zoom out" onClick={() => zoomBy(ZOOM_STEP)}>
           <ZoomOut className="w-4 h-4" />
         </Button>
       </div>
@@ -412,7 +412,7 @@ function PlaceJump({ places, kind, onOpen }: { places: Array<{ id: string; name:
         onOpen(place.id);
       }}
     >
-      <select aria-label={kind === "stall" ? "Stall to open" : "Stall or stage to open"} value={place.id} onChange={(event) => setChosen(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <select data-place-jump aria-label={kind === "stall" ? "Stall to open" : "Stall or stage to open"} value={place.id} onChange={(event) => setChosen(event.target.value)} className="h-11 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
         {places.map((p) => (
           <option key={p.id} value={p.id}>
             {p.name}
@@ -435,7 +435,7 @@ const PAD_BUTTONS = [
 function WalkPad({ onChange }: { onChange: (input: { move: number; turn: number }) => void }) {
   const release = () => onChange({ move: 0, turn: 0 });
   return (
-    <div role="group" aria-label="Walk controls" className="absolute bottom-3 right-3 grid grid-cols-3 gap-1 max-xl:group-data-[card=true]/plan:bottom-16">
+    <div role="group" aria-label="Walk controls" className="absolute bottom-3 right-3 grid grid-cols-3 gap-1 max-xl:group-data-[card=true]/plan:bottom-16 group-data-[covered=true]/plan:bottom-auto group-data-[covered=true]/plan:top-1/2 group-data-[covered=true]/plan:-translate-y-1/2">
       {PAD_BUTTONS.map(({ label, icon: Icon, input, place }) => (
         <Button
           key={label}
@@ -443,7 +443,7 @@ function WalkPad({ onChange }: { onChange: (input: { move: number; turn: number 
           size="icon"
           variant="outline"
           aria-label={label}
-          className={`h-11 w-11 shrink-0 md:h-8 md:w-8 ${place}`}
+          className={`h-11 w-11 shrink-0 bg-card shadow-sm md:h-8 md:w-8 ${place}`}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
             onChange(input);

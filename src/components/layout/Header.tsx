@@ -133,7 +133,7 @@ const Header = () => {
 
       <header
         className={cn(
-          "sticky top-0 z-50 transition-all duration-300",
+          "sticky short:relative top-0 z-50 transition-all duration-300",
           isScrolled
             ? "bg-card/95 backdrop-blur-md border-b border-border shadow-xs"
             : "bg-card border-b border-border/50"

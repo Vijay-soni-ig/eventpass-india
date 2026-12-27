@@ -194,3 +194,14 @@ test("linking an account whose email was never confirmed ends the old password a
   const login = await fetch(`${baseUrl}/api/auth/login`, { method: "POST", headers: { ...json, "X-Test-Rate-Limit-Key": `g-pre-login-${ts}` }, body: JSON.stringify({ email, password: attackerPassword }) });
   assert.equal(login.status, 401, "the password set before the email was confirmed no longer works");
 });
+
+test("people Google has vouched for do not use up the sign-in limit; tokens that fail do", async () => {
+  const key = `g-limit-${ts}`;
+  const send = (credential: string) =>
+    fetch(`${baseUrl}/api/auth/google`, { method: "POST", headers: { ...json, "X-Test-Rate-Limit-Key": key }, body: JSON.stringify({ credential }) }).then((r) => r.status);
+  const newcomer = idToken({ sub: `sub-limit-${ts}`, email: newEmail("limit") });
+  for (let i = 0; i < 22; i += 1) assert.equal(await send(newcomer), 404, `newcomer ${i + 1}`);
+  const forged = idToken({ sub: `sub-limit-${ts}`, email: newEmail("limit") }, { audience: "someone-else" });
+  for (let i = 0; i < 20; i += 1) assert.equal(await send(forged), 401, `forged ${i + 1}`);
+  assert.equal(await send(newcomer), 429);
+});

@@ -31,7 +31,8 @@ import { StallFacilities } from "@/components/floorplan/StallFacilities";
 import { StallLocationInsights } from "@/components/floorplan/StallLocationInsights";
 import { StallCompare } from '@/components/floorplan/StallCompare';
 import { StallDetailsCard } from '@/components/floorplan/StallDetailsCard';
-import { BESIDE_MAP_ON_SHORT_SCREENS, keepMapClear, showMap, tooSmallToTap } from '@/components/floorplan/mapClear';
+import { BESIDE_MAP_ON_SHORT_SCREENS, keepMapClear, keepStallClear, PLAN_ATTRIBUTE, showMap, tooSmallToTap, VISITOR_CARD_ATTRIBUTE } from '@/components/floorplan/mapClear';
+import { smoothScroll } from '@/lib/smoothScroll';
 import { answerOnce, type FocusRequest } from '@/components/floorplan/focusRequest';
 import { getStallPath } from '@/lib/publicUrls';
 import { usePlanViewMode } from '@/components/floorplan/planViewMode';
@@ -90,6 +91,9 @@ const STATUS_STYLES = {
 };
 const NO_STOPS: string[] = [];
 const NO_SCHEDULE: ScheduleEntry[] = [];
+/** On the event page the details stick to the bottom of the screen where it is high enough, above a phone's ticket bar. */
+const VISITOR_CARD =
+  'scroll-mb-28 rounded-lg border border-border bg-card p-4 animate-in fade-in slide-in-from-bottom-2 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring roomy:sticky roomy:bottom-20 roomy:z-20 roomy:max-h-[46svh] lg:roomy:max-h-[50svh] roomy:overflow-y-auto roomy:shadow-lg lg:roomy:bottom-4';
 /** A panel that stays on top of the full-screen hall map, at the bottom, while it matters. */
 const FULL_SCREEN_CARD =
   'group-data-[full=true]/map:sticky group-data-[full=true]/map:bottom-0 group-data-[full=true]/map:z-20 group-data-[full=true]/map:max-h-[50dvh] group-data-[full=true]/map:overflow-y-auto group-data-[full=true]/map:shadow-lg sm:group-data-[full=true]/map:max-h-[min(70dvh,calc(100dvh-11rem))] sm:group-data-[full=true]/map:max-w-sm';
@@ -111,7 +115,7 @@ function stallAriaLabel(stall: PublicStallSummary, isAvailable: boolean): string
 export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply, canApply, applyPending, focusStall, visitor = false, hideTitle = false, exhibitionId, eventId, otherHall = null, schedule = NO_SCHEDULE, timeZone, mappedStallIds, sellOut, countViews = true }: PublishedFloorPlanProps) {
   const [selectedStall, setSelectedStall] = useState<PublicStallSummary | null>(null);
   const rootRef = useRef<HTMLDivElement | null>(null);
-  const detailsRef = useRef<HTMLDivElement | null>(null);
+  const detailsRef = useRef<HTMLElement | null>(null);
   const mapRef = useRef<HTMLDivElement | null>(null);
   const cardRef = useRef<HTMLElement | null>(null);
   const [view, setView] = useState<MapView>(DEFAULT_VIEW);
@@ -133,7 +137,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const selectedStage = selectedStageId && stageEntries.has(selectedStageId) ? floorPlan.elements?.find((e) => e.id === selectedStageId) ?? null : null;
   const minute = useMinute(stageEntries.size > 0);
   const programmes = useMemo(() => new Map([...stageEntries].map(([id, entries]) => [id, stageProgramme(entries, minute, timeZone)])), [stageEntries, minute, timeZone]);
-  const openStage = (id: string) => {
+  const openStage = (id: string, byKeyboard = false) => {
+    toCard.current = byKeyboard;
     setSelectedStall(null);
     setSelectedStageId(id);
   };
@@ -176,6 +181,8 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const [touring, setTouring] = useState(0);
   const changeWalking = (next: boolean) => {
     setWalking(next);
+    // The open details would lie over the aisles.
+    if (next && visitor) setSelectedStall(null);
     if (!next) setTouring(0);
   };
   const replay = useSellOutReplay(floorPlan, sellOut, `${exhibitionTitle ? `${exhibitionTitle} · ` : ''}${hallNameOf(floorPlan)}`);
@@ -208,7 +215,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     setSelectedStageId(null);
     window.requestAnimationFrame(() => {
       wayRef.current?.focus({ preventScroll: true });
-      if (!wayRef.current?.closest('[data-full="true"]')) wayRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      if (!wayRef.current?.closest('[data-full="true"]')) wayRef.current?.scrollIntoView({ block: 'nearest', behavior: smoothScroll() });
     });
   };
 
@@ -232,27 +239,30 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   const closeDetails = (byKeyboard: boolean) => {
     // The button that was pressed goes away with the details, so a keyboard user is put back on the stall (or the 2D / 3D switch).
     const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
-    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
+    const back = byKeyboard && selectedStall ? find(`[data-stall-id="${CSS.escape(selectedStall.id)}"]`) ?? find('[data-place-jump]') ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
     setSelectedStall(null);
     back?.focus({ preventScroll: true });
   };
   const closeStage = (byKeyboard: boolean) => {
     const find = (selector: string) => rootRef.current?.querySelector<HTMLElement>(selector);
-    const back = byKeyboard && selectedStageId ? find(`[data-stage-id="${CSS.escape(selectedStageId)}"]`) ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
+    const back = byKeyboard && selectedStageId ? find(`[data-stage-id="${CSS.escape(selectedStageId)}"]`) ?? find('[data-place-jump]') ?? find('[aria-label="Show the plan as"] [aria-pressed="true"]') : null;
     setSelectedStageId(null);
     back?.focus({ preventScroll: true });
   };
 
-  // On a phone the details panel sits below a tall map; bring it into view when a stall is tapped.
+  // Where the 3D picture was last pressed, on the screen; forgotten when a stall is asked for in another way.
+  const pressedAt = useRef<number | undefined>(undefined);
+  // The visitor's details stick to the bottom of the screen: the page scrolls when they would cover the stall itself.
   useEffect(() => {
     if (!selectedStall && !selectedStage) return;
     // The observer calls this at once, and again when the map gets taller as it moves in on the stall, which pushes the
     // details down. Not for long: a map that is resized later must not pull the page back here.
-    const observer = new ResizeObserver(() => {
-      const details = detailsRef.current;
-      // In full screen they are already on top of the map.
-      if (!details?.closest('[data-full="true"]')) details?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
-    });
+    const at = pressedAt.current;
+    pressedAt.current = undefined;
+    const scrolledAt = window.scrollY;
+    const observer = new ResizeObserver(() =>
+      keepStallClear(rootRef.current?.closest<HTMLElement>('#hall-map') ?? rootRef.current, { pressedAt: at === undefined ? undefined : at + scrolledAt - window.scrollY })
+    );
     if (mapRef.current) observer.observe(mapRef.current);
     const settled = setTimeout(() => observer.disconnect(), 500);
     return () => {
@@ -266,13 +276,16 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
   useEffect(() => {
     if (selectedId) keepMapClear(mapRef.current, cardRef.current);
   }, [selectedId]);
+  // Opened with the keyboard: the details come after every other stall on the map, so the focus goes to them.
   const toCard = useRef(false);
   const focusToken = visitor ? undefined : focus?.token;
   useEffect(() => {
     if (focusToken) showMap(mapRef.current, cardRef.current);
-    if (toCard.current) cardRef.current?.focus({ preventScroll: true });
-    toCard.current = false;
   }, [focusToken]);
+  useEffect(() => {
+    if (toCard.current) (cardRef.current ?? detailsRef.current)?.focus({ preventScroll: true });
+    toCard.current = false;
+  }, [selectedStall, selectedStageId, focus?.token]);
   // The same function every time: a new one would draw the whole 3D hall again.
   const canSelect = useCallback((stall: PublicStallSummary) => !visitor || !!stall.exhibitor, [visitor]);
 
@@ -295,6 +308,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     const object = stallObject ?? floorPlan.elements?.find((e) => e.id === focusStall.stallId);
     if (!object || !answerOnce(focusStall)) return;
     toCard.current = !!focusStall.byKeyboard;
+    pressedAt.current = undefined;
     setView(showEverything);
     setSelectedStall(stallObject?.stall ?? null);
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, size: Math.min(toNumber(object.width), toNumber(object.height)), token: focusStall.token });
@@ -334,6 +348,16 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
     setFocus({ x: toNumber(object.x) + toNumber(object.width) / 2, y: toNumber(object.y) + toNumber(object.height) / 2, size: Math.min(toNumber(object.width), toNumber(object.height)), token: Date.now() });
   };
 
+  // Chosen by its name instead of pressed in the picture: the camera goes there too. (One function, as with canSelect.)
+  const jumpRef = useRef(jumpTo);
+  jumpRef.current = jumpTo;
+  const openIn3d = useCallback((stall: PublicStallSummary, byName?: boolean) => {
+    if (!byName) return setSelectedStall(stall);
+    toCard.current = true;
+    pressedAt.current = undefined;
+    jumpRef.current(stall);
+  }, []);
+
   // A stall that the new filters hide can no longer stay selected.
   useEffect(() => {
     setSelectedStall((current) => (current && !stallMatchesFilters(current, view) ? null : current));
@@ -344,7 +368,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
       <div ref={rootRef} className="space-y-6">
         {!visitor && <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           {!hideTitle && <div>
-            <h3 className="text-xl font-semibold text-foreground">Floor Plan</h3>
+            <h2 className="text-xl font-semibold text-foreground">Floor Plan</h2>
             {exhibitionTitle && <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>}
           </div>}
           <div className="flex flex-wrap gap-4">
@@ -385,12 +409,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         )}
 
         {/* Clear of what stays at the top: the site header on public pages, nothing inside the organizer's dashboard. */}
-        <div ref={mapRef} className={cn(visitor || canApply !== undefined ? "scroll-mt-32" : "scroll-mt-4", selectedStall && !visitor && BESIDE_MAP_ON_SHORT_SCREENS)}>
+        <div ref={mapRef} {...{ [PLAN_ATTRIBUTE]: "" }} onPointerUpCapture={(e) => (pressedAt.current = e.clientY)} className={cn(visitor || canApply !== undefined ? "scroll-mt-32 short:scroll-mt-4" : "scroll-mt-4", selectedStall && !visitor && BESIDE_MAP_ON_SHORT_SCREENS)}>
         <ZoomableFloorPlanCanvas canvasWidth={canvasWidth} canvasHeight={canvasHeight} backgroundUrl={floorPlan.backgroundUrl}
           background={{ opacity: floorPlan.backgroundOpacity, brightness: floorPlan.backgroundBrightness, fit: floorPlan.backgroundFit }}
           overview={overview}
           focus={focus}
           frame={visitor ? 'tall' : 'over-card'}
+          covered={visitor && !!(selectedStall || selectedStage)}
           viewMode={viewMode.mode}
           onViewModeChange={viewMode.choose}
           countViewsOf={countViews ? floorPlan.id : undefined}
@@ -403,7 +428,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               visitor={visitor}
               selectedStallId={selectedStall?.id ?? null}
               canSelect={canSelect}
-              onSelectStall={setSelectedStall}
+              onSelectStall={openIn3d}
               stages={stages3d}
               resetToken={resetToken}
               focus={focus3d}
@@ -429,7 +454,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 data-stage-id={element.id}
                 aria-pressed={selectedStageId === element.id}
                 aria-label={`${element.label?.trim()}, stage. ${on ? `Happening now: ${on.title}` : programme.next ? `Up next: ${programme.next.title}` : 'Nothing more is planned'}`}
-                onClick={() => openStage(element.id)}
+                onClick={(e) => openStage(element.id, e.detail === 0)}
                 className={cn(
                   'absolute flex items-end justify-center rounded-md border-2 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   selectedStageId === element.id ? 'border-primary bg-primary/20' : 'border-primary/60',
@@ -487,7 +512,11 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                       transform: toNumber(object.rotation) ? `rotate(${toNumber(object.rotation)}deg)` : undefined,
                       ...pv?.style,
                     }}
-                    onClick={(e) => (tooSmallToTap(e.currentTarget) ? jumpTo(stall) : setSelectedStall(stall))}
+                    onClick={(e) => {
+                      toCard.current = e.detail === 0;
+                      if (tooSmallToTap(e.currentTarget)) jumpTo(stall);
+                      else setSelectedStall(stall);
+                    }}
                     disabled={!canSelect(stall) || !visible}
                     aria-label={
                       visitor
@@ -508,7 +537,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                     )}
                     {object.labelVisible && (
                       <span className="flex min-w-0 flex-col items-center px-1 leading-tight">
-                        <span className="text-xs font-medium text-foreground truncate max-w-full">{stall.code ?? stall.stallType}</span>
+                        <span className="text-xs font-medium text-foreground truncate max-w-full">{stall.code ?? stall.stallType}</span>{' '}
                         {canShowNameOnStall(toNumber(object.width), toNumber(object.height), stall.exhibitor?.name) && (
                           <span className="text-xs text-foreground/80 line-clamp-2 break-words text-center max-w-full">{stall.exhibitor?.name}</span>
                         )}
@@ -540,7 +569,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
         </div>
 
         {selectedStage && routeKey && (
-          <div ref={detailsRef} className={cn("scroll-mb-28 scroll-mt-44 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
+          <section ref={detailsRef} tabIndex={-1} aria-label={`${selectedStage.label?.trim() ?? 'Stage'} details`} {...{ [VISITOR_CARD_ATTRIBUTE]: "" }} className={cn(VISITOR_CARD, FULL_SCREEN_CARD)}>
             <StageCard
               name={selectedStage.label?.trim() ?? 'Stage'}
               programme={programmes.get(selectedStage.id)!}
@@ -549,13 +578,13 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               onDirections={() => directionsTo(selectedStage)}
               onClose={closeStage}
             />
-          </div>
+          </section>
         )}
 
         {selectedStall && visitor && (
           // In full screen the details stay on top of the map, at the bottom, instead of below it. From
           // landscape phones up they take the left corner, clear of the zoom buttons and overview on the right.
-          <div ref={detailsRef} className={cn("scroll-mb-28 bg-card rounded-lg border border-border p-4 animate-in fade-in slide-in-from-bottom-2", FULL_SCREEN_CARD)}>
+          <section ref={detailsRef} tabIndex={-1} aria-label={`Stall ${selectedStall.code ?? selectedStall.id.slice(0, 6)} details`} {...{ [VISITOR_CARD_ATTRIBUTE]: "" }} className={cn(VISITOR_CARD, FULL_SCREEN_CARD)}>
             <div className="flex items-start justify-between">
               <div className="min-w-0">
                 <h4 className="font-semibold text-foreground">Stall {selectedStall.code ?? selectedStall.id.slice(0, 6)}</h4>
@@ -612,7 +641,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
               )}
               </div>
             )}
-          </div>
+          </section>
         )}
 
         {routeKey && wayfinding && (

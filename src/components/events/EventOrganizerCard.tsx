@@ -20,7 +20,7 @@ export function EventOrganizerCard({ organizer, returnTo }: {
   const place = [organizer.city, organizer.state].filter(Boolean).join(", ");
   const followers = organizer.followerCount ? followerCountLabel(organizer.followerCount) : null;
   return (
-    <Card id="organizer" className="scroll-mt-44">
+    <Card id="organizer" className="scroll-mt-44 short:scroll-mt-4">
       <CardHeader><CardTitle as="h2">Organizer</CardTitle></CardHeader>
       <CardContent>
         <div className="flex flex-wrap items-center justify-between gap-4">

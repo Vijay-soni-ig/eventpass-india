@@ -44,7 +44,7 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
                     <NavLink
                       key={item.to}
                       to={item.to}
-                      className={({ isActive }) => cn("flex min-h-11 w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors", isActive ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted")}
+                      className={({ isActive }) => cn("flex min-h-11 w-full items-center gap-3 rounded-lg px-4 py-3 text-left transition-colors", isActive ? "bg-primary/10 text-primary dark:text-info-ink" : "text-foreground hover:bg-muted")}
                     >
                       <item.icon className="h-5 w-5" aria-hidden="true" />
                       <span className="font-medium">{item.label}</span>

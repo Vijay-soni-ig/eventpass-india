@@ -14,6 +14,7 @@ import Footer from "@/components/layout/Footer";
 import { usePublicEvent, usePublicEventParticipants, usePublicEventSessions, usePublicEventTickets } from "@/hooks/usePublicEvents";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { holdInView } from "@/lib/holdInView";
+import { keepStallClear } from "@/components/floorplan/mapClear";
 import { writeHere } from "@/lib/hereOnMap";
 import { directionsUrl } from "@/components/venue/directionsUrl";
 import { EventSocialProof } from "@/components/events/EventSocialProof";
@@ -146,7 +147,7 @@ export default function EventDetail() {
   const [pickedTickets, setPickedTickets] = useState<Basket>({});
   const findStallOnMap = (stallId: string) => {
     setMapFocus({ stallId, token: Date.now() });
-    window.setTimeout(() => document.getElementById("hall-map")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    window.setTimeout(() => keepStallClear(document.getElementById("hall-map"), { from: "start" }), 50);
   };
 
   // A stall's own link (?stall=…, shared or scanned from an exhibitor's postcard) opens the map on it, once.
@@ -156,7 +157,7 @@ export default function EventDetail() {
   useEffect(() => {
     if (!linkedStallShown || !linkedStall) return;
     findStallOnMap(linkedStall);
-    return holdInView("hall-map");
+    return holdInView("hall-map", (map) => keepStallClear(map, { from: "start", behavior: "auto" }));
   }, [linkedStallShown, linkedStall]);
   useEffect(() => {
     if (linkedStallMissing) toast.info("That stall isn't on the hall map right now.");
@@ -552,10 +553,10 @@ export default function EventDetail() {
         <div className="grid gap-8 lg:grid-cols-3">
           <div className={`space-y-8 ${showAside ? "lg:col-span-2" : "lg:col-span-3"}`}>
             {ended && <EventRatingCard eventId={event.id} ended organizerName={event.organizer.name} />}
-            <Card id="overview" className="scroll-mt-44"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
+            <Card id="overview" className="scroll-mt-44 short:scroll-mt-4"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
             <EventTestimonials testimonials={event.testimonials} organizerName={event.organizer.name} returnTo={canonicalPath} />
 
-            <div id="tickets" className="scroll-mt-44 empty:hidden">
+            <div id="tickets" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
             {showEventTickets && !ticketsMissing && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
             {showEventTickets && ticketsMissing && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description={online ? "We couldn’t load ticket availability. Please try again." : "There is no internet right now. Tickets show here once you are back online."} onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
             {showEventTickets && ticketsQuery.data && <Card>
@@ -572,12 +573,12 @@ export default function EventDetail() {
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
               <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
             </>}
-            <div id="schedule" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={schedule} timezone={event.timezone} eventId={event.id} /></div>
+            <div id="schedule" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={schedule} timezone={event.timezone} eventId={event.id} /></div>
             {exhibition && <>
-              <div id="gallery" className="scroll-mt-44 rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
+              <div id="gallery" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
             </>}
 
-            <div id="participants" className="scroll-mt-44 empty:hidden">
+            <div id="participants" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
             {participantsEnabled && participantsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 gap-3"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></CardContent></Card>}
             {participantsEnabled && participantsQuery.isError && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><ErrorState title="Participants temporarily unavailable" description="We couldn’t load event participants. Please try again." onRetry={() => participantsQuery.refetch()} /></CardContent></Card>}
             {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participantsQuery.data && participants.length === 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">No participants have been announced yet.</p></CardContent></Card>}
@@ -585,7 +586,7 @@ export default function EventDetail() {
             </div>
 
             {showGettingThere && (
-              <Card id="venue" className="scroll-mt-44">
+              <Card id="venue" className="scroll-mt-44 short:scroll-mt-4">
                 <CardHeader><CardTitle as="h2">Getting there</CardTitle></CardHeader>
                 <CardContent className="space-y-4">
                   {pin && <LoadBoundary fallback={null}><Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
@@ -609,11 +610,11 @@ export default function EventDetail() {
 
 
 
-            {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 space-y-4 empty:hidden">
+            {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 short:scroll-mt-4 space-y-4 empty:hidden">
               <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
               {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} schedule={schedule} timeZone={event.timezone} />}
-              {mapFailed && <div id="hall-map" className="scroll-mt-44 rounded-xl border bg-card"><ErrorState title="Could not load the hall map" description={loadProblem(floorPlansQuery.error)} onRetry={() => void floorPlansQuery.refetch()} /></div>}
+              {mapFailed && <div id="hall-map" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card"><ErrorState title="Could not load the hall map" description={loadProblem(floorPlansQuery.error)} onRetry={() => void floorPlansQuery.refetch()} /></div>}
             </div>}
 
             <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />

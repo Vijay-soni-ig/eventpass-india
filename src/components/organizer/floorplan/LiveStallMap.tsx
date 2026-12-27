@@ -306,12 +306,12 @@ export function LiveStallMap({ exhibitionId, hall: chosenHall, exhibitionName }:
         <aside aria-label={mode === "pulse" ? "Visitor activity" : "Latest booking activity"} className="space-y-2 rounded-xl border border-border bg-card p-3">
           {mode === "pulse" && !leads.data ? (
             <>
-              <h3 className="text-sm font-semibold">Visitor activity</h3>
+              <h2 className="text-sm font-semibold">Visitor activity</h2>
               <p className="text-sm text-muted-foreground">The busiest and quiet stalls show here once visitor activity loads.</p>
             </>
           ) : mode === "pulse" ? (
             <>
-              <h3 className="text-sm font-semibold">Busiest in the last hour</h3>
+              <h2 className="text-sm font-semibold">Busiest in the last hour</h2>
               {busiest.length === 0 ? (
                 <p className="text-sm text-muted-foreground">No lead scans in the last hour.</p>
               ) : (
@@ -327,7 +327,7 @@ export function LiveStallMap({ exhibitionId, hall: chosenHall, exhibitionName }:
                   ))}
                 </ul>
               )}
-              <h3 className="pt-2 text-sm font-semibold">Quiet in the last hour</h3>
+              <h2 className="pt-2 text-sm font-semibold">Quiet in the last hour</h2>
               {quiet.length === 0 ? (
                 <p className="text-sm text-muted-foreground">Every booked stall has had a scan.</p>
               ) : (
@@ -343,7 +343,7 @@ export function LiveStallMap({ exhibitionId, hall: chosenHall, exhibitionName }:
             </>
           ) : (
           <>
-          <h3 className="text-sm font-semibold">Latest activity</h3>
+          <h2 className="text-sm font-semibold">Latest activity</h2>
           {activity.length === 0 ? (
             <p className="text-sm text-muted-foreground">No bookings yet. They appear here the moment they happen.</p>
           ) : (

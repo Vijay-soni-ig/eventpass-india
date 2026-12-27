@@ -98,7 +98,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
       {...(full ? { role: "dialog", "aria-label": "Hall map, full screen" } : {})}
       className={full
         ? "group/map fixed inset-0 z-50 !mt-0 space-y-3 overflow-y-auto overscroll-contain bg-card px-3 pb-3 md:px-4 md:pb-4"
-        : "group/map min-w-0 scroll-mt-44 space-y-4 rounded-xl border bg-card p-4 md:p-6"}
+        : "group/map min-w-0 scroll-mt-44 short:scroll-mt-4 space-y-4 rounded-xl border bg-card p-4 md:p-6"}
     >
       <div className={cn("flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between", full && "sticky top-0 z-30 bg-card pb-1 pt-3")}>
         <div className={full ? "hidden sm:block" : undefined}>
