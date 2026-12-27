@@ -10,6 +10,8 @@ export interface SeatCanvasEditing {
   onSectionMoved: (section: string, ticketTypeId: string, dx: number, dy: number) => void;
   /** The stage was dragged to a new top-left corner. */
   onStageMoved: (x: number, y: number) => void;
+  /** A pillar, rail or wall was dragged to a new place. */
+  onObstacleMoved?: (id: string, x: number, y: number) => void;
   /** Set while the seating plan is being fitted: a drag anywhere then moves the plan, and nothing else. */
   onPlanMoved?: (x: number, y: number) => void;
 }
@@ -35,6 +37,7 @@ type Gesture =
   | { kind: "pan"; startX: number; startY: number; view: ViewState }
   | { kind: "section"; key: string; section: string; ticketTypeId: string; startX: number; startY: number }
   | { kind: "plan"; startX: number; startY: number }
+  | { kind: "obstacle"; id: string; startX: number; startY: number }
   | { kind: "stage"; startX: number; startY: number };
 
 /**
@@ -48,6 +51,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   const [sectionOffset, setSectionOffset] = useState<{ key: string; dx: number; dy: number } | null>(null);
   const [stageOffset, setStageOffset] = useState<{ dx: number; dy: number } | null>(null);
   const [planOffset, setPlanOffset] = useState<{ dx: number; dy: number } | null>(null);
+  const [obstacleOffset, setObstacleOffset] = useState<{ id: string; dx: number; dy: number } | null>(null);
   /** The seating plan the view was fitted to, or "" without one; null before the first fit. */
   const fitted = useRef<string | null>(null);
   const pointers = useRef(new Map<number, { x: number; y: number }>());
@@ -79,7 +83,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   }, [box, plan, seats.length, size.height, size.width]);
 
   // New seat data means any drag preview has been replaced by the saved place.
-  useEffect(() => { setSectionOffset(null); setStageOffset(null); setPlanOffset(null); }, [seats, layout]);
+  useEffect(() => { setSectionOffset(null); setStageOffset(null); setPlanOffset(null); setObstacleOffset(null); }, [seats, layout]);
 
   const zoomBy = useCallback((factor: number) => setView((current) => zoomAt(current, factor, size.width / 2, size.height / 2)), [size.height, size.width]);
   const reset = useCallback(() => setView(fitView(box, size.width, size.height)), [box, size.height, size.width]);
@@ -118,6 +122,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
       if (g.kind === "pan") setView({ ...g.view, tx: g.view.tx + dxPx, ty: g.view.ty + dyPx });
       else if (g.kind === "section") setSectionOffset({ key: g.key, dx: dxPx / view.scale, dy: dyPx / view.scale });
       else if (g.kind === "plan") setPlanOffset({ dx: dxPx / view.scale, dy: dyPx / view.scale });
+      else if (g.kind === "obstacle") setObstacleOffset({ id: g.id, dx: dxPx / view.scale, dy: dyPx / view.scale });
       else setStageOffset({ dx: dxPx / view.scale, dy: dyPx / view.scale });
     };
     const onUp = (e: PointerEvent) => {
@@ -130,6 +135,8 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
           const dy = (e.clientY - g.startY) / view.scale;
           if (g.kind === "section") editing.onSectionMoved(g.section, g.ticketTypeId, Math.round(dx), Math.round(dy));
           if (g.kind === "plan" && plan) editing.onPlanMoved?.(Math.round(plan.x + dx), Math.round(plan.y + dy));
+          const thing = g.kind === "obstacle" && layout.obstacles.find((candidate) => candidate.id === g.id);
+          if (thing) editing.onObstacleMoved?.(thing.id, Math.round(thing.x + dx), Math.round(thing.y + dy));
           if (g.kind === "stage") editing.onStageMoved(Math.round(layout.stageX + dx), Math.round(layout.stageY + dy));
         }
         gesture.current = null;
@@ -232,6 +239,18 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
                     );
                   })}
                 </g>
+              );
+            })}
+
+            {layout.obstacles.map(({ id, x, y, width, depth, turn, kind }) => {
+              const offset = obstacleOffset?.id === id ? obstacleOffset : { dx: 0, dy: 0 };
+              return (
+                <rect
+                  key={id} data-obstacle={kind} x={-width / 2} y={-depth / 2} width={width} height={depth} rx={2} strokeWidth={1.5}
+                  transform={`translate(${x + offset.dx} ${y + offset.dy}) rotate(${turn})`}
+                  className={`fill-foreground/70 stroke-background ${arranging ? "cursor-move" : "pointer-events-none"}`}
+                  onPointerDown={arranging ? (event) => { event.stopPropagation(); start(event, { kind: "obstacle", id, startX: event.clientX, startY: event.clientY }); } : undefined}
+                />
               );
             })}
           </g>

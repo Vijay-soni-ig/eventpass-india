@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SEAT_LAYOUT, findSeatsTogether, mapBounds, placeSeats, seatAriaLabel, type MapSeat, type SeatLayout } from "./seatMap";
-import { buildSeatHall, describeSeatView, distanceToStage, EYE_ABOVE_FLOOR, heightOf, lookFrom, lookPoint, type SeatHall } from "./seatView";
+import { DEFAULT_SEAT_LAYOUT, findSeatsTogether, mapBounds, obstacleNames, placeSeats, seatAriaLabel, type HallObstacle, type MapSeat, type SeatLayout } from "./seatMap";
+import { buildSeatHall, describeSeatView, distanceToStage, EYE_ABOVE_FLOOR, heightOf, hiddenFrom, isLimited, lookFrom, lookPoint, newObstacle, photoForSeat, railBefore, type SeatHall } from "./seatView";
 
 const layout = (more: Partial<SeatLayout> = {}): SeatLayout => ({ ...DEFAULT_SEAT_LAYOUT, ...more });
 const block = (section: string, rows: string[], count: number, x: number, y: number, more: Partial<MapSeat> = {}): MapSeat[] =>
@@ -119,5 +119,95 @@ describe("the seating plan under the seats", () => {
   it("belongs to the map the organizer sees", () => {
     const at = layout({ plan: { url: "/x.png", x: -100, y: -50, width: 1500, aspect: 1.5, opacity: 50 } });
     expect(mapBounds([], at)).toEqual({ minX: -100, minY: -50, maxX: 1400, maxY: 950 });
+  });
+});
+
+describe("what stands in the way", () => {
+  // The stage is in the middle at x 500; row A is 120 units (about 1.8 m) from its edge.
+  const seats = block("Stalls", ["A", "B", "C", "D"], 21, 500, 300);
+  const thing = (more: Partial<HallObstacle> = {}): HallObstacle => ({ id: "p", kind: "pillar", x: 500, y: 250, width: 33, depth: 33, turn: 0, bottom: 0, height: 6, ...more });
+  const hidden = (obstacle: HallObstacle[], id: string) => {
+    const hall = hallOf(seats, layout({ obstacles: obstacle }));
+    return hiddenFrom(hall, seatOf(hall, id));
+  };
+
+  it("hides nothing in an empty hall", () => {
+    expect(hidden([], "Stalls-B11")).toEqual({ share: 0, middle: false, kinds: [] });
+  });
+
+  it("hides the stage from the seats behind a pillar only", () => {
+    expect(isLimited(hidden([thing()], "Stalls-B11"))).toBe(true);
+    expect(hidden([thing()], "Stalls-B11").kinds).toEqual(["pillar"]);
+    expect(isLimited(hidden([thing()], "Stalls-B1"))).toBe(false);
+    // A pillar behind the seat is in nobody's way.
+    expect(hidden([thing({ y: 600 })], "Stalls-B11").share).toBe(0);
+  });
+
+  it("minds the height: a low rail or a beam above the head hides nothing", () => {
+    const wide = { width: 900, depth: 6 };
+    expect(hidden([thing({ ...wide, kind: "wall", height: 3 })], "Stalls-B11").share).toBe(1);
+    expect(hidden([thing({ ...wide, kind: "rail", height: 0.9 })], "Stalls-B11").share).toBe(0);
+    expect(hidden([thing({ ...wide, kind: "wall", bottom: 4, height: 3 })], "Stalls-B11").share).toBe(0);
+  });
+
+  it("minds how a thing is turned", () => {
+    const wall = thing({ kind: "wall", width: 260, depth: 6 });
+    expect(hidden([wall], "Stalls-B11").share).toBeGreaterThan(0.5);
+    expect(hidden([{ ...wall, turn: 90 }], "Stalls-B13").share).toBeLessThan(0.5);
+  });
+
+  it("is told in words", () => {
+    const hall = hallOf(seats, layout({ obstacles: [thing()] }));
+    expect(describeSeatView(hall, seatOf(hall, "Stalls-B11")).join(" ")).toMatch(/A pillar hides the (middle of the )?stage from here\./);
+    expect(describeSeatView(hall, seatOf(hall, "Stalls-B1")).join(" ")).not.toContain("pillar");
+  });
+
+  it("puts a rail along the first row, at the height of its section", () => {
+    const at = layout();
+    const balcony = [...seats, ...block("Balcony", ["A", "B"], 20, 500, 700)];
+    const hall = hallOf(balcony, at);
+    const [rail, ...more] = railBefore("Balcony", hall, at, () => "r");
+    expect(more).toEqual([]);
+    expect(rail).toMatchObject({ kind: "rail", bottom: 4, height: 0.9 });
+    expect(rail.x).toBeCloseTo(500, 0);
+    expect(rail.y).toBeLessThan(700);
+    expect(rail.y).toBeGreaterThan(600);
+    expect(rail.width).toBeCloseTo(20 * 36, 0);
+    expect(railBefore("Nowhere", hall, at, () => "r")).toEqual([]);
+  });
+
+  it("bends the rail with a bent row", () => {
+    const at = layout();
+    const bent = block("Balcony", ["A"], 21, 500, 700).map((seat) => ({ ...seat, y: 700 - ((seat.x! - 500) / 60) ** 2 * 5 }));
+    const rails = railBefore("Balcony", hallOf(bent, at), at, () => "r");
+    expect(rails.length).toBeGreaterThan(1);
+    expect(rails[0].turn).not.toBe(rails[rails.length - 1].turn);
+  });
+
+  it("adds things beside each other and counts their names by kind", () => {
+    const at = layout();
+    const first = newObstacle("1", "pillar", hallOf(seats, at), at);
+    const second = newObstacle("2", "wall", hallOf(seats, at), layout({ obstacles: [first] }));
+    expect(second.x).toBeGreaterThan(first.x);
+    expect([...obstacleNames([first, second, { ...first, id: "3" }]).values()]).toEqual(["Pillar 1", "Wall 1", "Pillar 2"]);
+    expect(mapBounds([], layout({ obstacles: [{ ...first, y: 5000 }] })).maxY).toBeGreaterThan(5000);
+  });
+});
+
+describe("the photo for a seat", () => {
+  const hall = hallOf([...block("Stalls", ["A", "B", "C", "D"], 5, 500, 200), ...block("Balcony", ["A"], 5, 500, 700)], layout());
+  const photo = (id: string, section: string, row: string | null) => ({ id, section, row, url: "/p.jpg", aspect: 1.5 });
+  const pick = (photos: ReturnType<typeof photo>[], id: string) => photoForSeat(photos, hall, seatOf(hall, id));
+
+  it("is from the own row, else the nearest row, else the section, and never from another section", () => {
+    const photos = [photo("any", "Stalls", null), photo("a", "Stalls", "A"), photo("d", "Stalls", "D")];
+    expect(pick(photos, "Stalls-D2")).toMatchObject({ photo: { id: "d" } });
+    expect(pick(photos, "Stalls-B2")).toMatchObject({ photo: { id: "a" }, words: "A photo taken from row A in Stalls. You sit in row B." });
+    expect(pick([photos[0]], "Stalls-B2")).toMatchObject({ photo: { id: "any" } });
+    expect(pick(photos, "Balcony-A1")).toBeNull();
+  });
+
+  it("does not count a row that is gone", () => {
+    expect(pick([photo("z", "Stalls", "Z")], "Stalls-A1")).toBeNull();
   });
 });

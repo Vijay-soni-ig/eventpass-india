@@ -4641,6 +4641,10 @@ model EventSeatLayout {
   stageWidthMetres Float?
   /// By section name: { floor: height of its first row, step: rise per row }, in metres.
   sectionHeights   Json    @default("{}")
+  /// Pillars, rails and walls: [{ id, kind, x, y, width, depth, turn, bottom, height }], place and size on the map, heights in metres.
+  obstacles        Json    @default("[]")
+  /// Photos taken from the seats: [{ id, section, row, url, aspect }].
+  photos           Json    @default("[]")
   /// The hall's own seating plan, drawn under the seats on the organizer's map only.
   planUrl     String?
   planX       Float    @default(0)

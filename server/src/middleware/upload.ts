@@ -57,6 +57,7 @@ export const uploadCover = makeUploader("exhibition-covers", IMAGE_MIME_EXTENSIO
 export const uploadEventCover = makeUploader("event-covers", IMAGE_MIME_EXTENSIONS);
 export const uploadFloorPlan = makeUploader("floor-plans", IMAGE_MIME_EXTENSIONS);
 export const uploadSeatingPlan = makeUploader("seating-plans", IMAGE_MIME_EXTENSIONS);
+export const uploadSeatPhoto = makeUploader("seat-photos", IMAGE_MIME_EXTENSIONS);
 export const uploadDocument = makeUploader("exhibitor-documents", DOCUMENT_MIME_EXTENSIONS);
 export const uploadParticipantDocument = makeUploader("participant-documents", DOCUMENT_MIME_EXTENSIONS);
 export const uploadOrganizerLogo = makeUploader("organizer-logos", IMAGE_MIME_EXTENSIONS);

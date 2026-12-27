@@ -11,6 +11,7 @@ const PUBLIC_SUBFOLDERS = new Set([
   "event-covers",
   "floor-plans",
   "seating-plans",
+  "seat-photos",
   "organizer-logos",
   "organizer-covers",
   "organizer-gallery",

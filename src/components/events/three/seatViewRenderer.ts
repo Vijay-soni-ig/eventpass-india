@@ -34,6 +34,8 @@ export interface SeatViewColours {
   seat: RGB;
   stage: RGB;
   backdrop: RGB;
+  /** Pillars, rails and walls in the hall. */
+  thing: RGB;
   screen: RGB;
   performer: RGB;
   person: RGB;
@@ -251,6 +253,13 @@ export class SeatViewRenderer {
       maxZ = Math.max(maxZ, seat.z);
       top = Math.max(top, seat.floor);
     }
+    for (const thing of hall.things) {
+      const reach = Math.hypot(thing.width, thing.depth) / 2;
+      minX = Math.min(minX, thing.x - reach);
+      maxX = Math.max(maxX, thing.x + reach);
+      minZ = Math.min(minZ, thing.z - reach);
+      maxZ = Math.max(maxZ, thing.z + reach);
+    }
     const screen = screenSize(stage);
     const ceiling = Math.max(top + 4.5, stage.elevation + 6, stage.isScreen ? screen.bottom + screen.height + 1 : 0);
     const [roomX, roomZ] = [maxX - minX + WALL_GAP * 2, maxZ - minZ + WALL_GAP * 2];
@@ -271,6 +280,11 @@ export class SeatViewRenderer {
       const wide = (across ? stage.depth : stage.width) * 1.04;
       const tall = Math.min(4.5, ceiling - stage.elevation - 0.3);
       this.box(across ? 0.15 : wide, tall, across ? wide : 0.15, stage.x + front.x * back, stage.elevation + tall / 2, stage.z + front.z * back, c.backdrop);
+    }
+
+    for (const thing of hall.things) {
+      const tall = Math.min(thing.height, ceiling - thing.bottom);
+      if (tall > 0) this.box(thing.width, tall, thing.depth, thing.x, thing.bottom + tall / 2, thing.z, c.thing).rotation.y = thing.yaw;
     }
 
     this.addSeats(hall, c);

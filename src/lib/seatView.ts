@@ -1,4 +1,4 @@
-import type { PlacedSeat, SeatLayout, SectionHeight } from "@/lib/seatMap";
+import type { HallObstacle, PlacedSeat, SeatLayout, SeatPhoto, SectionHeight } from "@/lib/seatMap";
 
 /**
  * The hall in metres, worked out from the flat seat map and the organizer's heights: x goes right on the map, z goes down
@@ -31,9 +31,13 @@ export interface HallStage {
   front: { x: number; z: number } | null;
 }
 
+/** A pillar, rail or wall in metres; `yaw` turns it around y as three.js does. */
+export interface HallThing { id: string; kind: HallObstacle["kind"]; x: number; z: number; width: number; depth: number; yaw: number; bottom: number; height: number }
+
 export interface SeatHall {
   seats: HallSeat[];
   stage: HallStage;
+  things: HallThing[];
   /** Metres per map unit. */
   scale: number;
   /** The organizer gave the stage's real width, so distances are not a guess. */
@@ -52,7 +56,7 @@ const USUAL_SEAT_GAP = 0.55;
 
 /** A usual height for a section, by its name. */
 export function suggestedHeight(section: string): SectionHeight {
-  if (/balcon|gallery|circle|upper|tier/i.test(section)) return { floor: 4, step: 0.35 };
+  if (/balcon|gallery|circle|upper|tier|mezz/i.test(section)) return { floor: 4, step: 0.35 };
   if (/\bbox/i.test(section)) return { floor: 2.5, step: 0.2 };
   return { floor: 0, step: 0.1 };
 }
@@ -141,6 +145,10 @@ export function buildSeatHall(placed: PlacedSeat[], layout: SeatLayout): SeatHal
       x: 0, z: 0, width: layout.stageWidth * scale, depth: layout.stageHeight * scale,
       elevation: layout.stageElevation, isScreen: /screen|cinema/i.test(layout.stageLabel), front: frontOf(placed, layout),
     },
+    things: layout.obstacles.map((thing) => ({
+      id: thing.id, kind: thing.kind, x: (thing.x - cx) * scale, z: (thing.y - cy) * scale, width: thing.width * scale, depth: thing.depth * scale,
+      yaw: (-thing.turn * Math.PI) / 180, bottom: thing.bottom, height: thing.height,
+    })),
     scale,
     measured,
     seatGap: seatUnits * scale,
@@ -189,6 +197,151 @@ function sideOf(seat: HallSeat, stage: HallStage): string | null {
   return Math.abs(across) <= half ? `in front of the ${side} part of the ${what}` : `to the ${side} of the ${what}`;
 }
 
+interface Point { x: number; y: number; z: number }
+
+/** Whether the straight line between two points goes through a thing. Someone standing inside it looks out of it. */
+function crosses(from: Point, to: Point, thing: HallThing): boolean {
+  const [cos, sin] = [Math.cos(thing.yaw), Math.sin(thing.yaw)];
+  const local = (point: Point) => {
+    const [dx, dz] = [point.x - thing.x, point.z - thing.z];
+    return [dx * cos - dz * sin, point.y - thing.bottom - thing.height / 2, dx * sin + dz * cos];
+  };
+  const [a, b] = [local(from), local(to)];
+  const half = [thing.width / 2, thing.height / 2, thing.depth / 2];
+  if (a.every((value, i) => Math.abs(value) <= half[i])) return false;
+  let [enter, leave] = [0, 1];
+  for (let i = 0; i < 3; i += 1) {
+    const step = b[i] - a[i];
+    if (Math.abs(step) < 1e-9) {
+      if (Math.abs(a[i]) > half[i]) return false;
+      continue;
+    }
+    const [near, far] = [(-half[i] - a[i]) / step, (half[i] - a[i]) / step];
+    enter = Math.max(enter, Math.min(near, far));
+    leave = Math.min(leave, Math.max(near, far));
+  }
+  return enter < leave;
+}
+
+/** Places across the stage a person wants to see, as shares of its width from the middle. */
+const LOOKS_AT = [0, ...Array.from({ length: 12 }, (_, i) => (i + 1) * 0.036).flatMap((at) => [-at, at])];
+
+export interface HiddenView {
+  /** How much of the stage is hidden, from 0 to 1. */
+  share: number;
+  middle: boolean;
+  kinds: HallObstacle["kind"][];
+}
+
+/** What pillars, rails and walls hide of the stage from this seat. */
+export function hiddenFrom(hall: SeatHall, seat: HallSeat): HiddenView {
+  if (hall.things.length === 0) return { share: 0, middle: false, kinds: [] };
+  const { stage } = hall;
+  const eyes = { x: seat.x, y: seat.floor + EYE_ABOVE_FLOOR, z: seat.z };
+  const middle = lookPoint(stage);
+  let [ax, az, wide] = [1, 0, stage.width];
+  if (stage.front) {
+    if (stage.front.x !== 0) [ax, az, wide] = [0, 1, stage.depth];
+  } else {
+    // With people all around, "across" is seen from this seat.
+    const away = Math.hypot(middle.x - eyes.x, middle.z - eyes.z) || 1;
+    [ax, az, wide] = [-(middle.z - eyes.z) / away, (middle.x - eyes.x) / away, Math.min(stage.width, stage.depth)];
+  }
+  const kinds = new Set<HallObstacle["kind"]>();
+  const hidden = LOOKS_AT.map((at) => {
+    const target = { x: middle.x + ax * wide * at, y: middle.y, z: middle.z + az * wide * at };
+    const inTheWay = hall.things.filter((thing) => crosses(eyes, target, thing));
+    inTheWay.forEach((thing) => kinds.add(thing.kind));
+    return inTheWay.length > 0;
+  });
+  return { share: hidden.filter(Boolean).length / LOOKS_AT.length, middle: hidden[0], kinds: [...kinds] };
+}
+
+/** Enough is hidden that a buyer has to know before paying. */
+export const isLimited = (view: HiddenView): boolean => view.middle || view.share >= 0.4;
+
+const THING_NAMES: Record<HallObstacle["kind"], string> = { pillar: "a pillar", rail: "a rail", wall: "a wall" };
+
+function hiddenInWords(view: HiddenView, what: string): string | null {
+  if (view.share === 0) return null;
+  const names = view.kinds.map((kind) => THING_NAMES[kind]);
+  const things = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}` : names[0];
+  const part = view.share === 1 ? `the ${what}` : view.middle ? `the middle of the ${what}` : `a part of the ${what}`;
+  return `${things[0].toUpperCase()}${things.slice(1)} ${names.length > 1 ? "hide" : "hides"} ${part} from here.`;
+}
+
+/** The real photo that shows the most of what this seat sees: from its own row, else the nearest row, else its section. */
+export function photoForSeat(photos: SeatPhoto[], hall: SeatHall, seat: HallSeat): { photo: SeatPhoto; words: string } | null {
+  const rowIndex = new Map(hall.seats.filter((other) => other.section === seat.section).map((other) => [other.row, other.rowIndex]));
+  const own = photos.filter((photo) => photo.section === seat.section);
+  const byRow = own.flatMap((photo) => {
+    const index = photo.row === null ? undefined : rowIndex.get(photo.row);
+    return index === undefined ? [] : [{ photo, away: Math.abs(index - seat.rowIndex) }];
+  }).sort((a, b) => a.away - b.away);
+  if (byRow[0]?.away === 0) return { photo: byRow[0].photo, words: `A photo taken from your row, row ${seat.row}. Your own seat can be more to the left or right.` };
+  if (byRow[0]) return { photo: byRow[0].photo, words: `A photo taken from row ${byRow[0].photo.row} in ${seat.section}. You sit in row ${seat.row}.` };
+  const anywhere = own.find((photo) => photo.row === null);
+  return anywhere ? { photo: anywhere, words: `A photo taken from ${seat.section}. Your own seat can be nearer, farther or more to one side.` } : null;
+}
+
+const SIZES_IN_METRES: Record<HallObstacle["kind"], { width: number; depth: number; height: number }> = {
+  pillar: { width: 0.5, depth: 0.5, height: 6 },
+  rail: { width: 4, depth: 0.1, height: 0.9 },
+  wall: { width: 4, depth: 0.2, height: 3 },
+};
+const onMap = (value: number) => Math.round(value * 10) / 10;
+
+/** A new pillar or wall, between the stage and the middle of the audience, ready to be put in its place. */
+export function newObstacle(id: string, kind: HallObstacle["kind"], hall: SeatHall, layout: SeatLayout): HallObstacle {
+  const size = SIZES_IN_METRES[kind];
+  const [x, z] = [mean(hall.seats.map((seat) => seat.x)) / 2, mean(hall.seats.map((seat) => seat.z)) / 2];
+  // Beside what was added before, so that nothing hides under it.
+  const aside = layout.obstacles.filter((other) => other.kind !== "rail").length * 60;
+  return {
+    id, kind, x: onMap(aside + layout.stageX + layout.stageWidth / 2 + x / hall.scale), y: onMap(layout.stageY + layout.stageHeight / 2 + z / hall.scale),
+    width: onMap(size.width / hall.scale), depth: onMap(Math.max(size.depth / hall.scale, 6)), turn: 0, bottom: 0, height: size.height,
+  };
+}
+
+/** From a rail to the seats behind it, in metres. */
+const RAIL_BEFORE_SEATS = 0.6;
+/** A bent row gets a rail in straight pieces; this far from the seats (in metres) a piece is split. */
+const RAIL_BEND = 0.3;
+const RAIL_PIECES = 3;
+
+/** The rail or balcony front along the first row of a section, at that section's height. */
+export function railBefore(section: string, hall: SeatHall, layout: SeatLayout, newId: () => string): HallObstacle[] {
+  const row = hall.seats.filter((seat) => seat.section === section && seat.rowIndex === 1);
+  if (row.length === 0) return [];
+  const pieces: HallObstacle[] = [];
+  const add = (seats: HallSeat[], splits: number) => {
+    const [first, last] = [seats[0], seats[seats.length - 1]];
+    const length = Math.hypot(last.x - first.x, last.z - first.z);
+    const [ux, uz] = length > 0 ? [(last.x - first.x) / length, (last.z - first.z) / length] : [Math.cos(-first.yaw), Math.sin(-first.yaw)];
+    const bend = Math.max(...seats.map((seat) => Math.abs((seat.x - first.x) * uz - (seat.z - first.z) * ux)));
+    if (bend > RAIL_BEND && splits > 0 && seats.length >= 4) {
+      const middle = seats.length >> 1;
+      add(seats.slice(0, middle + 1), splits - 1);
+      add(seats.slice(middle), splits - 1);
+      return;
+    }
+    // Towards the stage, square to the row.
+    const centre = { x: (first.x + last.x) / 2, z: (first.z + last.z) / 2 };
+    const side = uz * -centre.x + -ux * -centre.z >= 0 ? 1 : -1;
+    const forward = RAIL_BEFORE_SEATS + (seats.length > 2 ? Math.max(0, ...seats.map((seat) => ((seat.x - first.x) * uz - (seat.z - first.z) * ux) * side)) : 0);
+    const turn = (Math.atan2(uz, ux) * 180) / Math.PI;
+    pieces.push({
+      id: newId(), kind: "rail",
+      x: onMap(layout.stageX + layout.stageWidth / 2 + (centre.x + uz * side * forward) / hall.scale),
+      y: onMap(layout.stageY + layout.stageHeight / 2 + (centre.z - ux * side * forward) / hall.scale),
+      width: onMap((length + hall.seatGap) / hall.scale), depth: onMap(Math.max(SIZES_IN_METRES.rail.depth / hall.scale, 6)),
+      turn: onMap(turn), bottom: first.floor, height: SIZES_IN_METRES.rail.height,
+    });
+  };
+  add(row, RAIL_PIECES);
+  return pieces;
+}
+
 const inMetres = (value: number) => (value < 10 ? value.toFixed(1).replace(/\.0$/, "") : String(Math.round(value)));
 
 /** The view from a seat in words, for everyone who cannot see the picture. */
@@ -199,5 +352,7 @@ export function describeSeatView(hall: SeatHall, seat: HallSeat): string[] {
   if (side) lines.push(`You sit ${side}, as you look at it.`);
   if (hall.measured) lines.push(`About ${inMetres(distanceToStage(seat, hall.stage))} m from the ${hall.stage.isScreen ? "screen" : "stage"}.`);
   if (seat.floor >= 0.5) lines.push(`About ${inMetres(seat.floor)} m above the hall floor.`);
+  const hidden = hiddenInWords(hiddenFrom(hall, seat), hall.stage.isScreen ? "screen" : "stage");
+  if (hidden) lines.push(hidden);
   return lines;
 }
