@@ -402,32 +402,64 @@ function nameBetween(runs: Placed[], rowGap: number) {
   }
 }
 
-/** A run without a name that goes on counting where a named one stops, across an aisle, is the same row. */
-function nameAcrossAisles(runs: Placed[], gap: number, rowGap: number) {
+/** Runs that go on counting where the other stops, across an aisle, and so may be one row. The likeliest come first. */
+function acrossAisles(runs: Placed[], gap: number, rowGap: number): Array<[Placed, Placed]> {
   const reach = gap * 7;
-  for (let round = 0; round < 6; round += 1) {
-    let changed = false;
-    for (const run of runs) {
-      if (run.row || run.seats[0].number === null) continue;
-      let best: { cost: number; row: string; named: boolean } | null = null;
-      for (const other of runs) {
-        if (!other.row || other === run || behind(run, other, rowGap)) continue;
-        for (const first of [true, false]) {
-          const from = endOf(run, first, gap);
-          const mine = run.seats[first ? 0 : run.seats.length - 1];
-          for (const otherFirst of [true, false]) {
-            const there = other.seats[otherFirst ? 0 : other.seats.length - 1];
-            if (Math.abs((mine.number ?? 0) - (there.number ?? 0)) > 2 || distance(mine, there) > reach) continue;
-            const beside = Math.abs((there.x - from.x) * from.dy - (there.y - from.y) * from.dx);
-            const cost = distance(mine, there) + beside * 2;
-            if (beside < rowGap * 1.2 && (!best || cost < best.cost)) best = { cost, row: other.row, named: other.named };
-          }
+  const pairs: Array<{ cost: number; pair: [Placed, Placed] }> = [];
+  for (const run of runs) {
+    if (run.seats[0].number === null) continue;
+    for (const other of runs) {
+      if (other === run) continue;
+      let best = Infinity;
+      for (const first of [true, false]) {
+        const from = endOf(run, first, gap);
+        const mine = run.seats[first ? 0 : run.seats.length - 1];
+        for (const there of [other.seats[0], other.seats[other.seats.length - 1]]) {
+          if (Math.abs((mine.number ?? 0) - (there.number ?? 0)) > 2 || distance(mine, there) > reach) continue;
+          const beside = Math.abs((there.x - from.x) * from.dy - (there.y - from.y) * from.dx);
+          if (beside < rowGap * 1.2) best = Math.min(best, distance(mine, there) + beside * 2);
         }
       }
-      if (best) { run.row = best.row; run.named = best.named; changed = true; }
+      if (best < Infinity && !behind(run, other, rowGap)) pairs.push({ cost: best, pair: [run, other] });
     }
-    if (!changed) return;
   }
+  return pairs.sort((a, b) => a.cost - b.cost).map(({ pair }) => pair);
+}
+
+/** One lies behind the other and both hold the same number, which no single row does. */
+const twoRows = (a: Placed, b: Placed, rowGap: number) => a.seats.some((seat) => seat.number !== null && b.seats.some((other) => other.number === seat.number)) && behind(a, b, rowGap);
+
+/** A run without a name that goes on where a named one stops is the same row. */
+function nameAcrossAisles(runs: Placed[], pairs: Array<[Placed, Placed]>, rowGap: number) {
+  // The row in front of a named one, or behind it, whose own name is not printed, is not that row.
+  const own = new Set<Placed>();
+  for (;;) {
+    const next = pairs.find(([run, other]) => !run.row && other.row && !own.has(run));
+    if (!next) return;
+    const [run, other] = next;
+    if (runs.some((same) => same !== run && same.row === other.row && twoRows(run, same, rowGap))) own.add(run);
+    else { run.row = other.row; run.named = other.named; }
+  }
+}
+
+/** Runs without a name that are one row, put together. */
+function sameLines(nameless: Placed[], pairs: Array<[Placed, Placed]>, gap: number, rowGap: number): Placed[][] {
+  const lines = new Map(nameless.map((run) => [run, [run]]));
+  const join = (a: Placed, b: Placed) => {
+    const [p, q] = [lines.get(a)!, lines.get(b)!];
+    if (p === q || p.some((run) => q.some((other) => twoRows(run, other, rowGap)))) return;
+    p.push(...q);
+    q.forEach((run) => lines.set(run, p));
+  };
+  for (const [a, b] of pairs) if (lines.has(a) && lines.has(b)) join(a, b);
+  const placed: Placed[] = [];
+  for (const run of nameless) {
+    const before = placed.find((other) => inLine(other, run, gap, rowGap));
+    // Seats that are only drawn hold no number to tell two rows apart, so a run joins one line and never ties two together.
+    if (before && (run.seats[0].number !== null || lines.get(run)!.length === 1)) join(before, run);
+    placed.push(run);
+  }
+  return [...new Set(lines.values())];
 }
 
 /** Runs that lie behind each other are one block of the hall. */
@@ -506,9 +538,10 @@ export function buildPlan(found: Run[], texts: PlanText[], frame: { width: numbe
   }
 
   nameRuns(runs, texts, gap, rowGap, options.rowNumbers ?? false, options.labelReach ?? 5);
-  nameAcrossAisles(runs, gap, rowGap);
+  const pairs = acrossAisles(runs, gap, rowGap);
+  nameAcrossAisles(runs, pairs, rowGap);
   nameBetween(runs, rowGap);
-  nameAcrossAisles(runs, gap, rowGap);
+  nameAcrossAisles(runs, pairs, rowGap);
   markBlocks(runs, rowGap);
 
   const seats = runs.flatMap((run) => run.seats);
@@ -520,16 +553,11 @@ export function buildPlan(found: Run[], texts: PlanText[], frame: { width: numbe
   if (nameless.length > 0) {
     const used = new Set(runs.flatMap((run) => (run.row ? [run.row] : [])));
     let index = 0;
-    const lines: Array<{ name: string; runs: Placed[] }> = [];
-    for (const run of nameless) {
-      // Two runs in one line with an aisle between them share their name.
-      const line = lines.find((entry) => entry.runs.some((other) => inLine(other, run, gap, rowGap)));
-      if (line) { line.runs.push(run); run.row = line.name; continue; }
+    for (const line of sameLines(nameless, pairs, gap, rowGap)) {
       while (used.has(rowNameAt(index))) index += 1;
       const name = rowNameAt(index);
       used.add(name);
-      lines.push({ name, runs: [run] });
-      run.row = name;
+      for (const run of line) run.row = name;
     }
   }
 

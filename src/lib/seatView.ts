@@ -224,7 +224,7 @@ function crosses(from: Point, to: Point, thing: HallThing): boolean {
 }
 
 /** Places across the stage a person wants to see, as shares of its width from the middle. */
-const LOOKS_AT = [0, -0.18, 0.18, -0.36, 0.36];
+const LOOKS_AT = [0, ...Array.from({ length: 12 }, (_, i) => (i + 1) * 0.036).flatMap((at) => [-at, at])];
 
 export interface HiddenView {
   /** How much of the stage is hidden, from 0 to 1. */

@@ -126,6 +126,8 @@ test.describe("Seat selling on the hall map", () => {
       await expect(otherMap).toBeVisible();
       const taken = otherMap.getByRole("button", { name: "Stalls, row A, seat 1, taken" });
       await expect(taken).toBeVisible();
+      // A forced click scrolls only once, and Firefox does not scroll to a part of a drawing.
+      await otherMap.scrollIntoViewIfNeeded();
       await taken.click({ force: true });
       await expect(other.getByText(/0 chosen/)).toBeVisible();
 

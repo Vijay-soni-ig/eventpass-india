@@ -53,6 +53,20 @@ describe("seats from the lettering of a plan", () => {
     expect(plan.rows.map((row) => row.parts.map((part) => part.length))).toEqual([[8, 8], [8, 8], [8, 8], [8, 8]]);
   });
 
+  it("keeps the first row apart when its letter is missing, in a round hall of three blocks", () => {
+    const names = ["A", "B", "C", "D", "E", "F"];
+    const texts = names.flatMap((row, r) => {
+      const [count, radius] = [20 + r, 230 + r * 24];
+      const step = 21.5 / radius;
+      const at = (angle: number) => [410 + radius * Math.sin(angle), radius * Math.cos(angle) - 100] as const;
+      const angleOf = (i: number) => (i - (count - 1) / 2 + (i < 6 ? -1.3 : i >= count - 6 ? 1.3 : 0)) * step;
+      const letters = r === 0 ? [] : [text(row, ...at(angleOf(0) - step * 1.3), 11), text(row, ...at(angleOf(count - 1) + step * 1.3), 11)];
+      return [...Array.from({ length: count }, (_, i) => text(String(i + 1), ...at(angleOf(i)), 8)), ...letters];
+    });
+    const plan = planFromTexts([text("STAGE", 410, 55, 20), ...texts], frame)!;
+    expect(plan.rows.map((row) => [row.row, row.named, seatsIn(row), row.parts.length])).toEqual(names.map((row, r) => [row, r > 0, 20 + r, 3]));
+  });
+
   it("follows bent rows", () => {
     const plan = planFromTexts(hall(["A", "B", "C", "D", "E", "F"], 24, { bend: 40, y: 400 }), frame)!;
     expect(plan.rows.map((row) => [row.row, seatsIn(row)])).toEqual(["A", "B", "C", "D", "E", "F"].map((row) => [row, 24]));
