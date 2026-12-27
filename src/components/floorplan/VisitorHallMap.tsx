@@ -3,7 +3,7 @@ import { Maximize2, Minimize2 } from "lucide-react";
 import PublishedFloorPlan from "@/components/PublishedFloorPlan";
 import { HallPlans } from "@/components/floorplan/HallPlans";
 import { SavedCopyNote } from "@/components/floorplan/SavedCopyNote";
-import { hasPlace } from "@/components/floorplan/hallPlaces";
+import { hallNameOf, hasPlace } from "@/components/floorplan/hallPlaces";
 import { hallSearchOptions } from "@/components/floorplan/hallMapSearch";
 import { Button } from "@/components/ui/button";
 import { SearchableSelect } from "@/components/ui/searchable-select";
@@ -127,7 +127,7 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
       </div>
       <SavedCopyNote from={from} what="map" hint="Search, directions and your route still work." />
       <HallPlans floorPlans={floorPlans} focusStallId={focus?.stallId} focusToken={focus?.token} visitor>
-        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor schedule={schedule} timeZone={timeZone} mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hereHall.hall?.name ?? hereHall.name : null} />}
+        {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={focus} visitor schedule={schedule} timeZone={timeZone} mappedStallIds={mappedStallIds} exhibitionId={exhibitionId} eventId={eventId} otherHall={hereHall && hereHall.id !== plan.id ? hallNameOf(hereHall) : null} />}
       </HallPlans>
     </div>
   );

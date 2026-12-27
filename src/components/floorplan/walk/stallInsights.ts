@@ -80,13 +80,20 @@ export function entrancesOf(scene: HallScene, grid: WalkGrid): { entranceCells: 
 export function walkStart(scene: HallScene, grid: WalkGrid): { x: number; z: number; yaw: number } {
   const [cell] = entrancesOf(scene, grid).entranceCells;
   const [x, z] = cell === undefined ? [0, 0] : centreOf(grid, cell % grid.cols, Math.floor(cell / grid.cols));
-  const inwards = Math.hypot(x, z) < 0.5 ? Math.PI : Math.atan2(-x, -z);
-  let yaw = inwards;
+  return { x, z, yaw: openHeading(scene, grid, { x, z }, Math.hypot(x, z) < 0.5 ? Math.PI : Math.atan2(-x, -z)) };
+}
+
+/**
+ * The heading to look in from a hall point: near `wanted`, along an open way with stall fronts beside it, so that nobody
+ * starts with their nose against a wall.
+ */
+export function openHeading(scene: HallScene, grid: WalkGrid, { x, z }: { x: number; z: number }, wanted: number): number {
+  let yaw = wanted;
   let best = 0;
   const fronts = frontsSeenFrom(scene, x, z);
-  // Straight in first, then further and further to each side: a side way has to be clearly better to win.
+  // Straight on first, then further and further to each side: a side way has to be clearly better to win.
   for (let turn = 0; turn <= WIDEST_TURN; turn += LOOK_STEP) {
-    for (const heading of turn === 0 ? [inwards] : [inwards + turn, inwards - turn]) {
+    for (const heading of turn === 0 ? [wanted] : [wanted + turn, wanted - turn]) {
       const seen = fronts.filter((front) => Math.cos(front - heading) > IN_VIEW).length;
       const score = openMetres(grid, x, z, heading) * (0.4 + 0.6 * Math.cos(turn)) * (2 + Math.min(seen, 10));
       if (score > best + 0.01) {
@@ -95,11 +102,11 @@ export function walkStart(scene: HallScene, grid: WalkGrid): { x: number; z: num
       }
     }
   }
-  return { x, z, yaw };
+  return yaw;
 }
 
 const LOOK_STEP = Math.PI / 36;
-const WIDEST_TURN = (Math.PI * 4) / 9;
+const WIDEST_TURN = Math.PI / 2;
 /** Further than this, one view is as open as another. */
 const OPEN_ENOUGH_METRES = 15;
 

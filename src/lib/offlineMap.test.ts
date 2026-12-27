@@ -48,12 +48,14 @@ async function openAndSave() {
   return { map, saved };
 }
 
+const LOGOS = ["/brand/logo-horizontal-reversed.svg", "/brand/logo-horizontal.svg"];
+
 describe("the saved hall map", () => {
   it("keeps the page, its files, its answers and the plan's picture", async () => {
     const { saved } = await openAndSave();
     expect(saved).toBe(true);
     expect(cache.paths()).toEqual([
-      "/analytics.js", "/assets/EventDetail-a1.js", "/assets/index-a1.js", PAGE, PICTURE, ...DATA.map((path) => `/offline-data${path}`),
+      "/analytics.js", "/assets/EventDetail-a1.js", "/assets/index-a1.js", ...LOGOS, PAGE, PICTURE, ...DATA.map((path) => `/offline-data${path}`),
     ].sort());
   });
 
@@ -109,7 +111,7 @@ describe("the saved hall map", () => {
     release = "a1";
     vi.mocked(fetch).mockImplementationOnce(async () => new Response('<script src="/assets/index-a1.js"></script>'));
     expect(await map.saveMap({ page: "/event/other", data: [other], pictures: [] })).toBe(true);
-    expect(cache.paths()).toEqual(["/analytics.js", "/assets/EventDetail-a1.js", "/assets/index-a1.js", "/event/other", `/offline-data${other}`]);
+    expect(cache.paths()).toEqual(["/analytics.js", "/assets/EventDetail-a1.js", "/assets/index-a1.js", ...LOGOS, "/event/other", `/offline-data${other}`]);
   });
 
   it("keeps the earlier map whole when a save is cut short, and does without what a blocker stops", async () => {

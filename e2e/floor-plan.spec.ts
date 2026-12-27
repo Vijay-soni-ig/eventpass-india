@@ -6,6 +6,14 @@ const { resetE2eFloorPlans } = createRequire(import.meta.url)("./reset-floor-pla
   resetE2eFloorPlans: (exhibitionId: string) => Promise<number>;
 };
 
+const boothHall = createRequire(import.meta.url)("./booth-hall-fixture.cjs") as {
+  createBoothHall: () => Promise<void>;
+  removeBoothHall: () => Promise<void>;
+  EVENT_ID: string;
+  EXHIBITION_ID: string;
+  PARTICIPATION_ID: string;
+};
+
 const EXHIBITION_ID = "seed-exhibition-1";
 const EMAIL = "org1.owner@eventpass.test";
 const PASSWORD = "DevPassword123!";
@@ -1166,7 +1174,7 @@ test.describe("Floor plan", () => {
     for (let i = 0; i < 6; i += 1) rects += `<rect x="${20 + (i % 3) * 120}" y="${20 + Math.floor(i / 3) * 90}" width="100" height="70" fill="none" stroke="black"/>`;
     await page.locator("#import-file").setInputFiles({ name: "plan.svg", mimeType: "image/svg+xml", buffer: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200">${rects}</svg>`) });
     await expect(page.getByLabel("Stall code")).toHaveCount(6);
-    await page.getByLabel("Code prefix").fill("E2E-G-");
+    await page.getByLabel("Code prefix").fill("E2E-N-");
     await page.getByLabel("Price for all (\u20b9)").fill("5000");
 
     // Drag from above the first box of the top row to inside the last one.
@@ -1181,7 +1189,7 @@ test.describe("Floor plan", () => {
     const group = page.getByRole("group", { name: "Selected group" });
     await expect(group.getByText("Group of 3 stalls")).toBeVisible();
 
-    await group.getByLabel("Number them from").fill("E2E-G101");
+    await group.getByLabel("Number them from").fill("E2E-N101");
     await group.getByRole("button", { name: "Number in order" }).click();
     await group.getByLabel("Price (\u20b9)").fill("9000");
     await group.getByLabel("Price (\u20b9)").press("Enter"); // applies the price, does not create the stalls
@@ -1190,9 +1198,9 @@ test.describe("Floor plan", () => {
     await expect(page.getByRole("heading", { name: "6 stalls selected" })).toBeVisible({ timeout: 30_000 });
 
     const { exhibition } = await api<{ exhibition: { stalls: Array<{ code: string | null; price: string | number }> } }>(page, token, "GET", BASE);
-    const prices = Object.fromEntries(exhibition.stalls.filter((s) => (s.code ?? "").startsWith("E2E-G")).map((s) => [s.code, Number(s.price)]));
+    const prices = Object.fromEntries(exhibition.stalls.filter((s) => (s.code ?? "").startsWith("E2E-N")).map((s) => [s.code, Number(s.price)]));
     expect(Object.keys(prices)).toHaveLength(6);
-    expect([prices["E2E-G101"], prices["E2E-G102"], prices["E2E-G103"]]).toEqual([9000, 9000, 9000]);
+    expect([prices["E2E-N101"], prices["E2E-N102"], prices["E2E-N103"]]).toEqual([9000, 9000, 9000]);
     expect(Object.values(prices).filter((p) => p === 5000)).toHaveLength(3);
     expect((await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`)).objects).toHaveLength(6);
   });
@@ -1331,5 +1339,132 @@ test.describe("Floor plan", () => {
       const detail = await api<{ objects: unknown[] }>(page, token, "GET", `${BASE}/floor-plan-layouts/${plan.id}`);
       expect(detail.objects).toHaveLength(12);
     });
+  });
+});
+
+test.describe("A hall with exhibitors", () => {
+  test.beforeEach(() => boothHall.createBoothHall());
+  test.afterAll(() => boothHall.removeBoothHall());
+
+  test("a visitor plans a route on a phone: opens a stall, gets directions, adds stops and ticks them off", async ({ browser }) => {
+    test.setTimeout(90_000);
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+    const page = await context.newPage();
+    try {
+      await page.goto(`/event/${boothHall.EVENT_ID}`);
+      const map = page.locator("#hall-map");
+      const stall = (code: string) => map.getByRole("button", { name: new RegExp(`^Stall ${code},`) });
+
+      // A tap opens the stall and moves the map in on it, so the stall and what to do with it are on the screen together.
+      await stall("R-3").tap();
+      await expect(map.getByRole("heading", { name: "Stall R-3" })).toBeVisible();
+      await expect(stall("R-3")).toBeInViewport();
+      await expect(map.getByRole("button", { name: "Add to my route" })).toBeInViewport({ ratio: 1 });
+      await map.getByRole("button", { name: "Add to my route" }).tap();
+      await expect(map.getByRole("button", { name: "Remove from my route" })).toBeVisible();
+
+      // Directions start at the entrance until the visitor says where they are.
+      await map.getByRole("button", { name: "Directions", exact: true }).tap();
+      const way = map.getByRole("region", { name: "Find your way" });
+      await expect(way.getByText("To Aarohi Textiles (R-3)")).toBeVisible();
+      await expect(way.getByText(/min walk \(\d+ m\)/)).toBeVisible();
+      await expect(way.getByRole("listitem").first()).toBeVisible();
+
+      // A second stop: the nearer one comes first in the walk.
+      await stall("R-1").tap();
+      await expect(map.getByRole("heading", { name: "Stall R-1" })).toBeVisible();
+      await map.getByRole("button", { name: "Add to my route" }).tap();
+      const route = map.getByRole("region", { name: "My route" });
+      await expect(route.getByRole("heading", { name: "My route · 2 stops" })).toBeVisible();
+      const next = route.getByRole("list", { name: "Stops to visit" }).getByRole("listitem");
+      await expect(next).toHaveText([/R-1/, /R-3/]);
+
+      // Ticked off, it moves to the visited stops and the walk goes on from there. All of it is there after a reload.
+      await route.getByRole("checkbox", { name: "Visited stall R-1" }).tap();
+      await expect(route.getByRole("status")).toHaveText("1 of 2 visited");
+      await expect(next).toHaveText([/R-3/]);
+      await page.reload();
+      await expect(route.getByRole("status")).toHaveText("1 of 2 visited");
+      await route.getByRole("button", { name: "Remove stall R-3 from my route" }).tap();
+      await expect(route.getByRole("status")).toHaveText("Every stop visited.");
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1)).toBeTruthy();
+    } finally {
+      await context.close();
+    }
+  });
+
+  test("a hall map that does not load says so, and Try again brings it", async ({ page }) => {
+    let refuse = true;
+    await page.route(`**/api/public/exhibitions/${boothHall.EXHIBITION_ID}/floor-plans`, (route) =>
+      refuse ? route.fulfill({ status: 429, json: { error: "Too many requests" } }) : route.continue()
+    );
+    await page.goto(`/event/${boothHall.EVENT_ID}`);
+    const map = page.locator("#hall-map");
+    await expect(map.getByText("Could not load the hall map")).toBeVisible();
+    refuse = false;
+    await map.getByRole("button", { name: "Try again" }).click();
+    await expect(map.getByRole("button", { name: /^Stall R-1,/ })).toBeVisible();
+    await expect(map.getByText("Could not load the hall map")).toHaveCount(0);
+  });
+
+  test("an exhibitor's booth design reaches visitors only after the organizer approves it", async ({ browser, playwright }, testInfo) => {
+    test.setTimeout(90_000);
+    const request = await playwright.request.newContext({ baseURL: testInfo.project.use.baseURL });
+    const response = await request.post("/api/auth/login", { data: { email: "biz1.owner@eventpass.test", password: PASSWORD } });
+    expect(response.ok()).toBeTruthy();
+    const exhibitorToken = (await response.json()).token as string;
+    await request.dispose();
+
+    const signedIn = async (token: string) => {
+      const context = await browser.newContext();
+      await context.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
+      return context.newPage();
+    };
+    const [exhibitor, organizer, visitor] = [await signedIn(exhibitorToken), await signedIn(authToken), await browser.newPage()];
+    const atTheStall = visitor.locator("#hall-map").getByText("At the stall:");
+    const openStall = async () => {
+      await visitor.goto(`/event/${boothHall.EVENT_ID}`);
+      await visitor.locator("#hall-map").getByRole("button", { name: /^Stall R-1,/ }).click();
+      await expect(visitor.locator("#hall-map").getByRole("heading", { name: "Stall R-1" })).toBeVisible();
+    };
+    try {
+      await exhibitor.goto(`/exhibitor-dashboard/participations/${boothHall.PARTICIPATION_ID}/booth`);
+      await exhibitor.getByRole("radio", { name: "On the left" }).click();
+      await exhibitor.getByLabel("Words on the banner").fill("Half price today");
+      await exhibitor.getByRole("button", { name: "Send for approval" }).click();
+      await expect(exhibitor.getByText("Waiting for approval", { exact: true })).toBeVisible();
+      await openStall();
+      await expect(atTheStall).toHaveCount(0);
+
+      // Sent back: only with a note, which the exhibitor reads.
+      const exhibitors = `/organizer/exhibitions/${boothHall.EXHIBITION_ID}/exhibitors`;
+      await organizer.goto(exhibitors);
+      await organizer.getByRole("button", { name: /^Review the design of Nimbus Robotics/ }).click();
+      const dialog = organizer.getByRole("dialog");
+      await dialog.getByRole("button", { name: "Ask for changes" }).click();
+      await expect(dialog.getByRole("alert")).toHaveText(/Write what should change/);
+      await dialog.getByLabel(/What should change/).fill("Please take the price off the banner.");
+      await dialog.getByRole("button", { name: "Ask for changes" }).click();
+      await expect(dialog).toHaveCount(0);
+
+      await exhibitor.reload();
+      await expect(exhibitor.getByText("Changes needed", { exact: true })).toBeVisible();
+      await expect(exhibitor.getByText("Please take the price off the banner.")).toBeVisible();
+      await exhibitor.getByLabel("Words on the banner").fill("Robot demo at 3 pm");
+      await exhibitor.getByRole("button", { name: "Send for approval" }).click();
+      await expect(exhibitor.getByText("Waiting for approval", { exact: true })).toBeVisible();
+
+      // Approved: now visitors see it.
+      await organizer.goto(exhibitors);
+      await organizer.getByRole("button", { name: /^Review the design of Nimbus Robotics/ }).click();
+      await dialog.getByRole("button", { name: "Approve" }).click();
+      await expect(dialog).toHaveCount(0);
+      await openStall();
+      await expect(atTheStall).toHaveText("At the stall: \u201cRobot demo at 3 pm\u201d");
+    } finally {
+      await exhibitor.context().close();
+      await organizer.context().close();
+      await visitor.close();
+    }
   });
 });

@@ -18,7 +18,7 @@ import { ExhibitorApplyCard } from "@/components/exhibition/ExhibitorApplyCard";
 import { usePublicEvent } from "@/hooks/usePublicEvents";
 import { usePublicExhibition, usePublicFloorPlans } from "@/hooks/usePublicExhibitions";
 import { useExhibitorApplication } from "@/hooks/exhibitor/useExhibitorApplication";
-import { isUnreachable } from "@/lib/apiClient";
+import { isUnreachable, loadProblem } from "@/lib/apiClient";
 import { mapAnswers, useAnswersFrom } from "@/lib/offlineMap";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { eventPlaceLabel } from "@/lib/attendanceMode";
@@ -51,7 +51,7 @@ export default function EventExhibit() {
   const loading = isLoading || (Boolean(linkedExhibitionId) && (exhibitionQuery.isLoading || floorPlansQuery.isLoading));
   if (loading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-96 w-full" /></main><Footer /></div>;
   const unreachable = !!error && isUnreachable(error);
-  if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description="Check your internet connection and try again." onRetry={() => refetch()} /></main><Footer /></div>;
+  if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description={loadProblem(error)} onRetry={() => refetch()} /></main><Footer /></div>;
   if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
   // Only an exhibition has stalls; any other event's link goes back to its page.
   if (!linkedExhibitionId) return <Navigate to={getPublicEventPath(data.event.id)} replace />;
@@ -110,7 +110,7 @@ export default function EventExhibit() {
               <StallFinder floorPlans={floorPlans} onShow={(stallId, byKeyboard) => { setView("map"); setFound({ stallId, token: Date.now(), byKeyboard }); }} />
             )}
             {exhibitionQuery.isError || floorPlansQuery.isError ? (
-              <ErrorState title="Couldn't load stalls" description="Please try again." onRetry={() => { void exhibitionQuery.refetch(); void floorPlansQuery.refetch(); }} />
+              <ErrorState title="Couldn't load stalls" description={loadProblem(exhibitionQuery.error ?? floorPlansQuery.error)} onRetry={() => { void exhibitionQuery.refetch(); void floorPlansQuery.refetch(); }} />
             ) : stalls.length === 0 ? (
               <p className="text-sm text-muted-foreground">The organizer hasn't published stalls yet. You can still apply; you'll pick a stall once they're listed.</p>
             ) : floorPlans.length > 0 && view === "map" ? (

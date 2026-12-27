@@ -1,10 +1,10 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma";
-import { publicSearchRateLimit } from "../middleware/rateLimit";
+import { eventPageRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
 
-router.get("/events/:id/sessions", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id/sessions", eventPageRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: {
       id: req.params.id,

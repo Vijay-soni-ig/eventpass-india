@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api, ApiError } from "@/lib/apiClient";
+import { api, ApiError, isUnreachable } from "@/lib/apiClient";
 import { getOrSaved, mapAnswers, savedCopyOptions } from "@/lib/offlineMap";
 import type { Exhibition, KycStatus, StallStatus, StallType } from "@/types/exhibitor";
 
@@ -238,7 +238,8 @@ export function usePublicFloorPlans(exhibitionId: string | undefined, offline = 
         : api.get<{ floorPlans: PublicFloorPlan[] }>(path)
       ).then((r) => r.floorPlans),
     enabled: !!exhibitionId,
-    retry: false,
+    // Only a server that could not be reached is worth asking again.
+    retry: (failures, error) => failures < 2 && isUnreachable(error),
     ...(offline ? savedCopyOptions(path) : {}),
   });
 }

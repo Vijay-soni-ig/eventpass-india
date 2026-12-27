@@ -112,6 +112,9 @@ export interface MapToSave {
   pictures: string[];
 }
 
+/** The page's own logo, light and dark. */
+const LOGOS = ["/brand/logo-horizontal.svg", "/brand/logo-horizontal-reversed.svg"];
+
 let saving: Promise<unknown> = Promise.resolve();
 
 /**
@@ -140,7 +143,7 @@ async function save({ page, data: needed, extraData = [], pictures }: MapToSave)
     if (!entry) return false;
     // A new release: the old one's files are of no more use. The same one: keep the 3D hall even when not opened this time.
     const sameRelease = !!(await cache.match(entry));
-    const pictureUrls = pictures.map((url) => new URL(url, window.location.href).href);
+    const pictureUrls = [...LOGOS, ...pictures].map((url) => new URL(url, window.location.href).href);
     const keep = new Set([page, "/analytics.js", ...files, ...[...needed, ...extraData].map((path) => DATA + path)].map((path) => new URL(path, window.location.origin).href).concat(pictureUrls));
     const keepFile = async (file: string) => {
       if (await cache.match(file)) return;

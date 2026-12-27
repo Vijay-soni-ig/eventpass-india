@@ -1,6 +1,6 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
-import type { Request } from "express";
-import { resolvePublicRequestLimit } from "../lib/publicRateLimitConfig";
+import type { Request, RequestHandler } from "express";
+import { resolveEventPageRequestLimit, resolvePublicRequestLimit } from "../lib/publicRateLimitConfig";
 
 // Phase 22.1 hardening — a shared factory on top of the same
 // express-rate-limit dependency routes/auth.ts already uses (no second
@@ -104,6 +104,26 @@ export const mapViewRateLimit = rateLimit({
   message: { error: "Too many requests. Please try again shortly." },
 });
 
+/** Reads of one named event and its hall map, by everyone behind a venue's one address (see publicRateLimitConfig.ts). */
+export const eventPageRateLimit = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: resolveEventPageRequestLimit(),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many people are opening this right now. Please try again in a minute." },
+});
+
+/** Views and clicks behind the recommendations: sent once by every visitor's event page, so counted apart from search. */
+export const interactionRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many requests. Please try again shortly." },
+});
+
 export const publicSearchRateLimit = rateLimit({
   windowMs: 5 * 60 * 1000,
   limit: resolvePublicRequestLimit(),
@@ -112,6 +132,20 @@ export const publicSearchRateLimit = rateLimit({
   keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
   message: { error: "Too many search requests. Please try again shortly." },
 });
+
+/** The longest list that counts as a row of suggestions ("You might also like", the homepage's rails). */
+const SUGGESTIONS = 6;
+
+/**
+ * The public event list. Its first few events, without a search, are the suggestions under every event page, so they
+ * have that page's budget: enough visitors opening an event would otherwise close search to the whole venue. Anything that
+ * can walk through the list (more at a time, further pages, a search) keeps the small budget.
+ */
+export const eventListRateLimit: RequestHandler = (req, res, next) => {
+  const { q, page, limit } = req.query;
+  const suggestions = !q && (page === undefined || page === "1") && typeof limit === "string" && /^[1-9]$/.test(limit) && Number(limit) <= SUGGESTIONS;
+  return (suggestions ? eventPageRateLimit : publicSearchRateLimit)(req, res, next);
+};
 
 /**
  * Phase 23.1 — the funnel audit found booking creation (POST

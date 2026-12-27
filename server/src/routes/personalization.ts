@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { optionalAuth, requireAuth, requirePlatformAdmin } from "../middleware/auth";
-import { profileMutationRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
+import { interactionRateLimit, profileMutationRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
 import { calculateRecommendationConversionMetrics } from "../lib/personalizationAttribution";
 import {
   validatePersonalizationAnalyticsRange,
@@ -63,7 +63,7 @@ const INTERACTION_WEIGHT: Record<string, number> = {
   RECOMMENDATION_NOT_INTERESTED: -8,
 };
 
-router.post("/interactions", optionalAuth, publicSearchRateLimit, async (req, res) => {
+router.post("/interactions", optionalAuth, interactionRateLimit, async (req, res) => {
   const parsed = interactionSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid interaction" });
   if (!req.user && !parsed.data.sessionId) return res.status(400).json({ error: "sessionId is required for anonymous interactions" });

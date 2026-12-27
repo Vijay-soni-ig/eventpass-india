@@ -36,7 +36,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { frameHall } from "./frameHall";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
-import { canWrite, charactersOf, drawGlyphSheet, numbersGeometry, type GlyphSheet, type StallNumber } from "./stallNumbers";
+import { canWrite, charactersOf, drawGlyphSheet, numbersGeometry, numbersSide, upsideDown, type GlyphSheet, type StallNumber } from "./stallNumbers";
 import { boothFurniture, type FurnitureBox } from "./boothFurniture";
 import { drawPanels, panelUv, type PanelSpec } from "./panelAtlas";
 import { mix, type RGB } from "./themeColours";
@@ -91,7 +91,7 @@ export interface HallData {
   background: { url: string; opacity: number; brightness: number; fit: string | null } | null;
 }
 
-/** A label board: upright boards face along their turn; flat ones lie on the floor, read from the bottom of the plan. */
+/** A label board: upright boards face along their turn; flat ones lie on the floor and are turned to the viewer. */
 interface QuadPlace {
   x: number;
   y: number;
@@ -238,15 +238,24 @@ function quadCorners(q: QuadPlace): Vector3[] {
   return [at(-hw, -hh), at(hw, -hh), at(hw, hh), at(-hw, hh)];
 }
 
+/** A text on the floor: which geometry it is in, and its first corner there. */
+interface FlatLabel {
+  quad: Quad;
+  atlas: number;
+  corner: number;
+}
+
 /** One geometry per atlas for the printed faces, one for the plain backs of upright boards. */
-function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: BufferGeometry } {
+function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: BufferGeometry; flats: FlatLabel[] } {
   const count = quads.length;
   const per = Array.from({ length: atlasCount(count) }, () => ({ pos: [] as number[], uv: [] as number[], idx: [] as number[] }));
   const back = { pos: [] as number[], idx: [] as number[] };
+  const flats: FlatLabel[] = [];
   quads.forEach((q, i) => {
     const cell = cellAt(i, count);
     const target = per[cell.atlas];
     const corners = quadCorners(q);
+    if (q.flat) flats.push({ quad: q, atlas: cell.atlas, corner: target.pos.length / 3 });
     for (const face of q.again ? [corners, quadCorners(q.again)] : [corners]) {
       const base = target.pos.length / 3;
       face.forEach((v) => target.pos.push(v.x, v.y, v.z));
@@ -267,7 +276,7 @@ function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: 
     g.computeVertexNormals();
     return g;
   };
-  return { fronts: per.map((p) => make(p.pos, p.idx, p.uv)), back: make(back.pos, back.idx) };
+  return { fronts: per.map((p) => make(p.pos, p.idx, p.uv)), back: make(back.pos, back.idx), flats };
 }
 
 /** The upright sign over a plan element (not for texts and aisles, which are printed on the floor). */
@@ -429,6 +438,11 @@ export class HallRenderer {
   private readonly routeMaterial = new MeshBasicMaterial({ toneMapped: false, side: DoubleSide });
   private hereMesh: Group | null = null;
   private numbersMesh: Mesh | null = null;
+  /** The texts on the floor, and the geometries they are in, for turning them to the viewer. */
+  private flatLabels: FlatLabel[] = [];
+  private labelFronts: BufferGeometry[] = [];
+  /** The side of the hall the stall numbers and floor texts are written to be read from. */
+  private numbersFrom = 0;
   private numbersSheet: { key: string; glyphs: GlyphSheet["glyphs"] } | null = null;
   /** One material for all stall numbers, kept for the same reason as the route's. */
   private readonly numbersMaterial = new MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2 });
@@ -557,11 +571,14 @@ export class HallRenderer {
 
   /**
    * Draws the hall as it is now into a 2D canvas, filling `width` × `height` (cropped, not stretched), for recording.
-   * Rendered and copied in one go, as the WebGL picture is only readable straight after it is drawn.
+   * Rendered and copied in one go, as the WebGL picture is only readable straight after it is drawn. Without the walk on
+   * the floor: it guides the person looking here, and in a picture it is a bar that leads nowhere.
    */
   captureFrame(ctx: CanvasRenderingContext2D, width: number, height: number) {
     this.layNumbers();
+    if (this.routeMesh) this.routeMesh.visible = false;
     this.renderer.render(this.world, this.camera);
+    if (this.routeMesh) this.routeMesh.visible = true;
     this.freeRetired();
     const source = this.renderer.domElement;
     const scale = Math.max(width / source.width, height / source.height);
@@ -969,9 +986,13 @@ export class HallRenderer {
     this.retire(this.labelsGroup);
     this.labelsGroup = new Group();
     this.rising.add(this.labelsGroup);
+    this.flatLabels = [];
     if (quads.length === 0) return;
 
     const geometries = buildLabelGeometries(quads);
+    this.flatLabels = geometries.flats;
+    this.labelFronts = geometries.fronts;
+    this.turnFlatLabels();
     const textures: Texture[] = [];
     const drawn = drawAtlases(
       quads.map((q) => q.label),
@@ -1057,7 +1078,7 @@ export class HallRenderer {
       this.numbersMaterial.map = texture;
       this.numbersSheet = { key, glyphs };
     }
-    const geometry = numbersGeometry(numbers, this.numbersSheet.glyphs, (c) => colour(c).toArray() as RGB);
+    const geometry = numbersGeometry(numbers, this.numbersSheet.glyphs, (c) => colour(c).toArray() as RGB, this.numbersFrom);
     this.numbersMesh = new Mesh(geometry, this.numbersMaterial);
     this.world.add(this.numbersMesh);
   }
@@ -1121,8 +1142,25 @@ export class HallRenderer {
     this.requestRender();
   }
 
+  /** Lays the texts on the floor so that they are not upside down from where the hall is looked at. */
+  private turnFlatLabels() {
+    for (const { quad, atlas, corner } of this.flatLabels) {
+      const position = this.labelFronts[atlas].getAttribute("position");
+      const turn = upsideDown(quad.rotationY, this.numbersFrom) ? Math.PI : 0;
+      quadCorners({ ...quad, rotationY: quad.rotationY + turn }).forEach((v, i) => position.setXYZ(corner + i, v.x, v.y, v.z));
+      position.needsUpdate = true;
+    }
+  }
+
+  /** Turns the stall numbers and floor texts to the viewer. */
   private layNumbers() {
-    this.numbersMaterial.depthTest = -this.camera.getWorldDirection(new Vector3()).y < NUMBERS_ON_TOP_FROM;
+    const looking = this.camera.getWorldDirection(new Vector3());
+    this.numbersMaterial.depthTest = -looking.y < NUMBERS_ON_TOP_FROM;
+    const side = numbersSide(Math.atan2(-looking.x, -looking.z), this.numbersFrom);
+    if (side === this.numbersFrom || !this.data) return;
+    this.numbersFrom = side;
+    this.buildNumbers(this.data);
+    this.turnFlatLabels();
   }
 
   private readonly onContextLost = () => {

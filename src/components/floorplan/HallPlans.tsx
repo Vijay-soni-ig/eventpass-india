@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { hallNameOf } from "@/components/floorplan/hallPlaces";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
 interface HallPlansProps {
@@ -48,7 +49,7 @@ export function HallPlans({ floorPlans, focusStallId, focusToken, children, visi
             const available = plan.objects.filter((o) => o.stall.status === "available").length;
             return (
               <TabsTrigger key={keyOf(plan)} value={keyOf(plan)} className="gap-2">
-                {plan.hall?.name ?? plan.name}
+                {hallNameOf(plan)}
                 {!visitor && <span className="text-xs font-normal text-muted-foreground">{available} available</span>}
               </TabsTrigger>
             );

@@ -35,6 +35,9 @@ export const NEAREST = ["restroom", "food", "info", "exit"] as const;
 type Box = { x: number | string; y: number | string; width: number | string; height: number | string };
 const centre = (box: Box) => ({ x: Number(box.x) + Number(box.width) / 2, y: Number(box.y) + Number(box.height) / 2 });
 
+/** What people call the hall: its own name. The plan's name ("Main Floor Plan") is only for the organizer. */
+export const hallNameOf = (plan: Pick<PublicFloorPlan, "hall" | "name">) => plan.hall?.name ?? plan.name;
+
 const stallNumber = (stall: { id: string; code: string | null }) => stall.code ?? stall.id.slice(0, 6);
 
 /** Whether a stall or other place, by its id, is on this plan and somebody can be at it. */

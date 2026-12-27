@@ -25,3 +25,13 @@ export function showMap(map: HTMLElement | null, card: HTMLElement | null) {
   if (map && card && !beside(map, card)) bringMapUp(map, card);
   else map?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
 }
+
+/** Smaller than this on screen, the stalls around it cannot be told apart by a finger. */
+const FINGER_PX = 28;
+
+/** True when a stall was tapped on a touch screen while the map was too far out for tapping: the map then moves in on it. */
+export function tooSmallToTap(stall: HTMLElement): boolean {
+  const { width, height } = stall.getBoundingClientRect();
+  const size = Math.min(width, height);
+  return size > 0 && size < FINGER_PX && !!window.matchMedia?.("(pointer: coarse)").matches;
+}

@@ -15,7 +15,7 @@ import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { sortByPopularity, sortByPrice, sortByRating } from "../lib/publicEventSort";
-import { publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit } from "../middleware/rateLimit";
+import { eventListRateLimit, eventPageRateLimit, publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
@@ -40,7 +40,7 @@ const router = Router();
 // /discover instead of this endpoint growing new parameters.
 // Indicative INR exchange rates for the display-only "approximate price" feature. Public and
 // cacheable; never used for charging. Falls back to built-in rates if the provider is down.
-router.get("/exchange-rates", publicReadRateLimit, async (_req, res) => {
+router.get("/exchange-rates", eventPageRateLimit, async (_req, res) => {
   res.set("Cache-Control", "public, max-age=3600");
   res.json(await getExchangeRates());
 });
@@ -57,7 +57,7 @@ router.get("/site-pages/:slug", publicReadRateLimit, async (req, res) => {
 // Public, read-only contact details managed by a Super Admin (Platform Settings).
 // Only the contact/legal-contact fields are exposed — never the rest of the settings row.
 // A null/empty value means "not published": callers must show nothing for it.
-router.get("/site-contact", publicReadRateLimit, async (_req, res) => {
+router.get("/site-contact", eventPageRateLimit, async (_req, res) => {
   const settings = await prisma.platformSettings.findUnique({
     where: { id: "singleton" },
     select: {
@@ -189,7 +189,7 @@ async function withRemainingStock<T extends { id: string; quantity: number }>(
   }));
 }
 
-router.get("/events/:id/participants", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id/participants", eventPageRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null },
     select: {
@@ -403,7 +403,7 @@ router.get("/home/spotlight", publicReadRateLimit, async (_req, res) => {
   });
 });
 
-router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
+router.get("/exhibitions/:id", eventPageRateLimit, async (req, res) => {
   await releaseExpiredReservations(req.params.id);
 
   // 001E: Event is authoritative for universal public identity/lifecycle.
@@ -524,7 +524,7 @@ router.get("/exhibitions/:id", publicReadRateLimit, async (req, res) => {
 // gst/pan/address/bankAccount*/suspended*.
 const EXHIBITORS_PAGE_SIZE = 24;
 
-router.get("/exhibitions/:id/exhibitors", publicReadRateLimit, async (req, res) => {
+router.get("/exhibitions/:id/exhibitors", eventPageRateLimit, async (req, res) => {
   const visible = await publicExhibitionExists(req.params.id);
   if (!visible) return res.status(404).json({ error: "Exhibition not found" });
 
@@ -584,7 +584,7 @@ router.get("/exhibitions/:id/exhibitors", publicReadRateLimit, async (req, res) 
 // stall fields are ever attached to an object — never buyerName/buyerEmail —
 // matching the same private-field redaction PUBLIC_ORGANIZER_SELECT applies
 // to organizers elsewhere in this file.
-router.get("/exhibitions/:id/floor-plan", publicSearchRateLimit, async (req, res) => {
+router.get("/exhibitions/:id/floor-plan", eventPageRateLimit, async (req, res) => {
   const visible = await publicExhibitionExists(req.params.id);
   if (!visible) return res.status(404).json({ error: "Exhibition not found" });
 
@@ -601,7 +601,7 @@ router.get("/exhibitions/:id/floor-plan", publicSearchRateLimit, async (req, res
 
 // Every hall's published plan, in hall order. An exhibition with nothing published is
 // not an error here: the list is just empty (the single-plan route above keeps its 404).
-router.get("/exhibitions/:id/floor-plans", publicSearchRateLimit, async (req, res) => {
+router.get("/exhibitions/:id/floor-plans", eventPageRateLimit, async (req, res) => {
   const visible = await publicExhibitionExists(req.params.id);
   if (!visible) return res.status(404).json({ error: "Exhibition not found" });
 
@@ -676,7 +676,7 @@ router.get("/organizers/:slug", publicReadRateLimit, async (req, res) => {
 
 const EVENTS_PAGE_SIZE = 20;
 
-router.get("/organizers/:slug/events", publicReadRateLimit, async (req, res) => {
+router.get("/organizers/:slug/events", eventPageRateLimit, async (req, res) => {
   const organizer = await prisma.organizer.findFirst({
     where: { slug: req.params.slug, publicProfileEnabled: true, suspended: false },
     select: { id: true },
@@ -1132,7 +1132,7 @@ router.get("/event-languages", publicSearchRateLimit, async (_req, res) => {
   return res.json({ languages });
 });
 
-router.get("/event-categories", publicSearchRateLimit, async (_req, res) => {
+router.get("/event-categories", eventPageRateLimit, async (_req, res) => {
   // Top-level categories, each with its active genres (sub-categories) for the Genre filter.
   const categories = await prisma.eventCategory.findMany({
     where: { active: true, parentCategoryId: null },
@@ -1252,7 +1252,7 @@ function searchableEventTypes(word: string) {
   return SEARCHABLE_EVENT_TYPES.filter((type) => type.toLowerCase().startsWith(stem));
 }
 
-router.get("/events", publicSearchRateLimit, async (req, res) => {
+router.get("/events", eventListRateLimit, async (req, res) => {
   const parsed = publicEventsQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
 
@@ -1529,7 +1529,7 @@ router.get("/events", publicSearchRateLimit, async (req, res) => {
 // one. The linked Exhibition id is a routing bridge only; Exhibition-owned
 // content remains served by its existing public endpoint until the
 // progressive read cutover is completed.
-router.get("/events/:id", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id", eventPageRateLimit, async (req, res) => {
   // A finished event keeps its page (COMPLETED, or PUBLISHED with its dates in the past) so
   // visitors, search engines and ticket holders can still read what happened. Selling is
   // closed separately: see eventHasEnded in the ticket and booking routes.
@@ -1708,7 +1708,7 @@ router.get("/event-filters", publicSearchRateLimit, async (_req, res) => {
 // Stall inventory for one public event, grouped by stall type and size. Only events that sell
 // stalls (a linked Exhibition) have any; others return an empty summary. Same visibility gate
 // as the event detail, so a draft/private/archived event is indistinguishable from a missing one.
-router.get("/events/:id/stalls-summary", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id/stalls-summary", eventPageRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: req.params.id, status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public", archivedAt: null },
     select: { exhibition: { select: { id: true } } },
@@ -1718,9 +1718,9 @@ router.get("/events/:id/stalls-summary", publicSearchRateLimit, async (req, res)
   return res.json(await getStallTypeSummary(event.exhibition.id));
 });
 
-const publicEventTicketsRateLimit = publicSearchRateLimit;
+const publicEventTicketsRateLimit = eventPageRateLimit;
 
-router.get("/events/:id/venue-maps", publicSearchRateLimit, async (req, res) => {
+router.get("/events/:id/venue-maps", eventPageRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: {
       id: req.params.id,

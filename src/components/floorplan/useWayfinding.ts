@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { hallOf, toCanvas, type HallPlace } from "@/components/floorplan/hallPlaces";
 import { cellsAt, facingFrom, planDirections, type Directions, type Spot } from "@/components/floorplan/walk/directions";
+import { openHeading } from "@/components/floorplan/walk/stallInsights";
 import { centreOf } from "@/components/floorplan/walk/walkGrid";
 
 export interface Wayfinding {
@@ -28,7 +29,7 @@ export function useWayfinding(floorPlan: PublicFloorPlan, enabled: boolean, here
     if (!spot) return null;
     const [x, z] = spot;
     const facing = facingFrom(hall.scene, place.spot, { x, z }) ?? { x: -x, z: -z };
-    return { place, at: { x, z, yaw: Math.atan2(facing.x, facing.z) }, canvas: toCanvas(floorPlan, hall.scene, [{ x, z }])[0] };
+    return { place, at: { x, z, yaw: openHeading(hall.scene, hall.grid, { x, z }, Math.atan2(facing.x, facing.z)) }, canvas: toCanvas(floorPlan, hall.scene, [{ x, z }])[0] };
   }, [hall, floorPlan, hereId]);
 
   const directions = useMemo<Wayfinding["directions"]>(() => {

@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Label } from "@/components/ui/label";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { hallOf } from "@/components/floorplan/hallPlaces";
+import { hallNameOf, hallOf } from "@/components/floorplan/hallPlaces";
 import { useHallSignCodes } from "@/hooks/organizer/useLiveStalls";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { startPrintWindow } from "@/lib/printFloorPlan";
@@ -42,7 +42,7 @@ export function HallSignsDialog({ open, onOpenChange, exhibitionId, exhibitionNa
     }
     try {
       const made = await codes.mutateAsync(chosen.map((s) => s.link));
-      page.print(buildSignsHtml(exhibitionName, plan.name, chosen, made));
+      page.print(buildSignsHtml(exhibitionName, hallNameOf(plan), chosen, made));
       onOpenChange(false);
     } catch (error) {
       page.close();

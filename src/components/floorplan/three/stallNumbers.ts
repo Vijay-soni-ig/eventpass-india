@@ -56,14 +56,31 @@ export function drawGlyphSheet(characters: string, family: string): GlyphSheet {
   return { canvas, glyphs };
 }
 
+/** Past the diagonal by this much before the numbers turn, so they do not flicker when the hall is held at an angle. */
+const TURN_MARGIN = (10 * Math.PI) / 180;
+
 /**
- * Where a number goes on a stall's floor: read from the bottom of the plan, against the edge of the floor the overview
- * can see. That is the near edge, in front of what the name board hides; behind a near wall it is the far edge.
- * `length` is the number's width for a line one metre high.
+ * The side of the hall the numbers are written to be read from: the quarter turn (0 to 3) nearest to the viewer, who
+ * stands at `azimuth` around what they look at (0 at the bottom of the plan, growing towards +x). `current` is kept
+ * until another side is clearly nearer.
  */
-export function numberPlace(booth: Pick<SceneBooth, "x" | "z" | "width" | "depth" | "rotationY" | "openSides">, length: number) {
-  // The quarter turn of the stall that brings the text closest to upright.
-  const quarter = Math.round(-booth.rotationY / (Math.PI / 2));
+export function numbersSide(azimuth: number, current: number): number {
+  const off = azimuth - (current * Math.PI) / 2;
+  if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) <= Math.PI / 4 + TURN_MARGIN) return current;
+  return ((Math.round(azimuth / (Math.PI / 2)) % 4) + 4) % 4;
+}
+
+/** Whether a text lying on the floor at `rotationY` is upside down for a viewer at `side`, and so has to be turned round. */
+export const upsideDown = (rotationY: number, side: number): boolean => Math.cos(rotationY - (side * Math.PI) / 2) < -0.01;
+
+/**
+ * Where a number goes on a stall's floor: read from `side` of the hall (see numbersSide), against the edge of the floor
+ * a viewer there can see. That is the near edge, in front of what the name board hides; behind a near wall it is the far
+ * edge. `length` is the number's width for a line one metre high.
+ */
+export function numberPlace(booth: Pick<SceneBooth, "x" | "z" | "width" | "depth" | "rotationY" | "openSides">, length: number, side = 0) {
+  // The quarter turn of the stall that brings the text closest to upright for that viewer.
+  const quarter = side + Math.round(-booth.rotationY / (Math.PI / 2));
   const turn = booth.rotationY + (quarter * Math.PI) / 2;
   const odd = Math.abs(quarter) % 2 === 1;
   const across = odd ? booth.depth : booth.width;
@@ -81,8 +98,8 @@ export interface StallNumber {
   booth: Parameters<typeof numberPlace>[0];
 }
 
-/** One mesh's worth of characters lying on the floors. `linear` turns a theme colour into what the renderer mixes in. */
-export function numbersGeometry(numbers: StallNumber[], glyphs: GlyphSheet["glyphs"], linear: (colour: RGB) => RGB): BufferGeometry {
+/** One mesh's worth of characters lying on the floors, to be read from `side` of the hall. `linear` turns a theme colour into what the renderer mixes in. */
+export function numbersGeometry(numbers: StallNumber[], glyphs: GlyphSheet["glyphs"], linear: (colour: RGB) => RGB, side = 0): BufferGeometry {
   const pos: number[] = [];
   const uv: number[] = [];
   const colours: number[] = [];
@@ -91,7 +108,7 @@ export function numbersGeometry(numbers: StallNumber[], glyphs: GlyphSheet["glyp
     const letters = Array.from(code).flatMap((character) => glyphs.get(character) ?? []);
     const total = letters.reduce((sum, letter) => sum + letter.width, 0);
     if (total === 0) continue;
-    const place = numberPlace(booth, total);
+    const place = numberPlace(booth, total, side);
     const { line } = place;
     const c = Math.cos(place.turn);
     const s = Math.sin(place.turn);

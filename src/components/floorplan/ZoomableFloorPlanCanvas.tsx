@@ -77,9 +77,9 @@ const PADDING = 32;
 // In the visitor's full-screen map (VisitorHallMap) the plan takes the window's height, less the controls above it.
 const FULL_SCREEN_HEIGHT = "group-data-[full=true]/map:h-[calc(100dvh-15rem)] group-data-[full=true]/map:min-h-64 md:group-data-[full=true]/map:h-[calc(100dvh-13rem)]";
 
-// Written out in full: Tailwind only finds whole class names.
-const FRAME_2D = { tall: "max-h-[75vh]", "over-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh] xl:max-h-[75vh]" };
-const FRAME_3D = { tall: "h-[58svh] sideways:h-[75vh] md:h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
+// Written out in full: Tailwind only finds whole class names. On a phone a hall wider than deep leaves a tall frame half empty.
+const FRAME_2D = { tall: "max-h-[44svh] sideways:max-h-[75vh] md:max-h-[75vh]", "over-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh]", "beside-card": "max-h-[42svh] sideways:max-h-[58svh] md:max-h-[58svh] xl:max-h-[75vh]" };
+const FRAME_3D = { tall: "h-[58svh] sideways:h-[75vh] md:h-[75vh]", "tall-wide": "h-[46svh] sideways:h-[75vh] md:h-[75vh]", "over-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh]", "beside-card": "h-[42svh] sideways:h-[58svh] md:h-[58svh] xl:h-[75vh]" };
 
 function clampZoom(value: number, max: number): number {
   return Math.min(max, Math.max(MIN_ZOOM, value));
@@ -297,7 +297,7 @@ export function ZoomableFloorPlanCanvas({ canvasWidth, canvasHeight, backgroundU
           ref={frame3dRef}
           data-testid="floor-plan-3d"
           data-walking={walking}
-          className={`relative ${FRAME_3D[frame]} overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
+          className={`relative ${FRAME_3D[frame === "tall" && canvasWidth > canvasHeight ? "tall-wide" : frame]} overflow-hidden rounded-xl border border-border bg-muted/30 ${FULL_SCREEN_HEIGHT}`}
           style={{ touchAction: "none" }}
         >
           <LoadBoundary

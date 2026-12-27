@@ -8,6 +8,18 @@
 export const DEFAULT_PUBLIC_REQUEST_LIMIT = 300;
 export const MAX_PUBLIC_REQUEST_LIMIT_OVERRIDE = 100_000;
 
+/**
+ * The same window's budget for reads of one named event (its page, tickets, schedule, hall map) and for the small lists
+ * every page's header and footer need. Everyone on a venue's Wi-Fi shares one address, and opening an event page takes
+ * about ten of these, so the discovery budget ran out after some 37 visitors. This one is enough for about 600. Search and
+ * listing keep the small budget, which is what stops scraping.
+ */
+export const EVENT_PAGE_REQUEST_LIMIT = 6000;
+
+export function resolveEventPageRequestLimit(env: Record<string, string | undefined> = process.env): number {
+  return Math.max(EVENT_PAGE_REQUEST_LIMIT, resolvePublicRequestLimit(env));
+}
+
 export function resolvePublicRequestLimit(env: Record<string, string | undefined> = process.env): number {
   if (env.NODE_ENV === "production") return DEFAULT_PUBLIC_REQUEST_LIMIT;
   const raw = env.PUBLIC_RATE_LIMIT_MAX?.trim();

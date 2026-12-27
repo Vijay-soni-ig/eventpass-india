@@ -249,7 +249,7 @@ export default function FloorPlan() {
           replacingBackground={preparingEditor || uploadFloorPlan.isPending}
         />
       ) : tab === "live" ? (
-        <LiveStallMap exhibitionId={exhibition.id} hallId={selectedHall?.id} exhibitionName={exhibition.name} />
+        <LiveStallMap exhibitionId={exhibition.id} hall={selectedHall} exhibitionName={exhibition.name} />
       ) : (
         <>
           {hasDraft && (
@@ -268,6 +268,7 @@ export default function FloorPlan() {
             exhibitionId={exhibition.id}
             planId={draftFloorPlanId || hallPlans.find((plan) => plan.status === "published")?.id}
             exhibitionName={exhibition.name}
+            hall={selectedHall}
             stalls={stalls}
           />
         </>
@@ -367,10 +368,12 @@ function FloorPlanPreview({
   exhibitionId,
   planId,
   exhibitionName,
+  hall,
   stalls,
 }: {
   exhibitionId: string;
   planId?: string;
+  hall?: { id: string; name: string };
   exhibitionName: string;
   stalls: Stall[];
 }) {
@@ -405,6 +408,7 @@ function FloorPlanPreview({
     id: detail.floorPlan.id,
     exhibitionId,
     name: detail.floorPlan.name,
+    ...(hall ? { hall: { id: hall.id, name: hall.name } } : {}),
     backgroundUrl: resolveAssetUrl(detail.floorPlan.backgroundUrl),
     canvasWidth: detail.floorPlan.canvasWidth,
     canvasHeight: detail.floorPlan.canvasHeight,

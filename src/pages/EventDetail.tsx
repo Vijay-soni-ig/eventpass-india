@@ -30,7 +30,8 @@ import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
 import { EventOrganizerCard } from "@/components/events/EventOrganizerCard";
 import { LoadBoundary } from "@/components/LoadBoundary";
-import { isUnreachable } from "@/lib/apiClient";
+import { useOnline } from "@/lib/offlineMap";
+import { isUnreachable, loadProblem } from "@/lib/apiClient";
 import { hasPlace } from "@/components/floorplan/hallPlaces";
 import { VisitorHallMap } from "@/components/floorplan/VisitorHallMap";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
@@ -111,6 +112,7 @@ export default function EventDetail() {
   const participantsQuery = usePublicEventParticipants(id, {}, participantsEnabled);
   const isExhibition = Boolean(data?.linkedExhibitionId);
   const ticketsQuery = usePublicEventTickets(id, ticketingEnabled);
+  const online = useOnline();
   // A signed-in visitor's own tickets for this event: the page greets a holder differently.
   const myTickets = useMyEventTickets(id);
   // An exhibition's own content (highlights, schedule, gallery, floor plan,
@@ -134,6 +136,8 @@ export default function EventDetail() {
   useEffect(() => {
     if (mapShown && window.location.hash === "#hall-map") document.getElementById("hall-map")?.scrollIntoView({ block: "start" });
   }, [mapShown]);
+  // Without this, a map that could not be loaded would look like an event that has none.
+  const mapFailed = floorPlansQuery.isError && !floorPlansQuery.data;
 
   // "Find on map" from the exhibitor directory opens the visitor's hall map; stalls and applying are on /event/:id/exhibit.
   const [searchParams, setSearchParams] = useSearchParams();
@@ -180,6 +184,11 @@ export default function EventDetail() {
     }, { replace: true });
   }, [scannedPlaceShown, scannedPlace, linkedExhibitionId, setSearchParams]);
   useEffect(() => () => stopHolding.current?.(), []);
+  // Somebody who came for the map (its own link, a stall's or a sign's) is taken to the message that it did not load.
+  const cameForMap = !!linkedStall || !!signPlaces[0] || window.location.hash === "#hall-map";
+  useEffect(() => {
+    if (mapFailed && cameForMap) document.getElementById("hall-map")?.scrollIntoView({ block: "start" });
+  }, [mapFailed, cameForMap]);
   useEffect(() => {
     if (scannedPlaceMissing) toast.info("This sign's place isn't on the hall map right now.");
   }, [scannedPlaceMissing]);
@@ -197,7 +206,7 @@ export default function EventDetail() {
 
   // Losing the connection does not take away a page that is already open.
   const unreachable = !!error && isUnreachable(error);
-  if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description="Check your internet connection and try again." onRetry={() => refetch()} /></main><Footer /></div>;
+  if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description={loadProblem(error)} onRetry={() => refetch()} /></main><Footer /></div>;
 
   if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 
@@ -223,6 +232,8 @@ export default function EventDetail() {
   const catalog = ticketsQuery.data?.ticketTypes ?? [];
   // Only what can still be picked here: seated types are chosen at checkout.
   const basket = clampBasket(pickedTickets, buyableTickets.filter((ticket) => !ticket.seated));
+  // Why there is nothing to say about tickets, so that a page opened without internet does not look busy for ever.
+  const ticketsMissing = ticketsQuery.data ? null : !online ? "Tickets need internet" : ticketsQuery.isError ? "Tickets did not load" : null;
   const order = basketSummary(basket, catalog, ticketsQuery.data?.groupDiscounts);
   // With the list on the page, "Get tickets" goes to it; otherwise straight to checkout.
   const ticketsTarget = ticketsQuery.data ? "#tickets" : `/event/${event.id}/tickets`;
@@ -271,7 +282,7 @@ export default function EventDetail() {
       stage === "soon" ? { testId: "event-first-screen-cta", kicker: "Tickets", title: `Sales open ${salesOpen}`, to: ticketsPath, icon: ticketIcon, action: <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="mt-4 w-full" />, note: "One email, the moment tickets go on sale." }
       : stage === "soldout" ? { testId: "event-first-screen-cta", kicker: "Tickets", title: "Sold out", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true, note: "Every ticket has been sold." }
       : minTicket !== null ? { testId: "event-first-screen-cta", kicker: "Tickets from", title: ticketPrice(minTicket, minTicketCurrency), cta: "Get tickets", to: ticketsPath, icon: ticketIcon, note: stage === "few" ? "Filling fast. Book soon." : stage === "live" ? "On today. Tickets are still on sale." : undefined }
-      : { testId: "event-first-screen-cta", kicker: "Tickets", title: ticketsQuery.isLoading ? "Checking tickets…" : "Not on sale yet", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true }
+      : { testId: "event-first-screen-cta", kicker: "Tickets", title: ticketsQuery.data ? "Not on sale yet" : ticketsMissing ?? "Checking tickets…", cta: "See tickets", to: ticketsPath, icon: ticketIcon, outline: true }
     )
     : registrationOpen ? { testId: "event-first-screen-register", kicker: "Registration", title: "Register to attend", cta: "Register", to: `/event/${event.id}/register`, icon: <Users className="h-4 w-4" aria-hidden="true" /> }
     : null);
@@ -282,7 +293,7 @@ export default function EventDetail() {
   const glance: Array<{ label: string; icon: ReactNode; value: ReactNode; extra?: ReactNode }> = [
     { label: "When", icon: <Calendar className={glanceIcon} aria-hidden="true" />, value: dateRange(event.startDate, event.endDate), extra: eventTime || undefined },
     { label: "Where", icon: event.attendanceMode === "ONLINE" ? <Monitor className={glanceIcon} aria-hidden="true" /> : <MapPin className={glanceIcon} aria-hidden="true" />, value: eventPlaceLabel(event, "Venue TBA"), extra: mapUrl ? <a href={mapUrl} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-1 text-primary underline underline-offset-4">Open map<span className="sr-only"> (opens in a new tab)</span> <ExternalLink className="h-3 w-3" aria-hidden="true" /></a> : undefined },
-    ...(showEventTickets ? [{ label: "Price", icon: <Tag className={glanceIcon} aria-hidden="true" />, value: ticketsQuery.isLoading ? <Skeleton className="h-6 w-16" /> : minTicket !== null ? <>{minTicket === 0 ? (maxTicket ? `Free to ${ticketPrice(maxTicket, minTicketCurrency)}` : "Free") : `From ${ticketPrice(minTicket, minTicketCurrency)}`}{minTicketCurrency === "INR" && minTicket > 0 && <ApproxPrice inr={minTicket} />}</> : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet" }] : []),
+    ...(showEventTickets ? [{ label: "Price", icon: <Tag className={glanceIcon} aria-hidden="true" />, value: ticketsMissing ? ticketsMissing : ticketsQuery.isLoading ? <Skeleton className="h-6 w-16" /> : minTicket !== null ? <>{minTicket === 0 ? (maxTicket ? `Free to ${ticketPrice(maxTicket, minTicketCurrency)}` : "Free") : `From ${ticketPrice(minTicket, minTicketCurrency)}`}{minTicketCurrency === "INR" && minTicket > 0 && <ApproxPrice inr={minTicket} />}</> : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet" }] : []),
     ...(event.languages && event.languages.length > 0 ? [{ label: "Language", icon: <Languages className={glanceIcon} aria-hidden="true" />, value: event.languages.map((language) => language.name).join(", ") }] : []),
     ...(event.ageLimit ? [{ label: "Age", icon: <UserCheck className={glanceIcon} aria-hidden="true" />, value: `${event.ageLimit}+`, extra: `${event.ageLimit} years and over` }] : []),
     ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundUntilLabel(event, event.refundCutoffHours) ?? refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#good-to-know" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
@@ -333,7 +344,7 @@ export default function EventDetail() {
   // Wide screens: one card beside the page that books. It shows the price until tickets are picked, then the
   // order and the way to checkout. Phones get the same job from the bar at the bottom of the screen.
   // The refund date is in the facts strip, so it is not repeated here.
-  const fromPrice = ticketsQuery.isLoading ? <Skeleton className="h-8 w-20" />
+  const fromPrice = ticketsMissing ? ticketsMissing : ticketsQuery.isLoading ? <Skeleton className="h-8 w-20" />
     : minTicket !== null ? <>{ticketPrice(minTicket, minTicketCurrency)}{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}</>
     : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet";
   const bookingCard = !ended && ((showEventTickets && !ticketsQuery.isError) || registrationOpen || myTickets.length > 0) ? (
@@ -352,7 +363,7 @@ export default function EventDetail() {
           : <>
             <div>
               <p className="text-xs text-muted-foreground">{minTicket !== null ? "Tickets from" : "Tickets"}</p>
-              <p className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</p>
+              <div className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</div>
             </div>
             {stage === "soon"
               ? <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" variant={myTickets.length > 0 ? "outline" : "default"} />
@@ -545,9 +556,9 @@ export default function EventDetail() {
             <EventTestimonials testimonials={event.testimonials} organizerName={event.organizer.name} returnTo={canonicalPath} />
 
             <div id="tickets" className="scroll-mt-44 empty:hidden">
-            {showEventTickets && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
-            {showEventTickets && ticketsQuery.isError && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description="We couldn’t load ticket availability. Please try again." onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
-            {showEventTickets && !ticketsQuery.isLoading && !ticketsQuery.isError && ticketsQuery.data && <Card>
+            {showEventTickets && !ticketsMissing && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
+            {showEventTickets && ticketsMissing && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description={online ? "We couldn’t load ticket availability. Please try again." : "There is no internet right now. Tickets show here once you are back online."} onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
+            {showEventTickets && ticketsQuery.data && <Card>
               <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
               <CardContent className="space-y-4">
                 {ticketsQuery.data.ticketTypes.length === 0
@@ -602,6 +613,7 @@ export default function EventDetail() {
               <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
               {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} schedule={schedule} timeZone={event.timezone} />}
+              {mapFailed && <div id="hall-map" className="scroll-mt-44 rounded-xl border bg-card"><ErrorState title="Could not load the hall map" description={loadProblem(floorPlansQuery.error)} onRetry={() => void floorPlansQuery.refetch()} /></div>}
             </div>}
 
             <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
