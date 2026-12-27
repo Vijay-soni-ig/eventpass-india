@@ -446,7 +446,7 @@ jobs:
           exit 1
 
       - name: Run the hall map journeys
-        run: npx playwright test e2e/hall-with-exhibitors.spec.ts --browser=${{ matrix.browser }} --reporter=line,github
+        run: xvfb-run -a npx playwright test --config=playwright.browsers.config.ts --project=${{ matrix.browser }} --reporter=line,github
 
       - name: Upload Playwright artifacts
         if: failure()

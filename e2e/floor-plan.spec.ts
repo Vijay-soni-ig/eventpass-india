@@ -545,6 +545,10 @@ test.describe("Floor plan", () => {
     // Organizer: a tab per hall, and each hall counts only the stalls it can use.
     await page.goto(`/organizer/exhibitions/${EXHIBITION_ID}/floor-plan`);
     await expect(page.getByRole("tab", { name: /^Main Hall/ })).toBeVisible();
+    // Only halls are announced as tabs, and the view tab names the panel it opens.
+    await expect(page.getByRole("button", { name: "Add hall" })).toBeVisible();
+    await expect(page.getByRole("tablist", { name: "Halls" }).getByRole("button")).toHaveCount(0);
+    await expect(page.getByRole("tabpanel", { name: "Editor" })).toBeVisible();
     await page.getByRole("tab", { name: /^E2E Hall B/ }).click();
     await expect(page.getByText(`2 of 2 placed (${stalls.length} in other halls)`)).toBeVisible();
     await expect(page.locator('[role="button"][aria-label^="Stall E2E-"]')).toHaveCount(2);

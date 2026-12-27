@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 import { formatShortDate } from "@/lib/dateFormat";
 import { buildSellOut, REPLAY_MS, REPLAY_STEPS, takenBy, timeAtStep } from "./sellOut";
-import { canRecordVideo, downloadBlob, startRecording, type Recording } from "./recordReplay";
+import { canRecordVideo, downloadBlob, videoExtension, startRecording, type Recording } from "./recordReplay";
 
 /** The finished hall stays on screen (and in the video) this long before the replay ends. */
 const HOLD_MS = 2_000;
@@ -91,7 +91,7 @@ export function useSellOutReplay(floorPlan: PublicFloorPlan, takenAt: ReadonlyMa
       if (recording) {
         recording
           .stop()
-          .then((blob) => downloadBlob(blob, `${title.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "hall"}-sell-out.webm`))
+          .then((blob) => downloadBlob(blob, `${title.replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "hall"}-sell-out.${videoExtension(blob)}`))
           .catch(() => setError("The video could not be saved."));
       }
     };
