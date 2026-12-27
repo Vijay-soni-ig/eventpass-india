@@ -39,7 +39,9 @@ async function makeEvent(token = owner.token) {
   await prisma.eventModuleEnablement.upsert({ where: { eventId_moduleType: { eventId: event.id, moduleType: "TICKETING" } }, create: { eventId: event.id, moduleType: "TICKETING", enabled: true }, update: { enabled: true } });
   return event.id;
 }
-const makeType = async (eventId: string, name: string, price = 0) => (await prisma.eventTicketType.create({ data: { eventId, name, capacity: 5, maxPerOrder: 4, price, status: "ACTIVE" } })).id;
+// In the order they are made: two made within a millisecond would otherwise come in any order.
+let typesMade = 0;
+const makeType = async (eventId: string, name: string, price = 0) => (await prisma.eventTicketType.create({ data: { eventId, name, capacity: 5, maxPerOrder: 4, price, status: "ACTIVE", sortOrder: (typesMade += 1) } })).id;
 
 async function upload(kind: "seat-plan" | "seat-photos", fields: Record<string, string>) {
   const form = new FormData();
