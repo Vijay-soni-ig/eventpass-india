@@ -2,12 +2,12 @@ import { Router, type Request, type Response } from "express";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { logAudit } from "../lib/audit";
-import { countSeatsOfType } from "../lib/eventSeats";
+import { countSeatsOfType, syncSeatCapacity } from "../lib/eventSeats";
 import { deleteUnusedSeatingPlan, deleteUnusedSeatPhoto } from "../lib/hallFiles";
 import { applyHall, HALL_LIST_FIELDS, hallFiles, hallPreview, MAX_SAVED_HALLS, readHall, type HallBand } from "../lib/savedHalls";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { eventTicketMutationRateLimit, seatMapMutationRateLimit } from "../middleware/rateLimit";
-import { CLOSED_EVENT_MESSAGE, CLOSED_EVENT_STATUSES, syncSeatCapacity, withTicketEventAccess, type TicketEvent } from "./eventTickets";
+import { CLOSED_EVENT_MESSAGE, CLOSED_EVENT_STATUSES, withTicketEventAccess, type TicketEvent } from "./eventTickets";
 
 /**
  * Halls an organizer keeps to use again. They are always reached from one of the organizer's events: the person needs the

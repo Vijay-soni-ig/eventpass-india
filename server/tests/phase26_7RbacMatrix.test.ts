@@ -4,7 +4,7 @@ import { can, type Permission, type Role } from "../src/lib/permissions";
 
 const permissions: Permission[] = [
   "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view",
-  "ticketType:manage", "stall:manage", "booking:view", "payment:view", "payment:manage",
+  "ticketType:manage", "ticket:sell", "stall:manage", "booking:view", "payment:view", "payment:manage",
   "scanner:use", "checkin:override", "organizerMember:manage", "organizerMember:view",
   "organizerProfile:manage", "organizerGallery:manage", "exhibitionExhibitor:manage",
   "exhibitionExhibitor:view", "exhibitorBusiness:manage", "exhibitorBusiness:view",
@@ -15,19 +15,19 @@ const permissions: Permission[] = [
 const expected: Record<Role, Permission[]> = {
   PLATFORM_ADMIN: permissions,
   ORGANIZER_OWNER: [
-    "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view", "ticketType:manage",
+    "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view", "ticketType:manage", "ticket:sell",
     "stall:manage", "booking:view", "payment:view", "payment:manage", "scanner:use", "checkin:override",
     "lead:manage", "lead:analytics", "lead:view", "lead:export", "organizerMember:manage", "organizerMember:view",
     "organizerProfile:manage", "organizerGallery:manage", "exhibitionExhibitor:manage", "exhibitionExhibitor:view",
   ],
   ORGANIZER_ADMIN: [
-    "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view", "ticketType:manage",
+    "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view", "ticketType:manage", "ticket:sell",
     "stall:manage", "booking:view", "payment:view", "payment:manage", "scanner:use", "checkin:override",
     "lead:manage", "lead:analytics", "lead:view", "lead:export", "organizerMember:manage", "organizerMember:view",
     "organizerProfile:manage", "organizerGallery:manage", "exhibitionExhibitor:manage", "exhibitionExhibitor:view",
   ],
   ORGANIZER_OPERATIONS: [
-    "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view", "ticketType:manage",
+    "exhibition:create", "exhibition:update", "exhibition:delete", "exhibition:view", "ticketType:manage", "ticket:sell",
     "stall:manage", "booking:view", "scanner:use", "lead:manage", "organizerMember:view", "exhibitionExhibitor:manage",
     "exhibitionExhibitor:view",
   ],

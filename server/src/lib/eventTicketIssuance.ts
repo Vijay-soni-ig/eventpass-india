@@ -102,7 +102,8 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
       email: reservation.attendee_email,
       phone: reservation.attendee_phone,
     };
-    if (!attendee.name || !attendee.email) throw new Error("EVENT_TICKET_ATTENDEE_NOT_FOUND");
+    // No email address is fine: at the counter a buyer may have none, and gets the ticket on paper.
+    if (!attendee.name) throw new Error("EVENT_TICKET_ATTENDEE_NOT_FOUND");
 
     for (let i = 0; i < missing; i += 1) {
       const id = randomUUID();

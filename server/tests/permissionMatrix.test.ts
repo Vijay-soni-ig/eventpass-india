@@ -13,6 +13,7 @@ const sensitive: Permission[] = [
   "payment:view",
   "payment:manage",
   "ticketType:manage",
+  "ticket:sell",
   "stall:manage",
   "organizerMember:manage",
   "exhibitorMember:manage",
@@ -49,6 +50,7 @@ test("organizer financial and operational boundaries are explicit", () => {
   assert.equal(can("ORGANIZER_FINANCE", "payment:manage"), true);
   assert.equal(can("ORGANIZER_FINANCE", "stall:manage"), false);
   assert.equal(can("ORGANIZER_FINANCE", "ticketType:manage"), false);
+  assert.equal(can("ORGANIZER_FINANCE", "ticket:sell"), false);
   assert.equal(can("ORGANIZER_FINANCE", "scanner:use"), false);
   assert.equal(can("ORGANIZER_OPERATIONS", "stall:manage"), true);
   assert.equal(can("ORGANIZER_OPERATIONS", "payment:view"), false);

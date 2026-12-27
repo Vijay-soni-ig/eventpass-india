@@ -63,6 +63,7 @@ function ActionDialog({ action, onClose }: { action: Action; onClose: () => void
               <>
                 <p><strong>{preview.refunds.orders}</strong> paid order{preview.refunds.orders === 1 ? "" : "s"} refunded{preview.refunds.totalAmount !== null ? `, ${formatCurrency(preview.refunds.totalAmount)} in total` : ""} ({preview.refunds.ticketOrders} ticket, {preview.refunds.stallBookings} stall).</p>
                 <p>{preview.notices.attendees} attendee{preview.notices.attendees === 1 ? "" : "s"} and {preview.notices.exhibitors} exhibitor{preview.notices.exhibitors === 1 ? "" : "s"} are told.</p>
+                {(preview.notices.withoutEmail ?? 0) > 0 && <p>{preview.notices.withoutEmail} bought at the counter without an email address: the organizer has to tell them.</p>}
                 {(preview.notRefunded.checkedIn + preview.notRefunded.free + preview.notRefunded.directToOrganizer) > 0 && (
                   <p className="text-muted-foreground">Not refunded here: {preview.notRefunded.checkedIn} checked in, {preview.notRefunded.free} free, {preview.notRefunded.directToOrganizer} paid straight to the organizer.</p>
                 )}

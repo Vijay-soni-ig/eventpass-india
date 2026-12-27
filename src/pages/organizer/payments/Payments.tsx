@@ -1,8 +1,8 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
-import { useSearchParams } from "react-router-dom";
-import { ChevronLeft, ChevronRight, CreditCard, Download, Search } from "lucide-react";
+import { Link, useSearchParams } from "react-router-dom";
+import { Banknote, ChevronLeft, ChevronRight, CreditCard, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -89,10 +89,13 @@ export default function OrganizerPayments() {
         title="Payments"
         description="Ticket orders, exhibition tickets and stall payments across your events"
         actions={
-          <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0} title={total === 0 ? "No payments to export" : "Export the payments in this list"}>
-            <Download className="mr-2 h-4 w-4" />
-            {exporting ? "Exporting..." : "Export"}
-          </Button>
+          <>
+            <Button asChild variant="outline"><Link to="/organizer/counter"><Banknote className="mr-2 h-4 w-4" aria-hidden="true" />Counter sales</Link></Button>
+            <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0} title={total === 0 ? "No payments to export" : "Export the payments in this list"}>
+              <Download className="mr-2 h-4 w-4" />
+              {exporting ? "Exporting..." : "Export"}
+            </Button>
+          </>
         }
       />
 

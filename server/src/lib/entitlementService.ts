@@ -294,7 +294,9 @@ export async function countEventAttendees(db: Prisma.TransactionClient | typeof 
     where: { eventId, OR: [{ status: "ACTIVE", expiresAt: { gt: now } }, { order: { is: { status: "PAID" } } }] },
     _sum: { quantity: true },
   });
-  return held._sum.quantity ?? 0;
+  // A ticket refunded or cancelled on its own leaves its order PAID, but nobody attends on it.
+  const givenBack = await db.eventTicket.count({ where: { eventId, status: { in: ["REFUNDED", "CANCELLED"] }, eventTicketOrder: { status: "PAID" } } });
+  return (held._sum.quantity ?? 0) - givenBack;
 }
 
 /**

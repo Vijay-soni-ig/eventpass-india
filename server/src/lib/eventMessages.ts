@@ -39,7 +39,9 @@ export async function eventMessageAudience(eventId: string): Promise<string[]> {
       SELECT t.user_id FROM event_tickets t WHERE t.event_id = ${eventId} AND t.status IN ('ACTIVE', 'USED')
       UNION
       SELECT r."userId" FROM event_registrations r WHERE r."eventId" = ${eventId} AND r.status = 'CONFIRMED' AND r."userId" IS NOT NULL
-    ) h WHERE h.user_id IS NOT NULL`);
+    ) h JOIN users u ON u.id = h.user_id
+    -- Tickets sold at the counter without an email address belong to an account that no message can reach.
+    WHERE u.email NOT LIKE '%.invalid'`);
   return rows.map((row) => row.user_id);
 }
 

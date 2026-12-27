@@ -538,7 +538,7 @@ async function createTicketLeadWithCurrentAccess(
         visitorUserId: ticket.userId,
         ticketId: ticket.id,
         visitorName: ticket.attendeeName,
-        visitorEmail: ticket.attendeeEmail,
+        visitorEmail: ticket.attendeeEmail || null,
         visitorPhone: ticket.attendeePhone,
         source: "TICKET_CHECK_IN",
         priority: data.priority,

@@ -7,7 +7,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
-import { countSeatsOfType, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, moveTicketSeat, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, organizerSeatLayout, seatLayoutForEvent, seatMapForEvent, SeatMoveError, type SeatPhoto } from "../lib/eventSeats";
+import { countSeatsOfType, syncSeatCapacity, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, moveTicketSeat, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, organizerSeatLayout, seatLayoutForEvent, seatMapForEvent, SeatMoveError, type SeatPhoto } from "../lib/eventSeats";
 import { eventTicketMutationRateLimit, seatMapMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
 import { fileUrl, handleUpload, uploadSeatingPlan, uploadSeatPhoto } from "../middleware/upload";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
@@ -104,9 +104,9 @@ export async function withTicketEventAccess<T>(
 export const CLOSED_EVENT_STATUSES = ["CANCELLED", "COMPLETED"];
 export const CLOSED_EVENT_MESSAGE = "This event is cancelled or completed, so its tickets can no longer be changed";
 
-/** Tickets refunded one by one: their order stays PAID, but they are no longer sold. */
+/** Tickets refunded (or, for guests, cancelled) one by one: their order stays PAID, but they are no longer sold. */
 function countRefundedSingly(tx: Prisma.TransactionClient, ticketTypeId: string) {
-  return tx.eventTicket.count({ where: { eventTicketTypeId: ticketTypeId, status: "REFUNDED", eventTicketOrder: { status: "PAID" } } });
+  return tx.eventTicket.count({ where: { eventTicketTypeId: ticketTypeId, status: { in: ["REFUNDED", "CANCELLED"] }, eventTicketOrder: { status: "PAID" } } });
 }
 
 async function ticketInventory(tx: Prisma.TransactionClient, ticketTypeId: string) {
@@ -714,13 +714,6 @@ async function runSeatChange<T>(
   if (inner.kind === "archived") { res.status(409).json({ error: "Archived tickets cannot be edited" }); return null; }
   if (inner.kind === "closed") { res.status(409).json({ error: CLOSED_EVENT_MESSAGE }); return null; }
   return inner.value;
-}
-
-/** Capacity of a seated ticket type is its seats that are not blocked. */
-export async function syncSeatCapacity(tx: Prisma.TransactionClient, ticketTypeId: string, maxPerOrder: number) {
-  const open = await tx.eventSeat.count({ where: { eventTicketTypeId: ticketTypeId, blocked: false } });
-  if (open > 0) await tx.eventTicketType.update({ where: { id: ticketTypeId }, data: { capacity: open, maxPerOrder: Math.min(maxPerOrder, open) } });
-  return open;
 }
 
 router.get("/:id/seats", async (req, res) => {

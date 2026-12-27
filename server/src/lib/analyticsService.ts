@@ -339,7 +339,7 @@ async function linkedEventTicketSales(
     return prisma.$queryRaw<LinkedEventTicketSalesRow[]>`
       SELECT ett."legacyTicketTypeId" AS "ticketTypeId",
              -- Tickets refunded one by one leave the order PAID but are no longer sold.
-             COALESCE(SUM(r.quantity - (SELECT COUNT(*) FROM event_tickets t WHERE t.event_ticket_order_id = o.id AND t.event_ticket_type_id = r."eventTicketTypeId" AND t.status = 'REFUNDED')), 0)::bigint AS sold,
+             COALESCE(SUM(r.quantity - (SELECT COUNT(*) FROM event_tickets t WHERE t.event_ticket_order_id = o.id AND t.event_ticket_type_id = r."eventTicketTypeId" AND t.status IN ('REFUNDED', 'CANCELLED'))), 0)::bigint AS sold,
              -- A mixed order's total (fees and tax included), less its refunds, is shared between its types by their subtotals.
              COALESCE(ROUND(SUM(CASE WHEN o.subtotal > 0 THEN (o."totalAmount" - p."refundedAmount") * (r.quantity * r."unitPrice") / o.subtotal ELSE 0 END), 2), 0)::numeric AS revenue
       FROM event_ticket_orders o
@@ -357,7 +357,7 @@ async function linkedEventTicketSales(
   // not queried for callers without payment:view.
   return prisma.$queryRaw<LinkedEventTicketSalesRow[]>`
     SELECT ett."legacyTicketTypeId" AS "ticketTypeId",
-           COALESCE(SUM(r.quantity - (SELECT COUNT(*) FROM event_tickets t WHERE t.event_ticket_order_id = o.id AND t.event_ticket_type_id = r."eventTicketTypeId" AND t.status = 'REFUNDED')), 0)::bigint AS sold
+           COALESCE(SUM(r.quantity - (SELECT COUNT(*) FROM event_tickets t WHERE t.event_ticket_order_id = o.id AND t.event_ticket_type_id = r."eventTicketTypeId" AND t.status IN ('REFUNDED', 'CANCELLED'))), 0)::bigint AS sold
     FROM event_ticket_orders o
     JOIN event_ticket_reservations r ON r."orderId" = o.id AND r."eventId" = o."eventId"
     JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"

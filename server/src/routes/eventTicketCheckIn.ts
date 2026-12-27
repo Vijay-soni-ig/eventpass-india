@@ -1,9 +1,11 @@
-import { Router } from "express";
+import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { buildQrPayload, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { BADGES_PER_SHEET, isCompanyQuestion, renderBadgesPdf, type BadgeInput, type BadgeLayout } from "../lib/badgePdf";
 import { isAfterLastDay, isMultiDayEvent, localDay } from "../lib/eventDays";
+import { organizerIdsWithPermission } from "../lib/access";
+import { liveHall, liveHallSeat, liveHallState, refreshLiveHall } from "../lib/liveHall";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { requireAuth } from "../middleware/auth";
 import { badgePdfRateLimit, eventTicketCheckInRateLimit } from "../middleware/rateLimit";
@@ -175,6 +177,45 @@ router.get("/zones", async (req, res) => {
   const result = await withLockedEventAccess(eventId.data, req.user!, "scanner:use", async (tx, event) => ({ zones: await eventZones(tx, event.id) }), true);
   if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
   return res.json(result);
+});
+
+/** Answers for someone who may scan at this event and has check-in switched on, or sends the refusal and returns null. Takes no lock: these are read every few seconds. */
+async function hallEvent(req: Request, res: Response): Promise<string | null> {
+  const eventId = z.string().trim().min(1).max(128).safeParse(req.query.eventId);
+  if (!eventId.success) { res.status(400).json({ error: "A valid eventId is required" }); return null; }
+  const event = await prisma.event.findUnique({
+    where: { id: eventId.data },
+    select: { organizerId: true, moduleEnablements: { where: { moduleType: "CHECK_IN", enabled: true }, select: { id: true } } },
+  });
+  if (!event || !(await organizerIdsWithPermission(req.user!, "scanner:use")).includes(event.organizerId)) {
+    res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
+    return null;
+  }
+  if (event.moduleEnablements.length === 0) { res.status(409).json({ error: "Check-in module is not enabled for this event" }); return null; }
+  return eventId.data;
+}
+
+/** The hall as staff see it on show day: its seats and stage. What changes comes from /hall/state. */
+router.get("/hall", async (req, res) => {
+  const eventId = await hallEvent(req, res);
+  if (eventId) return res.json(await liveHall(eventId));
+});
+
+router.get("/hall/state", async (req, res) => {
+  const eventId = await hallEvent(req, res);
+  if (!eventId) return;
+  res.setHeader("Cache-Control", "no-store");
+  return res.json(await liveHallState(eventId));
+});
+
+/** Who one seat is for. Names are given one seat at a time, never for the whole hall at once. */
+router.get("/hall/seat", async (req, res) => {
+  const eventId = await hallEvent(req, res);
+  if (!eventId) return;
+  const seatId = z.string().uuid().safeParse(req.query.seatId);
+  const seat = seatId.success ? await liveHallSeat(eventId, seatId.data) : null;
+  if (!seat) return res.status(404).json({ error: "Seat not found" });
+  return res.json(seat);
 });
 
 router.get("/summary", async (req, res) => {
@@ -520,6 +561,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     return res.status(409).json({ error: "This event is not currently accepting check-ins" });
   }
 
+  refreshLiveHall(result.ticket.eventId);
   return res.status(200).json({
     success: true,
     ticket: result.ticket,

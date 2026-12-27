@@ -1,4 +1,4 @@
-import { DIRECT_PAYMENT_PROVIDER } from "./directPaymentConstants";
+import { DIRECT_PAYMENT_PROVIDER, isOrganizerHeldMoney } from "./directPaymentConstants";
 import { sendOpsAlert } from "./opsAlert";
 import { Prisma, type Payment, type Refund, type RefundReason } from "@prisma/client";
 import { prisma } from "./prisma";
@@ -8,6 +8,7 @@ import { applyPlanPurchaseRefund } from "./planPurchaseSettlement";
 import { applyAddOnRefund } from "./addOnSettlement";
 import { applyBannerRefund } from "./bannerSettlement";
 import { applyFeaturedRefund } from "./featuredSettlement";
+import { takeBackKeptSeats } from "./keptBackSeats";
 import { postRefundDebit, postRefundFee } from "./organizerLedger";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
@@ -120,7 +121,7 @@ export async function requestRefund(params: {
     }
 
     // Money paid straight to the organizer is returned by the organizer, outside any gateway.
-    const direct = payment.provider === DIRECT_PAYMENT_PROVIDER;
+    const direct = isOrganizerHeldMoney(payment.provider);
     const provider = direct ? null : await getProviderForPayment(payment);
     if (payment.status !== "paid" && payment.status !== "partially_refunded") {
       throw new RefundError("PAYMENT_NOT_REFUNDABLE", `Only a paid payment can be refunded (current status: ${payment.status})`);
@@ -230,7 +231,7 @@ export async function requestRefund(params: {
           reason: params.reason,
           reasonNote: params.reasonNote,
           idempotencyKey: params.idempotencyKey,
-          provider: provider?.name ?? DIRECT_PAYMENT_PROVIDER,
+          provider: provider?.name ?? payment.provider ?? DIRECT_PAYMENT_PROVIDER,
           requestedByUserId: params.requestedByUserId,
           eventTicketId: ticketShare !== null ? params.eventTicketId : null,
         },
@@ -386,12 +387,15 @@ export async function finalizeRefundSuccess(
         where: { id: currentRefund.eventTicketId, eventTicketOrderId: settledOrder.id, status: "ACTIVE" },
         data: { status: "REFUNDED", refundedAt: new Date() },
       });
+      await takeBackKeptSeats(tx, settledOrder.id, [currentRefund.eventTicketId]);
       if (newStatus === "refunded") {
         await tx.eventTicketOrder.update({ where: { id: settledOrder.id }, data: { status: "REFUNDED" } });
       }
     } else if (settledOrder && newStatus === "refunded") {
       await tx.eventTicketOrder.update({ where: { id: settledOrder.id }, data: { status: "REFUNDED" } });
       await tx.eventTicket.updateMany({ where: { eventTicketOrderId: settledOrder.id, status: { in: ["ACTIVE", "CANCELLED"] } }, data: { status: "REFUNDED", refundedAt: new Date() } });
+      const refunded = await tx.eventTicket.findMany({ where: { eventTicketOrderId: settledOrder.id, status: "REFUNDED" }, select: { id: true } });
+      await takeBackKeptSeats(tx, settledOrder.id, refunded.map((ticket) => ticket.id));
     }
 
     if (newStatus === "refunded") {

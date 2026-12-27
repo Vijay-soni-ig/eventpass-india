@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { Maximize2, ZoomIn, ZoomOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { resolveAssetUrl } from "@/lib/utils";
-import { fitView, mapBounds, sectionBoxes, sectionNameTops, zoomAt, type PlacedSeat, type SeatLayout, type SectionBox, type ViewState } from "@/lib/seatMap";
+import { fitView, mapBounds, rowNames, sectionBoxes, sectionNameTops, zoomAt, type PlacedSeat, type RowName, type SeatLayout, type SectionBox, type ViewState } from "@/lib/seatMap";
 
 /** What the owner of the canvas can do with the map when it is an editor. */
 export interface SeatCanvasEditing {
@@ -28,11 +28,14 @@ interface Props {
   onSeatClick: (seat: PlacedSeat) => void;
   editing?: SeatCanvasEditing;
   heightClass?: string;
+  /** What stands on a seat in place of its number, for example a tick. */
+  seatMark?: (seat: PlacedSeat) => string | null;
   /** Said after a section's name on the map, for example its price. */
   sectionNote?: (section: SectionBox) => string;
 }
 
 const SEAT = 28;
+const NO_NAMES: RowName[] = [];
 const TAP_DISTANCE = 5;
 /** A finger needs a seat this many pixels wide; on a smaller one the first tap zooms in. */
 const FINGER_SIZE = 20;
@@ -63,7 +66,7 @@ type Gesture =
  * A hall drawn as SVG: the stage, then each section of seats where the organizer put it. Drag to move around, pinch or use
  * the buttons to zoom, and tap a seat. In editing mode a whole section or the stage can be dragged to a new place.
  */
-export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textClass, seatLabel, isDisabled, isPressed, onSeatClick, editing, heightClass = "h-[28rem]", sectionNote }: Props) {
+export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textClass, seatLabel, isDisabled, isPressed, onSeatClick, editing, heightClass = "h-[28rem]", sectionNote, seatMark }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ width: 0, height: 0 });
   const [view, setView] = useState<ViewState>({ scale: 1, tx: 0, ty: 0 });
@@ -118,6 +121,14 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
     return groups;
   }, [seats]);
 
+  const namesBySection = useMemo(() => {
+    const groups = new Map<string, RowName[]>();
+    for (const name of rowNames(seats)) {
+      const group = groups.get(name.section);
+      if (group) group.push(name); else groups.set(name.section, [name]);
+    }
+    return groups;
+  }, [seats]);
   const nameTops = useMemo(() => sectionNameTops(seats, boxes), [seats, boxes]);
 
   // One stop for the Tab key; the arrow keys go from seat to seat. A hall can have thousands.
@@ -294,9 +305,10 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
                       onPointerDown={(event) => { event.stopPropagation(); start(event, { kind: "section", key: section.key, section: section.section, ticketTypeId: section.ticketTypeId, startX: event.clientX, startY: event.clientY }); }}
                     />
                   )}
+                  {showNumbers && <RowNames names={namesBySection.get(section.key) ?? NO_NAMES} />}
                   <SectionSeats
                     seats={seatsBySection.get(section.key) ?? []} showNumbers={showNumbers} tabStop={tabStop} hands={hands} grabbable={editing !== undefined} arranging={arranging}
-                    seatClass={seatClass} textClass={textClass} seatLabel={seatLabel} isDisabled={isDisabled} isPressed={isPressed}
+                    seatClass={seatClass} textClass={textClass} seatLabel={seatLabel} isDisabled={isDisabled} isPressed={isPressed} seatMark={seatMark}
                   />
                 </g>
               );
@@ -347,7 +359,14 @@ interface SeatHands {
   onSeatGrab: (event: ReactPointerEvent, seat: PlacedSeat) => void;
 }
 
-const SectionSeats = memo(function SectionSeats({ seats, showNumbers, tabStop, hands, grabbable, arranging, seatClass, textClass, seatLabel, isDisabled, isPressed }: Pick<Props, "seats" | "seatClass" | "textClass" | "seatLabel" | "isDisabled" | "isPressed"> & {
+/** The letters at both ends of each row, so a seat can be found by its name. A seat says its row itself to a screen reader. */
+const RowNames = memo(function RowNames({ names }: { names: RowName[] }) {
+  return names.map(({ key, row, end, x, y }) => (
+    <text key={key} x={x} y={y} textAnchor={end === "left" ? "end" : "start"} dominantBaseline="central" fontSize={12} fontWeight={600} aria-hidden="true" className="fill-muted-foreground pointer-events-none">{row}</text>
+  ));
+});
+
+const SectionSeats = memo(function SectionSeats({ seats, showNumbers, tabStop, hands, grabbable, arranging, seatClass, textClass, seatLabel, isDisabled, isPressed, seatMark }: Pick<Props, "seats" | "seatClass" | "textClass" | "seatLabel" | "isDisabled" | "isPressed" | "seatMark"> & {
   showNumbers: boolean;
   /** The seat the Tab key stops at. */
   tabStop: string | null;
@@ -373,7 +392,7 @@ const SectionSeats = memo(function SectionSeats({ seats, showNumbers, tabStop, h
         onClick={() => hands.onSeatPress(seat)}
       >
         <rect x={seat.px - SEAT / 2} y={seat.py - SEAT / 2} width={SEAT} height={SEAT} rx={7} strokeWidth={1.5} className={`${seatClass(seat)} group-focus-visible:stroke-ring group-focus-visible:[stroke-width:5]`} />
-        {showNumbers && <text x={seat.px} y={seat.py} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} className={`${textClass(seat)} pointer-events-none`}>{seat.number}</text>}
+        {showNumbers && <text x={seat.px} y={seat.py} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} className={`${textClass(seat)} pointer-events-none`}>{seatMark?.(seat) ?? seat.number}</text>}
         {seat.accessible && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-info stroke-background pointer-events-none" strokeWidth={1.5} />}
         {seat.limitedView && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py + SEAT / 2 - 2} r={5} className="fill-warning stroke-background pointer-events-none" strokeWidth={1.5} />}
         {seat.companionOf && <circle cx={seat.px + SEAT / 2 - 2} cy={seat.py - SEAT / 2 + 2} r={5} className="fill-success stroke-background pointer-events-none" strokeWidth={1.5} />}

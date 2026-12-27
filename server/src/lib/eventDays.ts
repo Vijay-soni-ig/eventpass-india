@@ -19,6 +19,27 @@ export function localDay(moment: Date, timezone: string): string {
   }
 }
 
+/** The first moment of a calendar day in the given timezone: the earliest one whose local day is that day. */
+function startOfLocalDay(day: string, timezone: string): Date {
+  // No timezone is further than 14 hours from UTC, and offsets are whole quarter hours.
+  const quarter = 15 * 60_000;
+  const midnight = Date.parse(`${day}T00:00:00.000Z`) / quarter;
+  let low = midnight - 57;
+  let high = midnight + 57;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (localDay(new Date(middle * quarter), timezone) >= day) high = middle;
+    else low = middle;
+  }
+  return new Date(high * quarter);
+}
+
+/** From the first moment of a local calendar day up to, not including, the first moment of the next. */
+export function localDayRange(day: string, timezone: string): { from: Date; to: Date } {
+  const next = new Date(Date.parse(`${day}T00:00:00.000Z`) + 86_400_000).toISOString().slice(0, 10);
+  return { from: startOfLocalDay(day, timezone), to: startOfLocalDay(next, timezone) };
+}
+
 /** True when the moment is after the event's last day (the event is over). */
 export function isAfterLastDay(endDate: Date | null, moment: Date, timezone: string): boolean {
   if (!endDate) return true;

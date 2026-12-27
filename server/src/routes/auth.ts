@@ -19,6 +19,7 @@ import { compareLoginPassword } from "../lib/authCredentials";
 import QRCode from "qrcode";
 import { adminTwoFactorRequired, beginEnrolment, checkSecondFactor, readChallenge, replaceRecoveryCodes, signChallenge } from "../lib/twoFactor";
 import { hashResetToken, requestPasswordReset } from "../lib/passwordReset";
+import { isUndeliverableEmail } from "../lib/counterHolder";
 import { sendEmailToAddress } from "../lib/notificationProviders";
 import { requestEmailLoginCode, verifyEmailLoginCode } from "../lib/emailLoginCode";
 import { logAudit } from "../lib/audit";
@@ -54,7 +55,7 @@ async function claimUnverifiedAccount<T extends { id: string; emailVerifiedAt: D
   const verifiedAt = new Date();
   const passwordHash = await bcrypt.hash(randomBytes(32).toString("hex"), 12);
   await prisma.$transaction(async (tx) => {
-    await tx.user.update({ where: { id: user.id }, data: { passwordHash, emailVerifiedAt: verifiedAt } });
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash, emailVerifiedAt: verifiedAt, guestSince: null } });
     await revokeAllUserSessions(user.id, tx);
   });
   return verifiedAt;
@@ -207,7 +208,15 @@ router.post("/signup", accountRequestRateLimit, async (req, res) => {
     return res.status(403).json({ error: "New organizer registrations are temporarily disabled." });
   }
 
+  // ".invalid" addresses can't exist; ours stand for buyers without an email address and nobody may take one over.
+  if (isUndeliverableEmail(email)) return res.status(400).json({ error: "Enter an email address that can receive mail." });
+
   const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing?.guestSince) {
+    // Tickets sold or given at a counter wait for this address. Only its owner may open them, so the way in is by email.
+    await requestPasswordReset(email);
+    return res.status(409).json({ code: "GUEST_ACCOUNT", error: "Tickets are already waiting for this email address. We've emailed you a link: set a password with it, then sign in to see them." });
+  }
   if (existing) {
     return res.status(409).json({ error: "An account with this email already exists" });
   }
@@ -847,6 +856,8 @@ router.post("/reset-password", authRateLimit, async (req, res) => {
   if (!record || record.usedAt || record.expiresAt.getTime() < Date.now()) return invalid();
 
   const passwordHash = await bcrypt.hash(password, 12);
+  // Someone opening the account their counter tickets were kept in accepts the terms on that same page.
+  let firstTerms = false;
   const consumed = await prisma.$transaction(async (tx) => {
     // Atomic single-use: only one concurrent request can flip usedAt.
     const claimed = await tx.passwordResetToken.updateMany({
@@ -854,12 +865,15 @@ router.post("/reset-password", authRateLimit, async (req, res) => {
       data: { usedAt: new Date() },
     });
     if (claimed.count !== 1) return false;
-    await tx.user.update({ where: { id: record.userId }, data: { passwordHash, emailVerifiedAt: new Date() } });
+    const user = await tx.user.findUniqueOrThrow({ where: { id: record.userId }, select: { termsAcceptedAt: true } });
+    await tx.user.update({ where: { id: record.userId }, data: { passwordHash, emailVerifiedAt: new Date(), guestSince: null, ...(user.termsAcceptedAt ? {} : { termsAcceptedAt: new Date() }) } });
+    firstTerms = !user.termsAcceptedAt;
     // Anyone holding an old session (including whoever caused the reset) is signed out.
     await revokeAllUserSessions(record.userId, tx);
     return true;
   });
   if (!consumed) return invalid();
+  if (firstTerms) await recordTermsConsent(record.userId, "guest_account_opened");
 
   await logAudit({ actorUserId: record.userId, action: "auth.password_reset_completed", entityType: "User", entityId: record.userId, metadata: { ip: requestIp(req) } });
   res.json({ message: "Your password has been reset. You can now sign in." });

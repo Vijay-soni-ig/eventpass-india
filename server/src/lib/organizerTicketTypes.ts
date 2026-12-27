@@ -74,7 +74,7 @@ export async function eventTypeSales(typeIds: string[], now: Date): Promise<Map<
       FROM event_tickets t
       JOIN event_ticket_orders o ON o.id = t.event_ticket_order_id
      WHERE t.event_ticket_type_id IN (${Prisma.join(typeIds)})
-       AND t.status = 'REFUNDED'
+       AND t.status IN ('REFUNDED', 'CANCELLED')
        AND o.status = 'PAID'
      GROUP BY t.event_ticket_type_id
   `;

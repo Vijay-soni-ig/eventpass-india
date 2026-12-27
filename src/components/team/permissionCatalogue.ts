@@ -27,6 +27,7 @@ export const ORGANIZER_PERMISSION_GROUPS: PermissionGroup[] = [
   ] },
   { title: "Tickets and stalls", options: [
     option("Manage ticket types", "ticketType:manage"),
+    option("Sell at the counter and give guest tickets", "ticket:sell"),
     option("Manage stalls", "stall:manage"),
     option("View bookings", "booking:view"),
   ] },

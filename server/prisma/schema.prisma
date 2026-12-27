@@ -44,6 +44,8 @@ model User {
   termsAcceptedAt                    DateTime?
   // Set once the person proves they can read mail sent to this address (code, reset link, Google).
   emailVerifiedAt                    DateTime?
+  /// Set while nobody has opened this account: an organizer's team made it by selling or giving a ticket to this email address.
+  guestSince                         DateTime?
   // Authenticator-app second factor (super admins). Secret is encrypted at rest; see lib/twoFactor.ts.
   twoFactorSecretEnc                 String?
   twoFactorEnabledAt                 DateTime?
@@ -52,6 +54,7 @@ model User {
   twoFactorFailedCount               Int                               @default(0)
   twoFactorLockedUntil               DateTime?
   recoveryCodes                      UserRecoveryCode[]
+  counterSales                       EventCounterSale[]
   createdAt                          DateTime                          @default(now())
   updatedAt                          DateTime                          @updatedAt
   business                           ExhibitorBusiness?
@@ -93,7 +96,7 @@ model User {
   notificationPreference             NotificationPreference?
   registrations                      EventRegistration[]
   eventFeedback                      EventFeedback[]
-  eventFeedbackReports               EventFeedbackReport[] @relation("EventFeedbackReportReporter")
+  eventFeedbackReports               EventFeedbackReport[]             @relation("EventFeedbackReportReporter")
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
   eventSaleAlerts                    EventSaleAlert[]
@@ -1624,13 +1627,13 @@ enum FloorPlanStatus {
 // physical location is never ambiguous. Presentation only: bookings and
 // payments use Stall and never read a plan.
 model ExhibitionHall {
-  id           String      @id @default(uuid())
+  id           String        @id @default(uuid())
   exhibitionId String
-  exhibition   Exhibition  @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  exhibition   Exhibition    @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
   name         String
-  sortOrder    Int         @default(0)
-  createdAt    DateTime    @default(now())
-  updatedAt    DateTime    @updatedAt
+  sortOrder    Int           @default(0)
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
   floorPlans   FloorPlan[]
   mapViews     HallMapViews?
 
@@ -2844,6 +2847,7 @@ model Event {
   interests        EventInterest[]
   seats            EventSeat[]
   seatLayout       EventSeatLayout?
+  counterSales     EventCounterSale[]
 
   @@index([organizerId])
   @@index([ownerId])
@@ -3242,6 +3246,8 @@ model EventTicketOrder {
   updatedAt                DateTime                 @updatedAt
   tickets                  EventTicket[]
   answers                  EventCheckoutAnswer[]
+  /// Set when the organizer's team sold or gave these tickets at the counter.
+  counterSale              EventCounterSale?
   /// The old exhibition booking (ticket_bookings) this order was converted from. See lib/legacyTicketConversion.ts.
   legacyTicketBookingId    String?                  @unique @map("legacy_ticket_booking_id")
 
@@ -3252,6 +3258,61 @@ model EventTicketOrder {
   @@index([promoCodeId, status])
   @@index([eventId, source])
   @@map("event_ticket_orders")
+}
+
+enum EventCounterSaleKind {
+  /// Paid to the organizer's team at the counter.
+  SALE
+  /// Given free, with a reason.
+  GUEST
+}
+
+enum EventCounterPaymentMethod {
+  CASH
+  UPI
+  CARD
+  BANK
+  OTHER
+}
+
+enum EventGuestReason {
+  GUEST
+  SPONSOR
+  VIP
+  PERFORMER
+  PRESS
+  STAFF
+  /// Tickets that cost nothing for everyone.
+  FREE_ENTRY
+  OTHER
+}
+
+/// An order the organizer's team made at the counter. ExhibitTix never holds its money, so it is not part of any payout.
+model EventCounterSale {
+  id              String                     @id @default(uuid())
+  orderId         String                     @unique
+  order           EventTicketOrder           @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  eventId         String
+  event           Event                      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kind            EventCounterSaleKind
+  /// How the buyer paid; null for a guest ticket.
+  method          EventCounterPaymentMethod?
+  /// The buyer's payment reference, for example a UPI transaction number.
+  reference       String?                    @db.VarChar(80)
+  guestReason     EventGuestReason?
+  note            String?                    @db.VarChar(300)
+  soldByUserId    String?
+  soldBy          User?                      @relation(fields: [soldByUserId], references: [id], onDelete: SetNull)
+  /// Seats that were kept off sale until this order took them; they go off sale again when their ticket is cancelled or refunded.
+  keptBackSeatIds String[]                   @default([])
+  idempotencyKey  String                     @db.VarChar(100)
+  /// What was asked for with that key, so the key can't return another sale.
+  requestHash     String
+  createdAt       DateTime                   @default(now())
+
+  @@unique([soldByUserId, idempotencyKey])
+  @@index([eventId, createdAt])
+  @@map("event_counter_sales")
 }
 
 /// An old exhibition booking (ticket_bookings) that was converted into an Event ticket order, kept whole with its
@@ -4353,24 +4414,24 @@ model NewsletterSubscriber {
 /// One attendee's rating of an event they went to, from the link in the after-event email. One per person per
 /// event; sending it again replaces it. See lib/eventFeedback.ts.
 model EventFeedback {
-  id        String   @id @default(uuid())
-  eventId   String
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id         String                @id @default(uuid())
+  eventId    String
+  event      Event                 @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   /// 1 (poor) to 5 (excellent).
-  rating    Int
-  comment   String?  @db.VarChar(2000)
+  rating     Int
+  comment    String?               @db.VarChar(2000)
   /// Set when the organizer picks this comment for "What people said" on the event page; cleared if the comment changes.
-  featuredAt DateTime? @map("featured_at")
+  featuredAt DateTime?             @map("featured_at")
   /// The organizer's short public reply, shown under the comment on the event page; cleared if the comment changes.
-  reply      String?   @db.VarChar(500)
-  repliedAt  DateTime? @map("replied_at")
+  reply      String?               @db.VarChar(500)
+  repliedAt  DateTime?             @map("replied_at")
   /// Set when the platform team takes a reported comment down: it leaves the event page and cannot be picked again.
-  removedAt  DateTime? @map("removed_at")
+  removedAt  DateTime?             @map("removed_at")
   reports    EventFeedbackReport[]
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt  DateTime              @default(now())
+  updatedAt  DateTime              @updatedAt
 
   @@unique([eventId, userId])
   @@index([eventId, createdAt])
@@ -4380,18 +4441,18 @@ model EventFeedback {
 
 /// A signed-in visitor reported a comment shown under "What people said". The platform team keeps or removes it.
 model EventFeedbackReport {
-  id          String        @id @default(uuid())
-  feedbackId  String        @map("feedback_id")
-  feedback    EventFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
-  reporterId  String        @map("reporter_id")
-  reporter    User          @relation("EventFeedbackReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
-  reason      String        @db.VarChar(40)
-  details     String?       @db.VarChar(1000)
+  id           String        @id @default(uuid())
+  feedbackId   String        @map("feedback_id")
+  feedback     EventFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+  reporterId   String        @map("reporter_id")
+  reporter     User          @relation("EventFeedbackReportReporter", fields: [reporterId], references: [id], onDelete: Cascade)
+  reason       String        @db.VarChar(40)
+  details      String?       @db.VarChar(1000)
   /// "kept" (the comment stays) or "removed" (taken down); null while waiting for the platform team.
-  outcome     String?       @db.VarChar(20)
-  resolvedAt  DateTime?     @map("resolved_at")
-  resolvedById String?      @map("resolved_by_id")
-  createdAt   DateTime      @default(now()) @map("created_at")
+  outcome      String?       @db.VarChar(20)
+  resolvedAt   DateTime?     @map("resolved_at")
+  resolvedById String?       @map("resolved_by_id")
+  createdAt    DateTime      @default(now()) @map("created_at")
 
   @@unique([feedbackId, reporterId])
   @@index([resolvedAt, createdAt])
@@ -4626,36 +4687,36 @@ model EventSeat {
 
 /// The stage (or screen) and canvas of one event's hall map. Optional; the map has defaults.
 model EventSeatLayout {
-  id          String   @id @default(uuid())
-  eventId     String   @unique
-  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  stageLabel  String   @default("Stage")
-  stageX      Float    @default(350)
-  stageY      Float    @default(20)
-  stageWidth  Float    @default(300)
-  stageHeight Float    @default(60)
+  id               String   @id @default(uuid())
+  eventId          String   @unique
+  event            Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  stageLabel       String   @default("Stage")
+  stageX           Float    @default(350)
+  stageY           Float    @default(20)
+  stageWidth       Float    @default(300)
+  stageHeight      Float    @default(60)
   /// Visitors can look at the stage from a seat in 3D. Off until the organizer has checked the heights.
-  seatViewEnabled  Boolean @default(false)
+  seatViewEnabled  Boolean  @default(false)
   /// Height of the stage floor above the hall floor, in metres.
-  stageElevation   Float   @default(1)
+  stageElevation   Float    @default(1)
   /// The real width of the stage; gives the map its scale. Without it no distance in metres is told.
   stageWidthMetres Float?
   /// By section name: { floor: height of its first row, step: rise per row }, in metres.
-  sectionHeights   Json    @default("{}")
+  sectionHeights   Json     @default("{}")
   /// Pillars, rails and walls: [{ id, kind, x, y, width, depth, turn, bottom, height }], place and size on the map, heights in metres.
-  obstacles        Json    @default("[]")
+  obstacles        Json     @default("[]")
   /// Photos taken from the seats: [{ id, section, row, url, aspect }].
-  photos           Json    @default("[]")
+  photos           Json     @default("[]")
   /// The hall's own seating plan, drawn under the seats on the organizer's map only.
-  planUrl     String?
-  planX       Float    @default(0)
-  planY       Float    @default(0)
-  planWidth   Float    @default(1000)
+  planUrl          String?
+  planX            Float    @default(0)
+  planY            Float    @default(0)
+  planWidth        Float    @default(1000)
   /// Width divided by height of the picture.
-  planAspect  Float    @default(1)
-  planOpacity Int      @default(60)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  planAspect       Float    @default(1)
+  planOpacity      Int      @default(60)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
 
   @@map("event_seat_layouts")
 }

@@ -28,6 +28,8 @@ type FormData = z.infer<typeof schema>;
 const ResetPassword = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get("token") ?? "";
+  /** The account was made for them when they bought at a counter; this is their first password. */
+  const isNew = searchParams.get("new") === "1";
   const navigate = useNavigate();
   const [show, setShow] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -37,7 +39,7 @@ const ResetPassword = () => {
     setError(null);
     try {
       await api.post("/api/auth/reset-password", { token, password: data.password });
-      toast.success("Password updated. Please sign in with your new password.");
+      toast.success(isNew ? "Password saved. Sign in to see your tickets." : "Password updated. Please sign in with your new password.");
       navigate("/auth", { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "We couldn't reset your password. Please try again.");
@@ -63,13 +65,13 @@ const ResetPassword = () => {
           ) : (
             <>
               <CardHeader className="text-center">
-                <CardTitle className="font-display text-2xl">Choose a new password</CardTitle>
-                <CardDescription>You'll be signed out of all devices once it's changed.</CardDescription>
+                <CardTitle className="font-display text-2xl">{isNew ? "Set a password" : "Choose a new password"}</CardTitle>
+                <CardDescription>{isNew ? "Then sign in with this email address to see your tickets." : "You'll be signed out of all devices once it's changed."}</CardDescription>
               </CardHeader>
               <CardContent>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4" noValidate>
                   <div className="space-y-2">
-                    <Label htmlFor="reset-password">New password</Label>
+                    <Label htmlFor="reset-password">{isNew ? "Password" : "New password"}</Label>
                     <div className="relative">
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input id="reset-password" type={show ? "text" : "password"} autoComplete="new-password" className="pl-10 pr-10" {...form.register("password")} />
@@ -87,7 +89,7 @@ const ResetPassword = () => {
                     <p className="text-xs text-muted-foreground">At least 12 characters with upper and lower case letters, a number and a symbol.</p>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="reset-confirm">Confirm new password</Label>
+                    <Label htmlFor="reset-confirm">{isNew ? "Confirm password" : "Confirm new password"}</Label>
                     <div className="relative">
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input id="reset-confirm" type={show ? "text" : "password"} autoComplete="new-password" className="pl-10" {...form.register("confirmPassword")} />
@@ -101,8 +103,13 @@ const ResetPassword = () => {
                   )}
                   <Button type="submit" className="w-full" disabled={form.formState.isSubmitting}>
                     {form.formState.isSubmitting && <Loader2 className="h-4 w-4 animate-spin mr-2" />}
-                    Reset password
+                    {isNew ? "Save password" : "Reset password"}
                   </Button>
+                  {isNew && (
+                    <p className="text-center text-xs text-muted-foreground">
+                      By saving you agree to our <Link to="/terms" className="underline">Terms</Link> and <Link to="/privacy" className="underline">Privacy Policy</Link>.
+                    </p>
+                  )}
                 </form>
               </CardContent>
             </>
