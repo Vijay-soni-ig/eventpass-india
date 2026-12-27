@@ -10,6 +10,7 @@ import { profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rate
 import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { ticketShowsQr } from "../lib/eventDays";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { ticketSeat } from "../lib/ticketSeat";
 import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
@@ -93,6 +94,11 @@ router.get("/:id", async (req, res) => {
   // Whether this server can make wallet passes at all; the ticket page also needs a usable QR code to offer one.
   ticket.googleWalletAvailable = googleWalletConfigFromEnv() !== null;
   res.json({ ticket });
+});
+
+/** Where the seat of this ticket is in the hall. Null for a ticket without a seat, or one that no longer counts. */
+router.get("/:id/seat", async (req, res) => {
+  res.json({ seat: await ticketSeat(req.params.id, req.user!.id) });
 });
 
 /** Lost the confirmation email? Sends the ticket's PDF to the account that holds it. */

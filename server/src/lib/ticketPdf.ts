@@ -1,9 +1,10 @@
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
+import type { TicketSeat } from "./ticketSeat";
 
 /**
  * The downloadable ticket: one A4 page with an entry pass (event, when, where, holder, a large QR)
- * and three short steps for the day. It draws only facts we store; nothing on it is invented.
+ * and three short steps for the day. A ticket with a seat gets a second page with the hall and the seat marked on it. It draws only facts we store; nothing on it is invented.
  *
  * Text goes through Noto Sans (bundled with the server), so rupee signs and names in Devanagari
  * print correctly. Characters from other scripts are replaced with "?" rather than printed as junk.
@@ -50,6 +51,8 @@ export type TicketPdfInput = {
   description: string | null;
   /** A link that opens the venue in a map, or null. */
   mapsUrl: string | null;
+  /** The seat of this ticket and the hall around it, or null for a ticket without one. */
+  seat?: TicketSeat | null;
 };
 
 function scriptOf(char: string): FontKey | null {
@@ -243,10 +246,57 @@ export async function renderEventTicketPdf(input: TicketPdfInput): Promise<Buffe
     wrapped(input.refundPolicy.trim().replace(/\s+/g, " "), cardX, nextY + 13, { size: 8.5, lineHeight: 11.5, color: MUTED, maxWidth: 539, maxLines: 5 });
   }
 
-  // ---- Footer
-  doc.save().lineWidth(0.6).strokeColor(LINE).moveTo(cardX, 790).lineTo(cardX + cardW, 790).stroke().restore();
-  line("Issued by ExhibitTix for the organizer of this event.", cardX, 800, { size: 8, color: MUTED, maxWidth: 380 });
-  line(`Ticket ${input.ticketCode}`, cardX + 380, 800, { size: 8, color: MUTED, maxWidth: 159, align: "right" });
+  const footer = () => {
+    doc.save().lineWidth(0.6).strokeColor(LINE).moveTo(cardX, 790).lineTo(cardX + cardW, 790).stroke().restore();
+    line("Issued by ExhibitTix for the organizer of this event.", cardX, 800, { size: 8, color: MUTED, maxWidth: 380 });
+    line(`Ticket ${input.ticketCode}`, cardX + 380, 800, { size: 8, color: MUTED, maxWidth: 159, align: "right" });
+  };
+  footer();
+
+  // ---- The seat, on a page of its own
+  const placed = (input.seat?.seats ?? []).flatMap((seat) => (seat.x === null || seat.y === null ? [] : [{ id: seat.id, section: seat.section, x: seat.x, y: seat.y }]));
+  const mine = placed.find((seat) => seat.id === input.seat?.seatId);
+  if (input.seat && mine) {
+    const { layout, label: seatName, directions, alsoMine } = input.seat;
+    doc.addPage({ size: "A4", margin: 0 });
+    line("Find your seat", cardX, 38, { size: 17, weight: "bold", color: "#0a5bd6" });
+    line(input.eventTitle, cardX, 64, { size: 10, color: MUTED, maxWidth: cardW });
+    line(seatName, cardX, 88, { size: 20, weight: "bold", maxWidth: cardW });
+    let mapTop = 120;
+    for (const step of directions) mapTop += 14 * wrapped(step, cardX, mapTop, { size: 10, lineHeight: 14, maxWidth: cardW, maxLines: 2 });
+    mapTop += 12;
+    const box = { x: cardX, y: mapTop, w: cardW, h: 740 - mapTop };
+    doc.roundedRect(box.x, box.y, box.w, box.h, 12).fill("#f2f5fc");
+    const left = Math.min(layout.stageX, ...placed.map((seat) => seat.x - 16));
+    const right = Math.max(layout.stageX + layout.stageWidth, ...placed.map((seat) => seat.x + 16));
+    const top = Math.min(layout.stageY, ...placed.map((seat) => seat.y - 16));
+    const bottom = Math.max(layout.stageY + layout.stageHeight, ...placed.map((seat) => seat.y + 16));
+    const scale = Math.min((box.w - 40) / (right - left), (box.h - 48) / (bottom - top), 0.9);
+    const px = (x: number) => box.x + (box.w - (right - left) * scale) / 2 + (x - left) * scale;
+    const py = (y: number) => box.y + 28 + (box.h - 48 - (bottom - top) * scale) / 2 + (y - top) * scale;
+    doc.roundedRect(px(layout.stageX), py(layout.stageY), layout.stageWidth * scale, layout.stageHeight * scale, 4).fill("#c3cde3");
+    const stageText = Math.min(9, Math.max(5, layout.stageHeight * scale * 0.5));
+    line(layout.stageLabel, px(layout.stageX), py(layout.stageY + layout.stageHeight / 2) - stageText * 0.7, { size: stageText, weight: "bold", maxWidth: layout.stageWidth * scale, align: "center" });
+    const size = 26 * scale;
+    const others = new Set(alsoMine);
+    for (const seat of placed) doc.rect(px(seat.x) - size / 2, py(seat.y) - size / 2, size, size);
+    doc.fill("#b4c0db");
+    for (const seat of placed) if (others.has(seat.id)) doc.rect(px(seat.x) - size / 2, py(seat.y) - size / 2, size, size).fill("#0a5bd6");
+    for (const section of new Set(placed.map((seat) => seat.section))) {
+      const own = placed.filter((seat) => seat.section === section);
+      const x = own.reduce((sum, seat) => sum + seat.x, 0) / own.length;
+      const near = own.filter((seat) => Math.abs(seat.x - x) < 70);
+      const y = Math.min(...(near.length > 0 ? near : own).map((seat) => seat.y));
+      line(section, px(x) - 70, py(y) - size / 2 - 11, { size: 7.5, weight: "bold", maxWidth: 140, align: "center" });
+    }
+    // The seat itself: a yellow square with a dark ring, big enough to find in a hall of thousands and on a black and white print.
+    const at = { x: px(mine.x), y: py(mine.y) };
+    const mark = Math.max(size, 7);
+    doc.rect(at.x - mark / 2, at.y - mark / 2, mark, mark).fillAndStroke(YELLOW, INK);
+    doc.circle(at.x, at.y, mark * 1.3 + 3).lineWidth(2).strokeColor(INK).stroke();
+    line(alsoMine.length > 0 ? "The ring marks this ticket's seat. Darker seats are the others you booked." : "The ring marks your seat.", cardX, 752, { size: 9, color: MUTED, maxWidth: cardW });
+    footer();
+  }
 
   doc.end();
   return finished;

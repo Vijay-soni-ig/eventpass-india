@@ -379,6 +379,92 @@ test.describe("Seat selling on the hall map", () => {
     await expect(page.getByText(/just taken by someone else/)).toHaveCount(0);
   });
 
+  test("a hall is saved from one event and used in the next, and the ticket shows its holder where the seat is", async ({ page, request, browser }, testInfo) => {
+    test.setTimeout(180_000);
+    const organizer = await signup(request, "hall-keeper", "organizer");
+    const headers = withToken(organizer.token);
+    const makeEvent = async (title: string) => {
+      const created = await request.post("/api/events", {
+        headers, data: { eventType: "CONFERENCE", title: `${title} ${Date.now()}`, city: "Ahmedabad", venue: "E2E Auditorium", startDate: "2027-11-10", endDate: "2027-11-11", status: "DRAFT", visibility: "public" },
+      });
+      expect(created.status(), await created.text()).toBe(201);
+      return (await created.json()).event.id as string;
+    };
+    const first = await makeEvent("E2E First Night");
+    for (const [name, section, rows] of [["Gold", "Stalls", "ABC"], ["Silver", "Circle", "D"]]) {
+      const ticket = await request.post("/api/organizer/event-tickets", { headers, data: { eventId: first, name, price: 0, capacity: 10, maxPerOrder: 4 } });
+      expect(ticket.status(), await ticket.text()).toBe(201);
+      const seats = await request.post(`/api/organizer/event-tickets/${(await ticket.json()).ticket.id}/seats/generate`, { headers, data: { section, rows: [...rows].map((row) => ({ row, count: 8 })) } });
+      expect(seats.status(), await seats.text()).toBe(201);
+    }
+
+    await signIn(page, organizer.token);
+    await page.goto(`/organizer/events/${first}/tickets`);
+    await page.getByRole("button", { name: "Save this hall" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByRole("button", { name: "Save hall" }).click();
+    await expect(dialog.getByText("Give the hall a name, for example Town Hall.")).toBeVisible();
+    await dialog.getByLabel("Name of the hall").fill("E2E Auditorium");
+    await dialog.getByRole("button", { name: "Save hall" }).click();
+    await expect(page.getByText("E2E Auditorium is saved.")).toBeVisible();
+
+    // The first event is over (a free organizer has one event at a time). Its hall can still be kept.
+    expect((await request.post(`/api/events/${first}/publish`, { headers, data: {} })).status()).toBe(200);
+    const cancel = await request.post(`/api/events/${first}/cancel`, { headers, data: { reason: "The first night is over" } });
+    expect(cancel.ok(), await cancel.text()).toBe(true);
+    await page.reload();
+    await expect(page.getByRole("region", { name: "Keep the hall" }).getByRole("button", { name: "Save this hall" })).toBeVisible();
+
+    // The next event has no tickets yet; the hall brings them.
+    const second = await makeEvent("E2E Second Night");
+    await page.goto(`/organizer/events/${second}/tickets`);
+    await page.getByRole("button", { name: "Choose a hall" }).click();
+    await expect(dialog.getByRole("img", { name: /E2E Auditorium: 32 seats/ })).toBeVisible();
+    const gold = dialog.getByRole("group", { name: "Gold" });
+    await gold.getByLabel("Ticket name").fill("Front seats");
+    await gold.getByLabel("Price (₹)").fill("");
+    await dialog.getByRole("button", { name: "Add this hall to the event" }).click();
+    await expect(dialog.getByRole("alert")).toHaveText(/Give Front seats a price/);
+    await gold.getByLabel("Price (₹)").fill("0");
+    await dialog.getByLabel("Ticket for Silver").selectOption({ label: "Leave this part out" });
+    await dialog.getByRole("button", { name: "Add this hall to the event" }).click();
+    await expect(page.getByText("E2E Auditorium is in this event: 24 seats.")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Front seats" })).toBeVisible();
+    await expect(page.getByText(/^24 seats: 24 free/)).toBeVisible();
+    await testInfo.attach("hall-used-again", { body: await page.screenshot({ fullPage: true }), contentType: "image/png" });
+
+    // A visitor books two seats of the new event and finds them on the ticket.
+    const publish = await request.post(`/api/events/${second}/publish`, { headers, data: {} });
+    expect(publish.status(), await publish.text()).toBe(200);
+    const { seats } = await (await request.get(`/api/public/events/${second}/seats`)).json() as { seats: Array<{ id: string; ticketTypeId: string; row: string; number: string }> };
+    const pair = ["2", "3"].map((number) => seats.find((seat) => seat.row === "B" && seat.number === number)!);
+    const visitor = await signup(request, "hall-visitor", "visitor");
+    const order = await request.post("/api/event-ticket-orders/checkout", {
+      headers: { ...withToken(visitor.token), "Idempotency-Key": crypto.randomUUID() },
+      data: { attendeeName: "E2E Hall Visitor", attendeeEmail: visitor.email, lines: [{ eventTicketTypeId: pair[0].ticketTypeId, quantity: 2, seatIds: pair.map((seat) => seat.id) }] },
+    });
+    expect(order.ok(), await order.text()).toBe(true);
+    const mine = (await (await request.get(`/api/event-tickets/mine?eventId=${second}`, { headers: withToken(visitor.token) })).json()).tickets as Array<{ id: string; seatLabel: string }>;
+    const ticketId = mine.find((ticket) => ticket.seatLabel === "Stalls, row B, seat 2")!.id;
+    const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+    try {
+      const phone = await context.newPage();
+      await signIn(phone, visitor.token);
+      await phone.goto(`/my-tickets/event/${ticketId}`);
+      const find = phone.getByRole("region", { name: "Find your seat" });
+      await expect(find.getByRole("img", { name: "Map of the hall with Stalls, row B, seat 2 marked." })).toBeVisible();
+      await expect(find.getByText("Row B is the 2nd row of Stalls, counted from the stage.")).toBeVisible();
+      await expect(find.getByText("Seat 2 is the 2nd seat from the left when you face the stage.")).toBeVisible();
+      await expect(find.getByText("Your other seat in this booking")).toBeVisible();
+      await find.getByRole("radio", { name: "Around my seat" }).click();
+      await expect(find.getByRole("img", { name: "The seats around Stalls, row B, seat 2." }).getByText("B2", { exact: true })).toBeVisible();
+      expect(await phone.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+      await testInfo.attach("find-your-seat", { body: await find.screenshot(), contentType: "image/png" });
+    } finally {
+      await context.close();
+    }
+  });
+
   test("an organizer sets a refund cutoff on the event and it is saved", async ({ page, request }) => {
     test.setTimeout(120_000);
     const organizer = await signup(request, "cutoff-org", "organizer");

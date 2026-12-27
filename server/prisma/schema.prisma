@@ -214,6 +214,7 @@ model Organizer {
   featuredListings      FeaturedListing[]
   notifications         Notification[]
   venues                Venue[]
+  savedHalls            SavedHall[]
   whatsAppCampaigns     WhatsAppCampaign[]
   paymentAccount        OrganizerPaymentAccount?
   directPaymentSettings OrganizerDirectPaymentSettings?
@@ -4657,6 +4658,30 @@ model EventSeatLayout {
   updatedAt   DateTime @updatedAt
 
   @@map("event_seat_layouts")
+}
+
+/// A hall an organizer keeps to use again: the stage, the view from the seats and every seat, without any tickets or buyers.
+/// It is a copy, so later changes to the event it came from do not reach it.
+model SavedHall {
+  id          String    @id @default(uuid())
+  organizerId String
+  organizer   Organizer @relation(fields: [organizerId], references: [id], onDelete: Cascade)
+  name        String    @db.VarChar(80)
+  seatCount   Int
+  /// The price bands, for the list: [{ name, price, seats, sections }]. A seat names its band by its place here.
+  bands       Json
+  /// See SavedSeat in lib/savedHalls.ts.
+  seats       Json
+  /// The columns of EventSeatLayout, apart from the seating plan's file and the photos.
+  layout      Json
+  /// The files are shared with the events that show them, and kept while anything uses them.
+  planUrl     String?
+  photos      Json      @default("[]")
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([organizerId, name])
+  @@map("saved_halls")
 }
 
 enum PaymentCollectionMode {

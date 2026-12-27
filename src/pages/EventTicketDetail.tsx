@@ -14,6 +14,7 @@ import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, ticketShowsQr, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
+import TicketSeatMap from "@/components/tickets/TicketSeatMap";
 import { TicketHolderEditor } from "@/components/tickets/TicketHolderEditor";
 import { TicketTransferDialog } from "@/components/tickets/TicketTransferDialog";
 import { formatDateTime } from "@/lib/dateFormat";
@@ -187,6 +188,7 @@ export default function EventTicketDetail() {
     </article>
 
     <div className="mt-6 space-y-5">
+      {t.seatLabel && (isActive || t.status === "USED") && <TicketSeatMap ticketId={t.id} />}
       {isUpcoming && (
         <div className="flex flex-wrap gap-2 print:hidden">
           {showsQr && t.onlineJoinUrl && <Button asChild><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
