@@ -16,6 +16,8 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
     permissions: ["camera"],
     launchOptions: { args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] },
+    // Without this one missing field waits for the whole test, minutes at a time.
+    actionTimeout: 20_000,
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },

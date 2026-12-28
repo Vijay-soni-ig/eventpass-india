@@ -23,7 +23,8 @@ step "Plain http goes to https"
 [ "$(status http://app.localhost/)" = 308 ] || fail "http is not redirected to https"
 
 step "Security headers on the site, also on its files"
-script=$(curl -s "$site/" | grep -o '/assets/[^"]*\.js' | head -1)
+home=$(curl -s "$site/")
+script=$(grep -o '/assets/[^"]*\.js' <<< "$home" | sed -n 1p)
 for path in / "$script" /service-worker.js; do
   headers=$(curl -s -D - -o /dev/null "$site$path")
   for name in content-security-policy permissions-policy strict-transport-security x-content-type-options x-frame-options; do
@@ -31,18 +32,24 @@ for path in / "$script" /service-worker.js; do
   done
 done
 if [ "$setup" = staging ]; then
-  curl -s -D - -o /dev/null "$site/" | grep -qi '^x-robots-tag: noindex' || fail "the test site may show up in search results"
+  headers=$(curl -s -D - -o /dev/null "$site/")
+  grep -qi '^x-robots-tag: noindex' <<< "$headers" || fail "the test site may show up in search results"
 fi
 
 step "A made-up address answers 404, a real page 200"
 [ "$(status "$site/no-such-page-here")" = 404 ] || fail "a made-up address does not answer 404"
-[ "$(status "$site/organizer/events")" = 200 ] || fail "a page of the app does not answer 200"
+for path in $(grep -oE '<Route path="/?[a-z0-9/-]*"' src/App.tsx | cut -d'"' -f2 | grep '^/' | sort -u) /organizer/events; do
+  answer=$(status "$site$path")
+  [ "$answer" = 200 ] || fail "the page $path answers $answer"
+done
 
 step "Sitemap and link previews come from the API"
 event=$(sql "select id from events where status = 'PUBLISHED' order by created_at limit 1")
 title=$(sql "select title from events where id = '$event'")
-curl -fsS "$site/sitemap.xml" | grep -q "$event" || fail "the sitemap does not list the published event"
-curl -fsS -A 'WhatsApp/2.23' "$site/event/$event" | grep -qF "$title" || fail "a shared link has no preview"
+sitemap=$(curl -fsS "$site/sitemap.xml")
+grep -q "$event" <<< "$sitemap" || fail "the sitemap does not list the published event"
+preview=$(curl -fsS -A 'WhatsApp/2.23' "$site/event/$event")
+grep -qF "$title" <<< "$preview" || fail "a shared link has no preview"
 
 step "Another website may not read the API"
 curl -s -D - -o /dev/null -H 'Origin: https://attacker.example.com' "$api/api/health" | grep -qi '^access-control-allow-origin' && fail "the API answers other websites"

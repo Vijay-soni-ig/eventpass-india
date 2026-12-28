@@ -66,6 +66,7 @@ test("production Compose passes the payment, webhook and API-origin settings the
 
 test("the web server compresses the app's JavaScript and CSS", () => {
   const nginx = readLf(path.join(repoRoot, "nginx.conf"), "utf8");
+  assert.doesNotMatch(nginx, /try_files[^;]*\$uri\//, "a page with the name of a folder of pictures (/onboarding) would answer 403");
 
   // The stock nginx image leaves gzip off; without this the JS bundle ships about 3x larger.
   assert.match(nginx, /^\s*gzip on;$/m);
