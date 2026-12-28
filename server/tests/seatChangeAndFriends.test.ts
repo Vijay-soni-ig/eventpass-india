@@ -446,11 +446,18 @@ test("friends: kept seats count as sold everywhere, except for someone with the 
   assert.equal(await left(), 0);
   await own("ben", typeId, [ids[0]], { groupToken: token });
   assert.equal(await left(`?group=${token}`), 1);
-  // Nor can someone be moved into a seat that is kept, or the counter sell it.
+  // Nor can someone be moved into a seat that is kept, and the counter can't give it away.
   const mover = await prisma.eventSeat.findUniqueOrThrow({ where: { id: ids[2] } });
   await refused(await change("dev", mover.ticketId!, [[mover.ticketId!, ids[1]]]), 409, "SEAT_TAKEN");
   await refused(await call("POST", `/api/organizer/event-tickets/${typeId}/seats/move`, owner, { ticketId: mover.ticketId, seatId: ids[1] }), 409, "SEAT_TAKEN");
   assert.equal(await seatOf(mover.ticketId!), ids[2], "a refused move leaves the ticket in its seat");
+
+  const counter = await makeType(3);
+  await start("ben", [counter.ids[0], counter.ids[1]]);
+  const give = (seatId: string) => call("POST", "/api/organizer/counter-sales", owner, { eventId, kind: "GUEST", guestReason: "SPONSOR", attendeeName: "Guest Person", lines: [{ eventTicketTypeId: counter.typeId, quantity: 1, seatIds: [seatId] }] }, { "Idempotency-Key": crypto.randomUUID() });
+  await refused(await give(counter.ids[0]), 409, "SEAT_TAKEN");
+  await ok(await give(counter.ids[2]), 201);
+  await refused(await give(counter.ids[1]), 409);
 });
 
 test("friends: a paid seat, from the checkout through the payment to the ticket", async () => {
