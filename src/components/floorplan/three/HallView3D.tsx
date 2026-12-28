@@ -5,7 +5,7 @@ import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhib
 import { distinctZones, formatPrice, priceRange, stallMatchesFilters, stallTone, UNBOOKABLE_TONE, visitorTone, type MapView, type StallTone } from "@/components/floorplan/floorPlanView";
 import { elementMeta, elementText } from "@/components/floorplan/floorPlanElements";
 import HallScene, { type BoothLook, type ElementLook } from "./HallScene";
-import { peopleLook, roomLook } from "./lifeColours";
+import { lampLit, peopleLook, roomLook } from "./lifeColours";
 import { planToScene } from "./planToScene";
 import { mix, parseHex, readableOn } from "./themeColours";
 import { boothDesignLook } from "./boothDesignLook";
@@ -89,6 +89,9 @@ const APPROACH_RISE = 1.25;
 /** One press of a zoom button, as on the 2D map. */
 const ZOOM_STEP = 1.4;
 
+/** The halls already entered since the page was loaded, by plan: switching between 2D and 3D does not fly in again. */
+const enteredHalls = new Set<string>();
+
 const EMPHASIS_TOKEN: Record<Exclude<StallEmphasis, null>, string> = { mine: "--primary", held: "--success", queued: "--warning" };
 
 /**
@@ -99,6 +102,10 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   const theme = useThemeReader();
   const scene = useMemo(() => planToScene(floorPlan), [floorPlan]);
   const [animate] = useState(() => !prefersReducedMotion());
+
+  // Whoever only looks at a hall comes in through its entrance, once. Someone who came for one stall, or for numbers, does not wait.
+  const [fromEntrance] = useState(() => !heat && !replay && !preview && !focus && !walk?.walking && showPeople && !enteredHalls.has(floorPlan.id));
+  useEffect(() => void enteredHalls.add(floorPlan.id), [floorPlan.id]);
 
   const stalls = useMemo(() => floorPlan.objects.map((o) => o.stall), [floorPlan]);
   const range = useMemo(() => priceRange(stalls), [stalls]);
@@ -208,7 +215,9 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
   // The number on each floor and what the exhibitor put in the stall, on top of the stall's colours.
   const dressedBooths: BoothLook[] = useMemo(() => {
     const [light, dark] = [theme.token("--card"), theme.token("--foreground")];
-    return shownBooths.map((look, i) => {
+    const lit = lampLit(theme);
+    return shownBooths.map((shown, i) => {
+      const look = { ...shown, floor: mix(shown.floor, lit(shown.floor), 0.4), wall: lit(shown.wall) };
       const { labelVisible, stall } = floorPlan.objects[i];
       return {
         ...look,
@@ -272,7 +281,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
         : null,
     [floorPlan]
   );
-  const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: theme.token("--card"), sky: theme.token("--card"), room: roomLook(theme) }), [theme]);
+  const surfaces = useMemo(() => ({ surround: theme.token("--muted"), floor: lampLit(theme)(theme.token("--card")), sky: theme.token("--card"), room: roomLook(theme) }), [theme]);
   // With a measurement on the stalls, people in the aisles would look like part of it.
   const lively = showPeople && !heat && !replay;
   const people = useMemo(() => (lively ? peopleLook(theme) : null), [lively, theme]);
@@ -348,6 +357,7 @@ export function HallView3D({ floorPlan, view, disabledStallIds, selectedStallId,
       resetToken={resetToken}
       focus={sceneFocus}
       animate={animate}
+      fromEntrance={fromEntrance}
       walk={sceneWalk}
       walkInput={walkInput}
       onWalkEnd={() => walk?.onWalkingChange(false)}

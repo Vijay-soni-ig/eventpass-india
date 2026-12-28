@@ -103,8 +103,14 @@ test.describe("Seat selling on the hall map", () => {
     await page.getByRole("button", { name: "Continue", exact: true }).click();
     await page.getByLabel("Full name").fill("E2E Seat Buyer");
     await page.getByLabel("Email").fill(first.email);
+    // On a slow connection the new tickets take a moment: until then the button says it opens the list.
+    await page.route("**/api/event-tickets/mine", async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1500));
+      await route.continue();
+    }, { times: 1 });
     await page.getByRole("button", { name: /Continue to payment|Get free ticket/ }).click();
     await expect(page.getByRole("heading", { name: /tickets? confirmed/i })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByRole("link", { name: "Go to My tickets" })).toBeVisible();
     // The ticket itself names the seat.
     await page.getByRole("link", { name: "View my ticket" }).click();
     await expect(page.getByText(/Seat: Stalls, row A, seat [12]/)).toBeVisible({ timeout: 15_000 });

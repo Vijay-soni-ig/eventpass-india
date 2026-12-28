@@ -3,7 +3,6 @@ import {
   BackSide,
   BoxGeometry,
   BufferGeometry,
-  CapsuleGeometry,
   CanvasTexture,
   Color,
   ConeGeometry,
@@ -11,8 +10,10 @@ import {
   DoubleSide,
   DirectionalLight,
   Float32BufferAttribute,
+  FrontSide,
   Group,
   HemisphereLight,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -23,6 +24,7 @@ import {
   PlaneGeometry,
   Quaternion,
   Raycaster,
+  RepeatWrapping,
   Scene,
   SphereGeometry,
   SRGBColorSpace,
@@ -37,13 +39,16 @@ import {
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { listenForZoom, type ZoomAnswer } from "@/lib/zoomWheel";
 import { DrawSharpness } from "./drawSharpness";
-import { frameHall } from "./frameHall";
+import { figure, POSES } from "./figures";
+import { frameHall, usedFloor } from "./frameHall";
 import { staffIn, visitorsIn, type Person } from "./hallCrowd";
+import { audience, offTheWay, PILLAR_HEIGHT, placeOf, sitting, stallFrame, stallProps, standsOn, type Piece, type Place, type Shape, type Spot, type Tint } from "./places";
 import { BOOTH_HEIGHT, backgroundPlacement, type HallScene, type Placed } from "./planToScene";
 import { atlasCount, cellAt, drawAtlases, type DrawnAtlases, type LabelSpec } from "./labelAtlas";
 import { canWrite, charactersOf, drawGlyphSheet, numbersGeometry, numbersSide, upsideDown, type GlyphSheet, type StallNumber } from "./stallNumbers";
 import { boothFurniture, type FurnitureBox } from "./boothFurniture";
 import { drawPanels, panelUv, type PanelSpec } from "./panelAtlas";
+import { finish, lampLight, placeLamps, shadowMaterial, Surfaces } from "./surfaces";
 import { mix, type RGB } from "./themeColours";
 
 /**
@@ -100,8 +105,9 @@ export interface HallData {
   room: RoomLook;
 }
 
-export interface PeopleLook { clothes: RGB[]; legs: RGB; skin: RGB; hair: RGB }
-export interface RoomLook { wall: RGB; ceiling: RGB; beam: RGB; lamp: RGB; carpet: RGB }
+export interface PeopleLook { clothes: RGB[]; legs: RGB[]; skin: RGB[]; hair: RGB[] }
+/** `things` are the materials of what stands in the hall: posts, table tops, plants, chairs. */
+export interface RoomLook { wall: RGB; ceiling: RGB; beam: RGB; lamp: RGB; carpet: RGB; things: Record<Exclude<Tint, "fill" | "edge" | "soft">, RGB> }
 
 /** A label board: upright boards face along their turn; flat ones lie on the floor and are turned to the viewer. */
 interface QuadPlace {
@@ -143,11 +149,23 @@ const ZOOM_KEYS: Record<string, number> = { "+": 1 / 1.4, "=": 1 / 1.4, "-": 1.4
 const ROOM_HEIGHT = 8;
 const LAMPS_EVERY = 6;
 const WALL_SHARE = 0.72;
+/** How much wider than the plan the building is, in metres. */
+const ROOM_BEYOND = 3;
 /** The sun and the light from everywhere: outside the hall, and under its lamps, where shadows are soft. */
 const DAYLIGHT = { sun: 1.6, around: 1.25 };
 const LAMPLIGHT = { sun: 1.1, around: 2.1 };
 /** Someone nearer to a walker than this has stepped aside, so nobody walks through a body. */
-const STEPS_ASIDE = 1.3;
+const STEPS_ASIDE = 1.9;
+/** How much brighter the floor is under a lamp than between two, for a walker. */
+const LAMP_POOLS = 0.085;
+/** How far the soft shadow around things on the floor reaches, in metres. */
+const SOFT_EDGE = { stall: 0.45, thing: 0.28, person: 0.34 };
+/** How much of the carpet's colour the hall's floor has when seen from above, where the stalls' colours have to stand out. */
+const CARPET_FROM_ABOVE = 0.03;
+/** The share of seats before a stage and at tables that is taken. */
+const SEATS_TAKEN = 0.45;
+/** The opening from the entrance: how long it takes, and where it starts from. */
+const ENTRANCE = { seconds: 2.6, height: 3.4, back: 5, ahead: 16 };
 /** Pace of a guided walk along a planned route, in metres per second. */
 const TOUR_SPEED = 3;
 
@@ -236,8 +254,8 @@ interface Box extends Placed {
   height: number;
 }
 
-function instancedBoxes(boxes: Box[], colours: RGB[], material: Material): InstancedMesh {
-  const mesh = new InstancedMesh(new BoxGeometry(), material, Math.max(1, boxes.length));
+function instancedBoxes(boxes: Box[], colours: RGB[], material: Material, shape: BufferGeometry = new BoxGeometry()): InstancedMesh {
+  const mesh = new InstancedMesh(shape, material, Math.max(1, boxes.length));
   mesh.count = boxes.length;
   const m = new Matrix4();
   const q = new Quaternion();
@@ -248,7 +266,7 @@ function instancedBoxes(boxes: Box[], colours: RGB[], material: Material): Insta
     q.setFromAxisAngle(UP, b.rotationY);
     s.set(Math.max(b.width, 0.001), Math.max(b.height, 0.001), Math.max(b.depth, 0.001));
     mesh.setMatrixAt(i, m.compose(p, q, s));
-    mesh.setColorAt(i, colour(colours[i]));
+    if (colours.length) mesh.setColorAt(i, colour(colours[i]));
   });
   mesh.instanceMatrix.needsUpdate = true;
   if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
@@ -310,20 +328,13 @@ function buildLabelGeometries(quads: Quad[]): { fronts: BufferGeometry[]; back: 
   return { fronts: per.map((p) => make(p.pos, p.idx, p.uv)), back: make(back.pos, back.idx), flats };
 }
 
-/** The upright sign over a plan element (not for texts and aisles, which are printed on the floor). */
-function signPlace(element: HallScene["elements"][number]) {
-  const width = Math.min(Math.max(element.width, element.depth, 1.6), 6);
-  return {
-    x: element.x,
-    y: element.type === "entrance" || element.type === "exit" ? 3.25 : (element.type === "stage" ? 0.6 : 1.1) + 1.3,
-    z: element.z,
-    width,
-    height: width / 6,
-    rotationY: element.width >= element.depth ? element.rotationY : element.rotationY + Math.PI / 2,
-  };
-}
+/** The upright sign of a place, at the size of its board. */
+const signPlace = ({ x, y, z, yaw, width }: NonNullable<Place["sign"]>) => ({ x, y, z, width, height: width / 6, rotationY: yaw });
 
 const BLACK: RGB = [0, 0, 0];
+
+/** The soft shadow around a footprint: how far it reaches, and the floor it lies on. */
+const softEdge = (at: Placed, edge: number, y = 0.012): Box => ({ ...at, y, width: at.width + edge * 2, depth: at.depth + edge * 2, height: edge });
 
 /** What stands in the booths: each box with its colour and the booth it belongs to. */
 function standingBoxes({ scene, booths, sky }: HallData): Array<{ box: Box; colour: RGB; owner: number }> {
@@ -356,8 +367,12 @@ function boothPanels({ scene, booths }: HallData): Array<{ place: QuadPlace; spe
   });
 }
 
+const placesOf = (scene: HallScene) => scene.elements.map((element) => placeOf(scene, element));
+/** How far a sign's two boards lie from its middle: outside the beam of a gate and the screen of a stage. */
+const SIGN_OUT: Record<string, number> = { entrance: 0.12, exit: 0.12, stage: 0.075 };
+
 /** Name boards over booth fronts, and signs or floor text for plan elements. */
-export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">): Quad[] {
+export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">, places = placesOf(data.scene)): Quad[] {
   const { scene, booths, elements } = data;
   const list: Quad[] = [];
   scene.booths.forEach((booth, i) => {
@@ -375,66 +390,63 @@ export function labelQuads(data: Pick<HallData, "scene" | "booths" | "elements">
       list.push({ x: element.x, y: 0.02, z: element.z, width, height, rotationY: facing, flat: true, label: { ...label, aspect: width / height } });
       return;
     }
-    const sign = signPlace(element);
-    for (const turn of [0, Math.PI]) list.push({ ...sign, rotationY: sign.rotationY + turn, label: { ...label, aspect: sign.width / sign.height } });
+    const place = places[i]?.sign;
+    if (!place) return;
+    const sign = signPlace(place);
+    // One board to each side, with what holds them between.
+    for (const turn of [0, Math.PI]) {
+      const out = SIGN_OUT[element.type] ?? 0.05;
+      list.push({ ...sign, x: sign.x + Math.sin(sign.rotationY + turn) * out, z: sign.z + Math.cos(sign.rotationY + turn) * out, rotationY: sign.rotationY + turn, label: { ...label, aspect: sign.width / sign.height } });
+    }
   });
   return list;
 }
 
-function elementObject(element: HallScene["elements"][number], look: ElementLook): Object3D | null {
-  const { x, z, width, depth, rotationY, type } = element;
-  const fill = new MeshStandardMaterial({ color: colour(look.fill), roughness: 0.85 });
-  if (type === "label") return null;
-  if (type === "aisle") {
-    const mesh = new Mesh(new PlaneGeometry(width, depth), fill);
-    mesh.position.set(x, 0.006, z);
-    mesh.rotation.set(-Math.PI / 2, 0, rotationY);
-    return mesh;
+/** A potted plant's leaves in a box of one metre: long blades that rise from the middle and bend outwards. */
+function leaves(): BufferGeometry {
+  const pos: number[] = [];
+  const idx: number[] = [];
+  for (let i = 0; i < 16; i += 1) {
+    const turn = i * 2.4;
+    const [c, s] = [Math.cos(turn), Math.sin(turn)];
+    // The inner blades stand up, the outer ones hang over.
+    const lean = 0.12 + (i / 16) * 0.38;
+    const top = 0.5 - (i / 16) * 0.42;
+    const at = (out: number, y: number, side: number) => pos.push(c * out - s * side, y, s * out + c * side);
+    const base = pos.length / 3;
+    at(0.02, -0.5, 0);
+    at(lean * 0.55, (top - 0.5) / 2 + 0.12, 0.07);
+    at(lean * 0.55, (top - 0.5) / 2 + 0.12, -0.07);
+    at(lean, top, 0);
+    idx.push(base, base + 1, base + 2, base + 1, base + 3, base + 2);
   }
-  if (type === "pillar") {
-    const r = Math.max(0.15, Math.min(width, depth) / 2);
-    const mesh = new Mesh(new CylinderGeometry(r, r, 4.5, 24), fill);
-    mesh.position.set(x, 2.25, z);
-    return mesh;
-  }
-  if (type === "entrance" || type === "exit") {
-    const edge = new MeshStandardMaterial({ color: colour(look.edge) });
-    const group = new Group();
-    const mat = new Mesh(new PlaneGeometry(width, depth), fill);
-    mat.position.set(x, 0.008, z);
-    mat.rotation.set(-Math.PI / 2, 0, rotationY);
-    group.add(mat);
-    const post = 0.18;
-    const alongX = width >= depth;
-    const span = Math.max(width, depth);
-    const turn = alongX ? rotationY : rotationY + Math.PI / 2;
-    const c = Math.cos(turn);
-    const s = Math.sin(turn);
-    for (const sign of [-1, 1]) {
-      const p = new Mesh(new BoxGeometry(post, 2.8, post), edge);
-      p.position.set(x + sign * (span / 2) * c, 1.4, z - sign * (span / 2) * s);
-      group.add(p);
-    }
-    const beam = new Mesh(new BoxGeometry(span + post, 0.2, post), edge);
-    beam.position.set(x, 2.9, z);
-    beam.rotation.y = turn;
-    group.add(beam);
-    return group;
-  }
-  const height = type === "stage" ? 0.6 : 1.1;
-  const mesh = new Mesh(new BoxGeometry(width, height, depth), fill);
-  mesh.position.set(x, height / 2, z);
-  mesh.rotation.y = rotationY;
-  return mesh;
+  const geometry = new BufferGeometry();
+  geometry.setAttribute("position", new Float32BufferAttribute(pos, 3));
+  geometry.setIndex(idx);
+  geometry.computeVertexNormals();
+  return geometry;
 }
+
+/** The form each kind of piece has. Round things are drawn coarsely: there are many. */
+const SHAPES: Record<Shape, () => BufferGeometry> = {
+  box: () => new BoxGeometry(),
+  mat: () => new BoxGeometry(),
+  round: () => new CylinderGeometry(0.5, 0.5, 1, 14),
+  leaf: () => leaves(),
+  deck: () => new BoxGeometry(),
+};
 
 function disposeTree(root: Object3D) {
   root.traverse((o) => {
     const mesh = o as Mesh;
     mesh.geometry?.dispose();
+    // The other form of a person, see buildCrowd.
+    for (const shape of [o.userData.near, o.userData.far]) (shape as BufferGeometry | undefined)?.dispose();
     const material = mesh.material as Material | Material[] | undefined;
     (Array.isArray(material) ? material : material ? [material] : []).forEach((m) => {
-      (m as MeshBasicMaterial).map?.dispose();
+      const { map } = m as MeshBasicMaterial;
+      // A surface picture is shared by many materials and freed with the view (see Surfaces).
+      if (map && map.wrapS !== RepeatWrapping) map.dispose();
       m.dispose();
     });
   });
@@ -448,9 +460,13 @@ interface Flight {
   start: number;
   duration: number;
   rise: boolean;
+  opening?: boolean;
   /** Booth height share at the start, so an interrupted rise carries on from where it was. */
   riseFrom: number;
 }
+
+/** Set once a view found this device too slow for everything, so that the next one opens with less right away. */
+let tooMuch = false;
 
 export class HallRenderer {
   private readonly renderer: WebGLRenderer;
@@ -508,6 +524,8 @@ export class HallRenderer {
   /** Plan elements that can be pressed, and how far the last ray went before it met a booth. */
   private pickableElements: Array<{ object: Object3D; index: number }> = [];
   private boothDistance = Infinity;
+  /** Frames and furniture of the stalls that cannot be pressed themselves; they rise with the walls. */
+  private dressing: Group[] = [];
   private pickables: Array<{ mesh: InstancedMesh; owners: number[] }> = [];
   private data: HallData | null = null;
   private size = 0;
@@ -523,9 +541,19 @@ export class HallRenderer {
   /** Seen only while walking. */
   private room: Group | null = null;
   private floorMaterial: MeshStandardMaterial | null = null;
+  private readonly surfaces = new Surfaces();
+  private readonly lamps = lampLight();
+  /** What the elements of the plan stand for, worked out once for each plan. */
+  private places: { scene: HallScene; list: Array<Place | null>; rows: Array<ReturnType<typeof audience>> } | null = null;
+  /** The mesh of the pillars, which reach the ceiling while someone walks under it. */
+  private pillars: Object3D[] = [];
   private crowd: Group | null = null;
   private crowdKey: unknown[] = [];
   private visitors: { scene: HallScene; people: Person[] } | null = null;
+  /** The way drawn on the floor; no chair stands on it. */
+  private way: Array<{ x: number; z: number }> | null = null;
+  /** Drawn without soft shadows, plants, table sets and every other visitor, on a device that cannot keep up. */
+  private simple = tooMuch;
   private hovered: number | null = null;
   private readonly sharpness = new DrawSharpness(Math.min(2, window.devicePixelRatio || 1));
   /** When a picture was last taken: while a film is made of the hall, every frame stays sharp. */
@@ -537,6 +565,8 @@ export class HallRenderer {
     private readonly container: HTMLElement,
     private readonly options: {
       animate: boolean;
+      /** Open with the rise from the entrance instead of the short one from the plan. */
+      fromEntrance?: boolean;
       onSelect: (boothIndex: number) => void;
       onSelectElement?: (elementIndex: number) => void;
       onWalkEnd?: () => void;
@@ -562,6 +592,7 @@ export class HallRenderer {
     this.world.add(this.hemisphere, this.statics, this.boothsGroup, this.rising, this.shaderKeepers);
     this.rising.add(this.labelsGroup);
     this.world.add(this.sun, this.sun.target, new AmbientLight(0xffffff, 0.15));
+    this.camera.near = 0.5;
     // The hall stands still, so its shadows are drawn once after each change and not with every frame.
     this.renderer.shadowMap.enabled = true;
     this.renderer.shadowMap.autoUpdate = false;
@@ -608,6 +639,8 @@ export class HallRenderer {
     this.size = Math.max(data.scene.width, data.scene.depth, 10);
     this.hemisphere.color = colour(data.sky);
     this.hemisphere.groundColor = colour(data.surround);
+    // The same all round, so that the hall does not lie on a sheet with an edge.
+    this.world.background = colour(data.surround);
     this.aimSun();
     this.buildStatics(data);
     this.buildBooths(data);
@@ -615,6 +648,7 @@ export class HallRenderer {
     this.buildPanels(data);
     this.buildNumbers(data);
     this.buildCrowd(data);
+    this.lighten();
     this.buildBackground(data);
     this.renderer.shadowMap.needsUpdate = true;
     if (first) this.opening();
@@ -681,6 +715,13 @@ export class HallRenderer {
       this.world.remove(this.routeMesh);
       this.routeMesh.geometry.dispose();
       this.routeMesh = null;
+    }
+    const before = this.way;
+    this.way = points && points.length >= 2 ? points : null;
+    if (this.data && (before || this.way) && this.placesFor(this.data.scene).rows.some(({ seats }) => seats.length > 0)) {
+      this.buildCrowd(this.data);
+      this.lighten();
+      this.renderer.shadowMap.needsUpdate = true;
     }
     if (points && points.length >= 2) {
       // One material for every route: no other mesh is drawn double-sided, so freeing it would drop its shader and
@@ -798,6 +839,7 @@ export class HallRenderer {
     this.sun.dispose();
     disposeTree(this.world);
     this.freeRetired();
+    this.surfaces.dispose();
     this.routeMaterial.dispose();
     this.numbersMaterial.map?.dispose();
     this.numbersMaterial.dispose();
@@ -918,36 +960,61 @@ export class HallRenderer {
 
   private readonly onMoved = () => {
     this.whole = false;
+    // The opening is only to be looked at: whoever takes hold of the hall has it at once.
+    if (!this.flight?.opening) return;
+    this.flight = null;
+    this.setRise(1);
   };
 
   private readonly onBlur = () => {
     this.walk?.keys.clear();
   };
 
-  /** A three-quarter view from the bottom of the plan, as close as fits the whole hall on screen. */
+  /** A three-quarter view from the bottom of the plan, as close as fits everything that stands in the hall. */
   private overview() {
-    const scene = this.data?.scene;
-    const width = scene ? scene.width : this.size;
-    const depth = scene ? scene.depth : this.size;
-    // A metre of floor around the hall, so its walls do not touch the edge.
-    const { position, targetZ } = frameHall({ width: width + 2, depth: depth + 2, height: BOOTH_HEIGHT }, this.camera);
-    return { pos: new Vector3(position.x, position.y, position.z), target: new Vector3(0, 0, targetZ) };
+    const floor = this.data ? usedFloor(this.data.scene) : { x: 0, z: 0, width: this.size, depth: this.size };
+    const { position, targetZ } = frameHall({ width: floor.width, depth: floor.depth, height: BOOTH_HEIGHT }, { fov: HALL_FOV, aspect: this.camera.aspect });
+    return { pos: new Vector3(floor.x + position.x, position.y, floor.z + position.z), target: new Vector3(floor.x, 0, floor.z + targetZ) };
   }
 
-  /** From straight above (the 2D plan) down to a three-quarter view while the booths rise. */
+  /**
+   * From straight above (the 2D plan) down to a three-quarter view while the booths rise. Or, the first time a hall is
+   * opened, up from the entrance until all of it is in view.
+   */
   private opening() {
     const size = this.size;
     this.camera.far = Math.max(500, size * 12);
     this.camera.updateProjectionMatrix();
     const overview = this.overview();
     this.controls.maxDistance = Math.max(30, size * 2.5, overview.pos.distanceTo(overview.target) * 1.1);
-    if (this.options.animate) {
+    const enters = this.options.animate && !!this.options.fromEntrance;
+    if (enters) {
+      const { pos, target } = this.beforeEntrance();
+      this.camera.position.copy(pos);
+      this.controls.target.copy(target);
+    } else if (this.options.animate) {
       this.camera.position.set(0, size * 1.25, size * 0.02);
       this.controls.target.set(0, 0, 0);
       this.setRise(0.02);
     }
-    this.flyTo(overview.pos, overview.target, 1.2, true);
+    this.flyTo(overview.pos, overview.target, enters ? ENTRANCE.seconds : 1.2, !enters);
+    if (enters && this.flight) this.flight.opening = true;
     this.whole = true;
+  }
+
+  /** Outside the entrance, looking in over the stalls. From behind the hall the way up would turn the picture round, so then the front is taken. */
+  private beforeEntrance(): { pos: Vector3; target: Vector3 } {
+    const scene = this.data!.scene;
+    const floor = usedFloor(scene);
+    const gate = scene.elements.find((element) => element.type === "entrance" && element.z > floor.z - floor.depth * 0.2);
+    const from = gate ?? { x: floor.x, z: floor.z + floor.depth / 2 };
+    const to = new Vector3(floor.x - from.x, 0, floor.z - from.z);
+    if (to.lengthSq() < 1) to.set(0, 0, -1);
+    to.normalize();
+    return {
+      pos: new Vector3(from.x, ENTRANCE.height, from.z).addScaledVector(to, -ENTRANCE.back),
+      target: new Vector3(from.x, 0.8, from.z).addScaledVector(to, Math.min(ENTRANCE.ahead, this.size * 0.6)),
+    };
   }
 
   private flyTo(pos: Vector3, target: Vector3, duration: number, rise = false) {
@@ -974,43 +1041,112 @@ export class HallRenderer {
     this.renderer.shadowMap.needsUpdate = true;
     // Everything of the booths but their floors.
     for (const { mesh } of this.pickables.slice(1)) mesh.scale.y = scale;
+    for (const group of this.dressing) group.scale.y = scale;
   }
 
   private buildStatics(data: HallData) {
     this.world.remove(this.statics);
     this.retire(this.statics);
     this.statics = new Group();
-    const surround = new Mesh(new PlaneGeometry(data.scene.width + 4, data.scene.depth + 4), new MeshStandardMaterial({ color: colour(data.surround), roughness: 1 }));
-    // Well under the floor: from high up, two sheets a finger apart flicker through each other.
-    surround.position.y = -0.08;
-    surround.rotation.x = -Math.PI / 2;
-    this.floorMaterial = new MeshStandardMaterial({ roughness: 1 });
-    const floor = new Mesh(new PlaneGeometry(data.scene.width, data.scene.depth), this.floorMaterial);
+    this.floorMaterial = finish(new MeshStandardMaterial({ roughness: 1 }), { surface: "carpet", textures: this.surfaces, lamps: this.lamps });
+    // As wide as the building, whose walls stand a little outside the plan.
+    const [width, depth] = [data.scene.width + ROOM_BEYOND, data.scene.depth + ROOM_BEYOND];
+    const floor = new Mesh(new PlaneGeometry(width, depth), this.floorMaterial);
     floor.receiveShadow = true;
     floor.position.y = -0.005;
     floor.rotation.x = -Math.PI / 2;
     this.room = this.buildRoom(data);
-    this.statics.add(surround, floor, this.room);
-    this.enterRoom(!!this.walk);
+    this.statics.add(floor, this.room);
     this.pickableElements = [];
+    this.pillars = [];
+    const { list } = this.placesFor(data.scene);
+    const pieces: Array<{ piece: Piece; tint: RGB }> = [];
     data.scene.elements.forEach((element, i) => {
       const look = data.elements[i];
-      const object = look ? elementObject(element, look) : null;
-      if (!object) return;
-      object.traverse((part) => { part.castShadow = part.receiveShadow = element.type !== "aisle"; });
-      this.statics.add(object);
+      if (!look) return;
+      if (element.type === "aisle") pieces.push({ piece: { ...element, shape: "mat", tint: "soft", y: 0.003, height: 0.006 }, tint: this.tintOf("soft", look) });
+      const place = list[i];
+      if (!place) return;
+      const tinted = place.pieces.map((piece) => ({ piece, tint: this.tintOf(piece.tint, look) }));
+      if (element.type === "pillar") {
+        const mesh = this.pieceMeshes(tinted);
+        this.pillars.push(mesh);
+        this.statics.add(mesh);
+        return;
+      }
+      pieces.push(...tinted);
       if (!look.selectable) return;
-      this.pickableElements.push({ object, index: i });
-      // Its sign is drawn with all the others in one mesh, so an unseen box in the same place takes the press.
-      const sign = signPlace(element);
-      const board = new Mesh(new BoxGeometry(sign.width, sign.height, 0.1));
-      board.position.set(sign.x, sign.y, sign.z);
-      board.rotation.y = sign.rotationY;
-      board.visible = false;
-      this.statics.add(board);
-      this.pickableElements.push({ object: board, index: i });
+      // What it is made of is drawn with everything else, so unseen boxes in the same place take the press.
+      const press = (size: [number, number, number], at: [number, number, number], turn: number) => {
+        const box = new Mesh(new BoxGeometry(...size));
+        box.position.set(...at);
+        box.rotation.y = turn;
+        box.visible = false;
+        this.statics.add(box);
+        this.pickableElements.push({ object: box, index: i });
+      };
+      press([element.width, 0.6, element.depth], [element.x, 0.3, element.z], element.rotationY);
+      if (place.sign) press([place.sign.width, Math.max(place.sign.width / 6, element.type === "stage" ? place.sign.width * 0.4 : 0), 0.2], [place.sign.x, place.sign.y, place.sign.z], place.sign.yaw);
     });
+    this.statics.add(this.pieceMeshes(pieces));
+    const stands = pieces.flatMap(({ piece }) => standsOn(piece) ?? []);
+    const pillars = data.scene.elements.filter((element) => element.type === "pillar");
+    const edges = [...[...stands, ...pillars].map((at) => softEdge(at, SOFT_EDGE.thing, 0.024)), ...data.scene.booths.map((booth) => softEdge(booth, SOFT_EDGE.stall))];
+    this.statics.add(this.softShadows(edges));
+    this.enterRoom(!!this.walk);
     this.world.add(this.statics);
+  }
+
+  private placesFor(scene: HallScene) {
+    if (this.places?.scene !== scene) {
+      this.places = {
+        scene,
+        list: placesOf(scene),
+        rows: scene.elements.flatMap((element) => (element.type === "stage" ? [audience(scene, element)] : [])),
+      };
+    }
+    return this.places;
+  }
+
+  private tintOf(tint: Tint, look?: { fill: RGB; edge: RGB }): RGB {
+    if (tint === "soft") return look ? mix(look.fill, look.edge, 0.3) : this.data!.sky;
+    if (tint === "fill" || tint === "edge") return look?.[tint] ?? this.data!.sky;
+    return this.data!.room.things[tint];
+  }
+
+  /** All pieces of one kind in one mesh. `aside`: loose things that make room for a walker. */
+  private pieceMeshes(pieces: Array<{ piece: Piece; tint: RGB }>, aside = 0): Group {
+    const group = new Group();
+    for (const shape of Object.keys(SHAPES) as Shape[]) {
+      const these = pieces.filter(({ piece }) => piece.shape === shape);
+      if (these.length === 0) continue;
+      const material = new MeshStandardMaterial({ roughness: shape === "box" ? 0.7 : 0.85, side: shape === "leaf" ? DoubleSide : FrontSide });
+      const surface = shape === "mat" ? "carpet" : shape === "deck" ? "boards" : undefined;
+      finish(material, { surface, textures: this.surfaces, aside, lamps: surface && this.lamps });
+      const mesh = instancedBoxes(these.map(({ piece }) => piece), these.map(({ tint }) => tint), material, SHAPES[shape]());
+      mesh.receiveShadow = true;
+      mesh.castShadow = shape !== "mat";
+      group.add(mesh);
+    }
+    return group;
+  }
+
+  private softShadows(edges: Box[]): InstancedMesh {
+    const flat = new PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const mesh = instancedBoxes(edges, [], shadowMaterial(colour(mix(this.data!.room.things.dark, BLACK, 0.7))), flat);
+    // Under the stall numbers, which are see-through as well.
+    mesh.renderOrder = -1;
+    mesh.userData.extra = true;
+    return mesh;
+  }
+
+  /** Leaves out what a slow device cannot draw fast enough, or puts it back. */
+  private lighten() {
+    this.world.traverse((object) => {
+      const { extra, everyone } = object.userData;
+      if (extra) object.visible = !this.simple;
+      if (everyone) (object as InstancedMesh).count = this.simple ? Math.ceil(everyone / 2) : everyone;
+    });
   }
 
   private buildBooths(data: HallData) {
@@ -1022,7 +1158,7 @@ export class HallRenderer {
     const floors = instancedBoxes(
       scene.booths.map((b) => ({ ...b, y: FLOOR_TILE / 2, height: FLOOR_TILE })),
       booths.map((b) => b.floor),
-      new MeshStandardMaterial({ roughness: 0.85 })
+      finish(new MeshStandardMaterial({ roughness: 0.85 }), { surface: "carpet", textures: this.surfaces, lamps: this.lamps })
     );
     const wallBoxes: Box[] = [];
     const wallColours: RGB[] = [];
@@ -1035,13 +1171,24 @@ export class HallRenderer {
         wallOwners.push(i);
       }
     });
-    const walls = instancedBoxes(wallBoxes, wallColours, new MeshStandardMaterial({ roughness: 0.6 }));
+    const walls = instancedBoxes(wallBoxes, wallColours, finish(new MeshStandardMaterial({ roughness: 0.6 }), { surface: "panels", textures: this.surfaces, laid: "wall", lamps: this.lamps }));
     const standing = standingBoxes(data);
     const furniture = instancedBoxes(standing.map((s) => s.box), standing.map((s) => s.colour), new MeshStandardMaterial({ roughness: 0.6 }));
     for (const mesh of [floors, walls, furniture]) mesh.receiveShadow = true;
     walls.castShadow = furniture.castShadow = true;
     walls.scale.y = furniture.scale.y = this.rising.scale.y;
     this.boothsGroup.add(floors, walls, furniture);
+    // The rented frame of every stall that stands up, and the table and plant of an exhibitor who designed nothing.
+    // Where the floors show a measurement nothing is put on them.
+    const frames = scene.booths.flatMap((booth, i) => (booths[i]?.raised ? stallFrame(booth) : []));
+    const props = scene.booths.flatMap((booth, i) => (data.people && booths[i]?.raised && booths[i].counter && !booths[i].design ? stallProps(booth, i) : []));
+    const [frame, prop] = [frames, props].map((pieces) => this.pieceMeshes(pieces.map((piece) => ({ piece, tint: this.tintOf(piece.tint) }))));
+    this.dressing = [frame, prop];
+    for (const group of this.dressing) group.scale.y = this.rising.scale.y;
+    this.boothsGroup.add(frame, prop);
+    prop.userData.extra = true;
+    const inStalls = [...wallBoxes.map((wall, i) => (booths[wallOwners[i]]?.raised ? wall : null)), ...standing.map(({ box }) => (box.y - box.height / 2 < 0.02 ? box : null)), ...props.map(standsOn)];
+    this.boothsGroup.add(this.softShadows(inStalls.flatMap((at) => (at ? [softEdge(at, SOFT_EDGE.thing, FLOOR_TILE + 0.004)] : []))));
     this.pickables = [
       { mesh: floors, owners: scene.booths.map((_, i) => i) },
       { mesh: walls, owners: wallOwners },
@@ -1073,9 +1220,9 @@ export class HallRenderer {
   private buildRoom({ scene, room }: HallData): Group {
     const group = new Group();
     // Wider than the plan, whose stalls often stand right at its edge.
-    const [width, depth] = [scene.width + 3, scene.depth + 3];
+    const [width, depth] = [scene.width + ROOM_BEYOND, scene.depth + ROOM_BEYOND];
     const paint = (tint: RGB) => new MeshStandardMaterial({ color: colour(tint), side: BackSide, roughness: 1 });
-    const [wall, ceiling, open] = [paint(room.wall), paint(room.ceiling), new MeshBasicMaterial({ visible: false })];
+    const [wall, ceiling, open] = [finish(paint(room.wall), { surface: "panels", textures: this.surfaces, laid: "wall" }), paint(room.ceiling), new MeshBasicMaterial({ visible: false })];
     // Pale up to the height of the lamps, dark above: how a hall hides its roof. A box's faces: x, x, top, bottom, z, z.
     const lower = new Mesh(new BoxGeometry(width, ROOM_HEIGHT * WALL_SHARE, depth), [wall, wall, open, open, wall, wall]);
     lower.position.y = (ROOM_HEIGHT * WALL_SHARE) / 2 - 0.05;
@@ -1084,15 +1231,23 @@ export class HallRenderer {
     group.add(lower, upper);
     const beams: Box[] = [];
     const lamps: Box[] = [];
+    const wires: Box[] = [];
     const rows = Math.min(24, Math.max(1, Math.round(depth / LAMPS_EVERY)));
     const columns = Math.min(24, Math.max(1, Math.round(width / LAMPS_EVERY)));
+    placeLamps(this.lamps, width, depth, columns, rows);
     for (let row = 0; row < rows; row += 1) {
       const z = ((row + 0.5) / rows - 0.5) * depth;
       beams.push({ x: 0, y: ROOM_HEIGHT - 0.7, z, width, height: 0.35, depth: 0.2, rotationY: 0 });
-      for (let column = 0; column < columns; column += 1) lamps.push({ x: ((column + 0.5) / columns - 0.5) * width, y: ROOM_HEIGHT - 0.95, z, width: 2.2, height: 0.08, depth: 0.35, rotationY: 0 });
+      beams.push({ x: 0, y: ROOM_HEIGHT - 1.05, z, width, height: 0.06, depth: 0.12, rotationY: 0 });
+      for (let column = 0; column < columns; column += 1) {
+        const x = ((column + 0.5) / columns - 0.5) * width;
+        lamps.push({ x, y: ROOM_HEIGHT - 1.4, z, width: 1.8, height: 0.06, depth: 0.32, rotationY: 0 });
+        beams.push({ x, y: ROOM_HEIGHT - 1.34, z, width: 1.96, height: 0.12, depth: 0.42, rotationY: 0 });
+        for (const end of [-0.8, 0.8]) wires.push({ x: x + end, y: ROOM_HEIGHT - 1.2, z, width: 0.02, height: 0.3, depth: 0.02, rotationY: 0 });
+      }
     }
     group.add(
-      instancedBoxes(beams, beams.map(() => room.beam), new MeshStandardMaterial({ roughness: 0.8 })),
+      instancedBoxes([...beams, ...wires], [...beams, ...wires].map(() => room.beam), new MeshStandardMaterial({ roughness: 0.8 })),
       instancedBoxes(lamps, lamps.map(() => room.lamp), new MeshBasicMaterial({ toneMapped: false }))
     );
     return group;
@@ -1104,12 +1259,19 @@ export class HallRenderer {
     const light = inside ? LAMPLIGHT : DAYLIGHT;
     this.sun.intensity = light.sun;
     this.hemisphere.intensity = light.around;
-    if (this.floorMaterial && this.data) this.floorMaterial.color = colour(inside ? this.data.room.carpet : this.data.floor);
+    // A walker sees people from close by.
+    this.crowd?.traverse((part) => {
+      const { near, far } = part.userData;
+      if (near) (part as Mesh).geometry = inside ? near : far;
+    });
+    this.lamps.strength.value = inside ? LAMP_POOLS : 0;
+    for (const pillar of this.pillars) pillar.scale.y = inside ? ROOM_HEIGHT / PILLAR_HEIGHT : 1;
+    if (this.floorMaterial && this.data) this.floorMaterial.color = colour(inside ? this.data.room.carpet : mix(this.data.floor, this.data.room.carpet, CARPET_FROM_ABOVE));
   }
 
   private buildCrowd({ scene, booths, people }: HallData) {
     const taken = booths.map((look) => look.raised && !!look.counter);
-    const key = [scene, people, taken.join()];
+    const key = [scene, people, taken.join(), this.way];
     if (this.crowd && key.every((part, i) => part === this.crowdKey[i])) return;
     this.crowdKey = key;
     if (this.crowd) {
@@ -1121,50 +1283,55 @@ export class HallRenderer {
     if (!people) return;
     // Who stands in the aisles depends on the plan alone, and takes a moment to work out in a large hall.
     if (this.visitors?.scene !== scene) this.visitors = { scene, people: visitorsIn(scene) };
-    const everyone = [...this.visitors.people, ...staffIn(scene, (i) => taken[i])];
+    const { list, rows } = this.placesFor(scene);
+    const way = this.way;
+    const clear = (spot: Spot) => !way || offTheWay(spot, way);
+    // Chairs before a stage are no more on the plan than the people on them, so they come and go together.
+    const chairs = rows.flatMap(({ pieces, seats }) => (seats.length ? pieces.filter((_, i) => clear(seats[Math.floor(i / (pieces.length / seats.length))])) : []));
+    this.crowd.add(this.pieceMeshes(chairs.map((piece) => ({ piece, tint: this.tintOf(piece.tint) })), STEPS_ASIDE));
+    const seats = [...rows.flatMap((row) => row.seats.filter(clear)), ...list.flatMap((place) => place?.seats ?? [])];
+    const working = list.flatMap((place) => place?.staff ?? []).map((spot, i): Person => ({ ...spot, look: i * 11 + 4, tall: 0.97, pose: "stand" }));
+    const seated = sitting(seats, SEATS_TAKEN);
+    const onTheirFeet = this.visitors.people.filter((person) => !seats.some((seat) => Math.hypot(seat.x - person.x, seat.z - person.z) < 0.7));
+    const everyone = [...onTheirFeet, ...staffIn(scene, (i) => taken[i]), ...working, ...seated];
     if (everyone.length === 0) return;
     const place = new Vector3();
     const size = new Vector3();
     const turn = new Quaternion();
     const matrix = new Matrix4();
-    /** One mesh with the same part of everyone: its middle and size in the person's own space (x to their left, z ahead). */
-    const part = (geometry: BufferGeometry, tint: (person: Person) => RGB, at: [number, number, number], scale: [number, number, number]) => {
-      const material = new MeshStandardMaterial({ roughness: 0.9 });
-      material.onBeforeCompile = (shader) => {
-        shader.vertexShader = shader.vertexShader.replace(
-          "#include <begin_vertex>",
-          `#include <begin_vertex>
-          if (distance((modelMatrix * instanceMatrix * vec4(0., 0., 0., 1.)).xz, cameraPosition.xz) < ${STEPS_ASIDE.toFixed(2)}) transformed *= 0.;`
-        );
-      };
-      const mesh = new InstancedMesh(geometry, material, everyone.length);
-      everyone.forEach((person, i) => {
-        turn.setFromAxisAngle(UP, person.yaw);
-        place.set(...at).multiplyScalar(person.tall).applyQuaternion(turn);
-        place.x += person.x;
-        place.z += person.z;
-        mesh.setMatrixAt(i, matrix.compose(place, turn, size.set(...scale).multiplyScalar(person.tall)));
-        mesh.setColorAt(i, colour(tint(person)));
-      });
-      mesh.computeBoundingSphere();
-      mesh.castShadow = true;
-      this.crowd?.add(mesh);
-    };
-    const limb = (radius: number, length: number) => new CapsuleGeometry(radius, length, 3, 8);
-    const clothes = ({ look }: Person) => people.clothes[look % people.clothes.length];
-    for (const side of [-1, 1]) {
-      part(limb(0.085, 0.66), () => people.legs, [side * 0.1, 0.42, 0], [1, 1, 1]);
-      part(limb(0.045, 0.46), clothes, [side * 0.215, 1.12, 0.03], [1, 1, 1.1]);
-      part(new SphereGeometry(0.045, 8, 6), () => people.skin, [side * 0.215, 0.82, 0.05], [1, 1.2, 1]);
+    const pick = (from: RGB[], look: number) => colour(from[look % from.length]);
+    for (const pose of POSES) {
+      for (const long of [false, true]) {
+        const these = everyone.filter((person) => person.pose === pose && (person.look % 5 < 2) === long);
+        if (these.length === 0) continue;
+        const [far, near] = [false, true].map((fine) => figure(pose, long, fine));
+        const material = finish(new MeshStandardMaterial({ roughness: 0.9 }), { aside: STEPS_ASIDE, people: true, lamps: this.lamps });
+        const mesh = new InstancedMesh<BufferGeometry, MeshStandardMaterial>(this.walk ? near : far, material, these.length);
+        const [legs, skin, hair] = [[], [], []] as number[][];
+        these.forEach((person, i) => {
+          // Some are broader than others.
+          const wide = person.tall * (0.94 + ((person.look * 7) % 10) * 0.016);
+          mesh.setMatrixAt(i, matrix.compose(place.set(person.x, 0, person.z), turn.setFromAxisAngle(UP, person.yaw), size.set(wide, person.tall, wide)));
+          mesh.setColorAt(i, pick(people.clothes, person.look));
+          pick(people.legs, person.look >> 1).toArray(legs, i * 3);
+          pick(people.skin, person.look >> 2).toArray(skin, i * 3);
+          pick(people.hair, person.look >> 3).toArray(hair, i * 3);
+        });
+        for (const [name, values] of Object.entries({ legs, skin, hair })) {
+          const colours = new InstancedBufferAttribute(new Float32Array(values), 3);
+          for (const shape of [far, near]) shape.setAttribute(name, colours);
+        }
+        mesh.computeBoundingSphere();
+        mesh.castShadow = true;
+        Object.assign(mesh.userData, { everyone: these.length, far, near });
+        this.crowd.add(mesh);
+      }
     }
-    part(limb(0.16, 0.34), clothes, [0, 1.13, 0], [1.15, 1.02, 0.75]);
-    part(new CylinderGeometry(0.05, 0.055, 0.14, 8), () => people.skin, [0, 1.47, 0], [1, 1, 1]);
-    part(new SphereGeometry(0.105, 14, 10), () => people.skin, [0, 1.6, 0.012], [0.9, 1.22, 1]);
-    part(new SphereGeometry(0.112, 14, 10), () => people.hair, [0, 1.635, -0.02], [0.93, 1.1, 1]);
+    this.crowd.add(this.softShadows([...onTheirFeet, ...chairs.filter((piece) => piece.tint === "seat" && piece.height < 0.1)].map(({ x, z }) => softEdge({ x, z, width: 0.1, depth: 0.1, rotationY: 0 }, SOFT_EDGE.person, 0.03))));
   }
 
   private buildLabels(data: HallData) {
-    const quads = labelQuads(data);
+    const quads = labelQuads(data, this.placesFor(data.scene).list);
     const layoutKey = JSON.stringify([quads.map((q) => [q.x, q.y, q.z, q.width, q.height, q.rotationY, q.flat ? 1 : 0, q.again ?? 0]), data.fontFamily, data.sky]);
     const labelKeys = quads.map((q) => JSON.stringify(q.label));
     if (layoutKey === this.labelsLayoutKey && this.labelAtlases) {
@@ -1423,6 +1590,7 @@ export class HallRenderer {
     const fov = walk ? (Math.atan(Math.tan((WALK_FOV * Math.PI) / 360) / walk.zoom) * 360) / Math.PI : HALL_FOV;
     if (this.camera.fov !== fov) {
       const near = !this.options.animate || Math.abs(fov - this.camera.fov) < 0.1;
+      this.camera.near = walk ? 0.1 : 0.5;
       this.camera.fov = near ? fov : this.camera.fov + (fov - this.camera.fov) * 0.25;
       this.camera.updateProjectionMatrix();
       again = true;
@@ -1453,6 +1621,10 @@ export class HallRenderer {
     if (again) {
       const now = performance.now();
       const ratio = this.sharpness.frame(now);
+      if (this.sharpness.strained && !this.simple) {
+        this.simple = tooMuch = true;
+        this.lighten();
+      }
       this.drawAt(now - this.capturedAt < 1000 ? this.sharpness.still : ratio);
       // A finger that rests ends no movement but stops the frames, so the end is a moment without one.
       this.sharpenTimer = window.setTimeout(this.sharpen, SHARPEN_AFTER_MS);

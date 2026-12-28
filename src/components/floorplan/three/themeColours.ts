@@ -73,7 +73,9 @@ export function createThemeReader(host: HTMLElement = document.body): ThemeReade
   const probe = document.createElement("span");
   probe.setAttribute("aria-hidden", "true");
   // In a high-contrast mode the browser would answer with its own colours, and the whole hall would be black.
-  probe.style.cssText = "forced-color-adjust:none;position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;visibility:hidden";
+  // For people who switched motion off every change of colour is a transition (a very short one, see index.css), during
+  // which the browser still answers with the old colour: without this, their whole hall would be white.
+  probe.style.cssText = "transition:none !important;forced-color-adjust:none;position:absolute;width:0;height:0;overflow:hidden;pointer-events:none;visibility:hidden";
   host.appendChild(probe);
   const cache = new Map<string, RGB>();
 
@@ -97,6 +99,7 @@ export function createThemeReader(host: HTMLElement = document.body): ThemeReade
     classColours(className) {
       const el = document.createElement("span");
       el.className = className;
+      el.style.cssText = "transition:none !important";
       probe.appendChild(el);
       const style = getComputedStyle(el);
       const fill = parseCssColour(style.backgroundColor);

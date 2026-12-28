@@ -1,4 +1,5 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "react";
+import { peopleLook } from "@/components/floorplan/three/lifeColours";
 import { mix, type RGB } from "@/components/floorplan/three/themeColours";
 import { useThemeReader } from "@/components/floorplan/three/useThemeReader";
 import type { SeatHall } from "@/lib/seatView";
@@ -36,10 +37,12 @@ export const SeatView3D = forwardRef<SeatViewHandle, Props>(function SeatView3D(
     // During a show the hall is dark, with a light theme as well as with a dark one.
     const [dark, pale] = card[1] < ink[1] ? [card, ink] : [ink, card];
     const dim = (name: string, strength: number) => mix(dark, theme.token(name), strength);
+    const look = peopleLook(theme);
     return {
       floor: mix(dark, pale, 0.14), wall: mix(dark, pale, 0.2), step: mix(dark, pale, 0.3),
       seat: dim("--primary", 0.75), stage: dim("--warning", 0.35), curtain: dim("--destructive", 0.6), thing: mix(dark, pale, 0.45),
-      screen: mix(pale, theme.token("--info"), 0.3), performer: theme.token("--info"), cloth: mix(dark, pale, 0.28), person: mix(dark, pale, 0.1), skin: mix(dim("--warning", 0.6), pale, 0.35), light: [1, 1, 1] as RGB,
+      screen: mix(pale, theme.token("--info"), 0.3), performer: theme.token("--info"), person: mix(dark, pale, 0.1), skin: look.skin,
+      audience: { clothes: look.clothes.map((c) => mix(dark, c, 0.6)), hair: look.hair.map((c) => mix(dark, c, 0.7)), skin: look.skin.map((c) => mix(dark, c, 0.8)) }, light: [1, 1, 1] as RGB,
       lamps: ["--primary", "--warning", "--destructive", "--info"].map((name) => theme.token(name)),
     };
   }, [theme]);

@@ -2,12 +2,12 @@ import {
   AdditiveBlending,
   BackSide,
   BoxGeometry,
-  CapsuleGeometry,
   Color,
   CylinderGeometry,
   DirectionalLight,
   DoubleSide,
   HemisphereLight,
+  InstancedBufferAttribute,
   InstancedMesh,
   Matrix4,
   Mesh,
@@ -26,6 +26,8 @@ import {
   type Material,
 } from "three";
 import { DrawSharpness } from "@/components/floorplan/three/drawSharpness";
+import { figure, type Pose } from "@/components/floorplan/three/figures";
+import { finish, lampLight, placeLamps, Surfaces, type Surface } from "@/components/floorplan/three/surfaces";
 import type { RGB } from "@/components/floorplan/three/themeColours";
 import { listenForZoom } from "@/lib/zoomWheel";
 import { BALCONY_FROM, distanceToStage, EYE_ABOVE_FLOOR, lookFrom, screenSize, type HallSeat, type SeatHall } from "@/lib/seatView";
@@ -43,10 +45,10 @@ export interface SeatViewColours {
   thing: RGB;
   screen: RGB;
   performer: RGB;
-  /** What the audience wears. */
-  cloth: RGB;
+  /** What people wear, and their hair and skin: in the dark hall for the audience, as they are on the lit stage. */
+  audience: { clothes: RGB[]; hair: RGB[]; skin: RGB[] };
   person: RGB;
-  skin: RGB;
+  skin: RGB[];
   light: RGB;
   /** The coloured lamps over the stage. */
   lamps: RGB[];
@@ -69,6 +71,8 @@ const SLAB = 0.35;
 
 /** Folds of a curtain, in metres. */
 const FOLD = { every: 0.42, deep: 0.09 };
+/** The dim lamps in a theatre's ceiling: how far apart, and how much brighter the carpet is under them. */
+const HOUSE_LAMPS = { every: 4, pools: 0.16 };
 
 const clamp = (value: number, limit: number) => Math.min(limit, Math.max(-limit, value));
 const colour = (c: RGB) => new Color().setRGB(c[0], c[1], c[2], SRGBColorSpace);
@@ -100,6 +104,8 @@ export class SeatViewRenderer {
   private lostTimer = 0;
   private hall: SeatHall | null = null;
   private seat: HallSeat | null = null;
+  private readonly surfaces = new Surfaces();
+  private readonly lamps = lampLight();
   private people: InstancedMesh[] = [];
   private withPeople = false;
   private turn = 0;
@@ -167,6 +173,7 @@ export class SeatViewRenderer {
     for (const [name, listener] of this.listeners) this.canvas.removeEventListener(name, listener);
     this.stopZoomWheel();
     this.clear();
+    this.surfaces.dispose();
     this.renderer.dispose();
   }
 
@@ -281,6 +288,10 @@ export class SeatViewRenderer {
     }
   }
 
+  private made(tint: RGB, surface: Surface, laid: "floor" | "wall" = "floor") {
+    return finish(paint(tint), { surface, textures: this.surfaces, laid, lamps: laid === "floor" ? this.lamps : undefined });
+  }
+
   private box(width: number, height: number, depth: number, x: number, y: number, z: number, tint: RGB) {
     const mesh = new Mesh(new BoxGeometry(width, height, depth), paint(tint));
     mesh.position.set(x, y, z);
@@ -289,8 +300,8 @@ export class SeatViewRenderer {
   }
 
   /** One mesh with the same part for each seat. */
-  private perSeat(seats: HallSeat[], geometry: BufferGeometry, tint: RGB, part: (seat: HallSeat) => Part): InstancedMesh {
-    const mesh = new InstancedMesh(geometry, paint(tint), seats.length);
+  private perSeat(seats: HallSeat[], geometry: BufferGeometry, tint: RGB, part: (seat: HallSeat) => Part, material = paint(tint)): InstancedMesh {
+    const mesh = new InstancedMesh(geometry, material, seats.length);
     const matrix = new Matrix4();
     const turn = new Quaternion();
     const place = new Vector3();
@@ -328,16 +339,22 @@ export class SeatViewRenderer {
     const screen = screenSize(stage);
     const ceiling = Math.max(top + 4.5, stage.elevation + 6, stage.isScreen ? screen.bottom + screen.height + 1 : 0);
     const [roomX, roomZ] = [maxX - minX + WALL_GAP * 2, maxZ - minZ + WALL_GAP * 2];
-    const room = new Mesh(new BoxGeometry(roomX, ceiling, roomZ), new MeshStandardMaterial({ color: colour(c.wall), side: BackSide, roughness: 1 }));
+    placeLamps(this.lamps, roomX, roomZ, Math.max(1, Math.round(roomX / HOUSE_LAMPS.every)), Math.max(1, Math.round(roomZ / HOUSE_LAMPS.every)));
+    this.lamps.strength.value = HOUSE_LAMPS.pools;
+    const roomWall = this.made(c.wall, "panels", "wall");
+    roomWall.side = BackSide;
+    const room = new Mesh(new BoxGeometry(roomX, ceiling, roomZ), roomWall);
     room.position.set((minX + maxX) / 2, ceiling / 2, (minZ + maxZ) / 2);
-    const floor = new Mesh(new PlaneGeometry(roomX, roomZ), paint(c.floor));
+    const floor = new Mesh(new PlaneGeometry(roomX, roomZ), this.made(c.floor, "carpet"));
     floor.rotation.x = -Math.PI / 2;
     floor.position.set(room.position.x, 0.01, room.position.z);
     this.scene.add(room, floor);
 
     this.addLights(hall, front, ceiling, c);
     const height = Math.max(stage.elevation, 0.05);
-    this.box(stage.width, height, stage.depth, stage.x, height / 2, stage.z, c.stage).receiveShadow = true;
+    const boards = this.box(stage.width, height, stage.depth, stage.x, height / 2, stage.z, c.stage);
+    boards.receiveShadow = true;
+    boards.material = this.made(c.stage, "boards");
     if (stage.isScreen) this.addScreen(hall, screen, c);
     else this.addPerformers(hall, front, c);
     if (stage.front && !stage.isScreen) {
@@ -424,28 +441,16 @@ export class SeatViewRenderer {
   private addPerformers(hall: SeatHall, front: { x: number; z: number }, c: SeatViewColours) {
     const { stage } = hall;
     const wide = front.x !== 0 ? stage.depth : stage.width;
-    const part = (shape: BufferGeometry, rgb: RGB, x: number, y: number, z: number) => {
-      const mesh = new Mesh(shape, paint(rgb));
-      mesh.position.set(x, stage.elevation + y, z);
+    const yaw = Math.atan2(-front.x, -front.z);
+    (wide > 4 ? [-0.25, 0, 0.25] : [0]).forEach((at, i) => {
+      const shape = figure((["talk", "stand", "talk"] as Pose[])[i], i === 1, true);
+      const mesh = new InstancedMesh(shape, finish(new MeshStandardMaterial({ roughness: 0.9 }), { people: true }), 1);
+      mesh.setColorAt(0, colour(c.performer));
+      for (const [name, tint] of Object.entries({ legs: c.person, hair: c.person, skin: c.skin[i % c.skin.length] })) shape.setAttribute(name, new InstancedBufferAttribute(new Float32Array(colour(tint).toArray()), 3));
+      mesh.setMatrixAt(0, new Matrix4().makeRotationY(yaw + (1 - i) * 0.35).setPosition(stage.x + front.z * wide * at, stage.elevation, stage.z + front.x * wide * at));
       mesh.castShadow = true;
       this.scene.add(mesh);
-      return mesh;
-    };
-    for (const at of wide > 4 ? [-0.25, 0, 0.25] : [0]) {
-      const x = stage.x + front.z * wide * at;
-      const z = stage.z + front.x * wide * at;
-      for (const side of [-0.11, 0.11]) part(new CapsuleGeometry(0.085, 0.65, 4, 10), c.person, x + front.z * side, 0.41, z + front.x * side);
-      // Shoulders are wider than a chest is deep.
-      const torso = part(new CapsuleGeometry(0.16, 0.36, 4, 14), c.performer, x, 1.14, z);
-      if (front.x !== 0) torso.scale.z = 1.5;
-      else torso.scale.x = 1.5;
-      for (const side of [-0.29, 0.29]) {
-        part(new CapsuleGeometry(0.055, 0.5, 4, 8), c.performer, x + front.z * side, 1.14, z + front.x * side).rotation.set(-side * front.x * 0.5, 0, side * front.z * 0.5);
-      }
-      part(new SphereGeometry(0.12, 20, 16), c.skin, x, 1.6, z).scale.y = 1.2;
-      // Hair, set a little back.
-      part(new SphereGeometry(0.128, 20, 16), c.person, x + front.x * 0.025, 1.64, z + front.z * 0.025).scale.y = 1.1;
-    }
+    });
   }
 
   private addSeats(hall: SeatHall, c: SeatViewColours) {
@@ -457,10 +462,10 @@ export class SeatViewRenderer {
     this.perSeat(raised, cube(), c.step, (seat) => {
       const thick = seat.floor >= BALCONY_FROM ? SLAB : seat.floor;
       return { x: 0, y: -thick / 2, z: 0, width: seatGap * 1.02, height: thick, depth: rowGap * 1.02 };
-    });
+    }, this.made(c.step, "carpet"));
     const depth = Math.min(0.45, rowGap * 0.6);
-    this.perSeat(seats, cube(), c.seat, () => ({ x: 0, y: 0.4, z: 0, width, height: 0.1, depth }));
-    this.perSeat(seats, chairBack(), c.seat, () => ({ x: 0, y: 0.62, z: depth / 2, width, height: 0.55, depth: 0.08 }));
+    this.perSeat(seats, cube(), c.seat, () => ({ x: 0, y: 0.4, z: 0, width, height: 0.1, depth }), this.made(c.seat, "cloth", "wall"));
+    this.perSeat(seats, chairBack(), c.seat, () => ({ x: 0, y: 0.62, z: depth / 2, width, height: 0.55, depth: 0.08 }), this.made(c.seat, "cloth", "wall"));
     this.perSeat(seats, cube(), c.step, () => ({ x: 0, y: 0.18, z: 0, width: width * 0.25, height: 0.36, depth: depth * 0.5 }));
 
     // Arm rests.
@@ -469,10 +474,16 @@ export class SeatViewRenderer {
     // A large hall is thousands of people, so each is drawn a little rougher; a phone has to keep up.
     const round = () => (seats.length > 1500 ? new SphereGeometry(1, 7, 5) : new SphereGeometry(1, 14, 10));
     this.people = [
-      this.perSeat(seats, round(), c.person, () => ({ x: 0, y: 1.17, z: 0.075, width: 0.103, height: 0.135, depth: 0.1 })),
-      this.perSeat(seats, round(), c.skin, () => ({ x: 0, y: 1.15, z: 0.05, width: 0.1, height: 0.13, depth: 0.11 })),
-      this.perSeat(seats, round(), c.cloth, () => ({ x: 0, y: 0.75, z: 0.05, width: Math.min(0.23, seatGap * 0.45), height: 0.32, depth: 0.14 })),
+      this.perSeat(seats, round(), c.audience.hair[0], () => ({ x: 0, y: 1.17, z: 0.075, width: 0.103, height: 0.135, depth: 0.1 })),
+      this.perSeat(seats, round(), c.audience.skin[0], () => ({ x: 0, y: 1.15, z: 0.05, width: 0.1, height: 0.13, depth: 0.11 })),
+      this.perSeat(seats, round(), c.audience.clothes[0], () => ({ x: 0, y: 0.75, z: 0.05, width: Math.min(0.23, seatGap * 0.45), height: 0.32, depth: 0.14 })),
     ];
-    for (const mesh of this.people) mesh.visible = this.withPeople;
+    // Nobody next to each other looks the same.
+    this.people.forEach((mesh, which) => {
+      const tints = [c.audience.hair, c.audience.skin, c.audience.clothes][which].map(colour);
+      (mesh.material as MeshStandardMaterial).color.set(1, 1, 1);
+      seats.forEach((_, i) => mesh.setColorAt(i, tints[(((i * 7919 + 13) % 997) >> which) % tints.length]));
+      mesh.visible = this.withPeople;
+    });
   }
 }

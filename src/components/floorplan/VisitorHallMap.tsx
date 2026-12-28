@@ -75,8 +75,11 @@ export function VisitorHallMap({ floorPlans, focus, onFindStall, exhibitionId, e
     // stall's tooltip marks it too, but is not something to close on its own.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      const onlyTooltip = !!document.querySelector('[role="tooltip"]') && !section.querySelector('[role="combobox"][aria-expanded="true"]');
+      // A list that is only just opening does not mark the key yet; the map still stays full screen behind it.
+      const listOpen = !!section.querySelector('[role="combobox"][aria-expanded="true"]');
+      const onlyTooltip = !!document.querySelector('[role="tooltip"]');
       window.setTimeout(() => {
+        if (listOpen) return;
         if (!event.defaultPrevented || onlyTooltip) setFull(false);
       });
     };
