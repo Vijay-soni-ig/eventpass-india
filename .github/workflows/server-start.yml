@@ -58,7 +58,9 @@ jobs:
           $COMPOSE run --rm --no-deps -T --entrypoint sh frontend -c '! ls -a /usr/share/nginx/html | grep -E "^\.env" && nginx -v'
 
       - name: Start everything
-        run: $COMPOSE up -d --wait --wait-timeout 600
+        run: |
+          # Now and then port 443 of a GitHub machine is briefly taken: say by what, and try once more.
+          $COMPOSE up -d --wait --wait-timeout 600 || { sudo ss -lntup | grep -E ':(80|443) ' || true; sleep 10; $COMPOSE up -d --wait --wait-timeout 600; }
 
       - name: Install the browser
         run: |

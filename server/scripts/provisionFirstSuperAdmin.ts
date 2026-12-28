@@ -40,7 +40,7 @@ async function main() {
   const result = await prisma.$transaction(async (tx) => {
     // Serialize first-admin attempts so two concurrent runs cannot bootstrap
     // separate first admins. Transaction-scoped lock releases on commit/rollback.
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(731904226, 1)`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(731904226, 1)`;
 
     const existingAdmins = await tx.user.count({ where: { platformRole: "super_admin" } });
     if (existingAdmins !== 0) {
