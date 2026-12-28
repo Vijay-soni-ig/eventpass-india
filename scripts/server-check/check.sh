@@ -44,7 +44,7 @@ for path in $(grep -oE '<Route path="/?[a-z0-9/-]*"' src/App.tsx | cut -d'"' -f2
 done
 
 step "Sitemap and link previews come from the API"
-event=$(sql "select id from events where status = 'PUBLISHED' order by created_at limit 1")
+event=$(sql "select id from events where status = 'PUBLISHED' order by \"createdAt\" limit 1")
 title=$(sql "select title from events where id = '$event'")
 sitemap=$(curl -fsS "$site/sitemap.xml")
 grep -q "$event" <<< "$sitemap" || fail "the sitemap does not list the published event"
