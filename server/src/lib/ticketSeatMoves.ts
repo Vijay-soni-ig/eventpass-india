@@ -42,6 +42,9 @@ export async function moveTicketSeats(tx: Tx, input: {
   if (locked.some((ticket) => ticket.status !== "ACTIVE")) throw new SeatMoveError("TICKET_NOT_MOVABLE", "Only a ticket that has not been used, cancelled or refunded can change seat");
   if (input.holderUserId && locked.some((ticket) => ticket.userId !== input.holderUserId)) throw new SeatMoveError("TICKET_NOT_FOUND", "Ticket not found for this ticket type");
 
+  // A payment that settles at this moment puts its ticket in a seat without the Event lock. Wait for it here, in a
+  // statement of its own: the UPDATE below then sees that ticket. Inside one statement it would only see the hold that ran out.
+  await tx.$queryRaw`SELECT "id" FROM "event_seats" WHERE "id" IN (${Prisma.join(seatIds)}) OR "ticketId" IN (${Prisma.join(ticketIds)}) ORDER BY "id" FOR UPDATE`;
   const [current, targets] = await Promise.all([
     tx.eventSeat.findMany({ where: { ticketId: { in: ticketIds } } }),
     tx.eventSeat.findMany({ where: { id: { in: seatIds }, eventId: input.eventId, eventTicketTypeId: input.ticketTypeId } }),

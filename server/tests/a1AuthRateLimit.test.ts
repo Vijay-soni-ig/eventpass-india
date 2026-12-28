@@ -13,43 +13,6 @@ after(async () => {
   await stop();
 });
 
-test("login rate limit blocks repeated authentication attempts", async () => {
-  const key = `a1-auth-${Date.now()}`;
-  const responses: Response[] = [];
-
-  for (let attempt = 0; attempt < 20; attempt += 1) {
-    responses.push(
-      await fetch(`${baseUrl}/api/auth/login`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Test-Rate-Limit-Key": key,
-        },
-        body: JSON.stringify({
-          email: `missing-${attempt}-${key}@example.com`,
-          password: "WrongPassword123!",
-        }),
-      }),
-    );
-  }
-
-  assert.ok(responses.every((response) => response.status === 401));
-
-  const blocked = await fetch(`${baseUrl}/api/auth/login`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Test-Rate-Limit-Key": key,
-    },
-    body: JSON.stringify({
-      email: `blocked-${key}@example.com`,
-      password: "WrongPassword123!",
-    }),
-  });
-
-  assert.equal(blocked.status, 429);
-});
-
 const PASSWORD = "TestPassword123!";
 const post = (path: string, key: string, body: unknown) =>
   fetch(`${baseUrl}/api/auth/${path}`, {
@@ -59,6 +22,33 @@ const post = (path: string, key: string, body: unknown) =>
   });
 const signUp = (key: string, email: string) =>
   post("signup", key, { email, password: PASSWORD, fullName: "Venue Visitor", userType: "visitor", acceptedTerms: true });
+
+const wrong = (key: string, email: string) => post("login", key, { email, password: "WrongPassword123!" }).then((r) => r.status);
+
+test("twenty wrong passwords block one account for that address, and leave the others at the venue alone", async () => {
+  const key = `a1-auth-${Date.now()}`;
+  const staff = `staff-${key}@example.com`;
+  assert.equal((await signUp(key, staff)).status, 201);
+  const victim = `missing-${key}@example.com`;
+  for (let attempt = 0; attempt < 20; attempt += 1) assert.equal(await wrong(key, attempt % 2 ? victim : victim.toUpperCase()), 401);
+  assert.equal(await wrong(key, victim), 429);
+  assert.equal((await post("login", key, { email: staff, password: PASSWORD })).status, 200);
+});
+
+test("trying many accounts from one address stops at a hundred", async () => {
+  const key = `a1-spray-${Date.now()}`;
+  const statuses: number[] = [];
+  for (let round = 0; round < 6; round += 1) statuses.push(...await Promise.all(Array.from({ length: 20 }, (_, i) => wrong(key, `nobody-${round}-${i}-${key}@example.com`))));
+  assert.equal(statuses.filter((status) => status === 401).length, 100);
+  assert.equal(statuses.filter((status) => status === 429).length, 20);
+});
+
+test("a second factor is guessed twenty times at most, whatever email the request carries", async () => {
+  const key = `a1-2fa-${Date.now()}`;
+  const statuses: number[] = [];
+  for (let i = 0; i < 21; i += 1) statuses.push((await post("login/2fa", key, { challengeToken: "x", code: "000000", email: `${i}@example.com` })).status);
+  assert.equal(statuses.indexOf(429), 20);
+});
 
 test("correct sign-ins from one address do not use up the limit, and do not wipe out failed ones", async () => {
   const key = `a1-venue-${Date.now()}`;
@@ -79,7 +69,7 @@ test("correct sign-ins from one address do not use up the limit, and do not wipe
 test("wrong passwords sent all at once cannot slip past the limit", async () => {
   const key = `a1-burst-${Date.now()}`;
   const statuses = await Promise.all(
-    Array.from({ length: 40 }, (_, i) => post("login", key, { email: `nobody-${i}-${key}@example.com`, password: PASSWORD }).then((r) => r.status)),
+    Array.from({ length: 40 }, (_, i) => post("login", key, { email: `nobody-${key}@example.com`, password: PASSWORD }).then((r) => r.status)),
   );
   assert.equal(statuses.filter((status) => status === 401).length, 20);
   assert.equal(statuses.filter((status) => status === 429).length, 20);

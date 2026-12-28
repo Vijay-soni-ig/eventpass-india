@@ -15,7 +15,7 @@ import { publicExhibitionExists } from "../lib/publicExhibition";
 import { getStallSummaries, getStallTypeSummary } from "../lib/stallSummary";
 import { getTicketInventoryUsage } from "../lib/ticketInventory";
 import { sortByPopularity, sortByPrice, sortByRating } from "../lib/publicEventSort";
-import { eventListRateLimit, eventPageRateLimit, publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit, seatStateRateLimit } from "../middleware/rateLimit";
+import { eventListRateLimit, eventPageRateLimit, publicReadRateLimit, publicSearchRateLimit, bannerClickRateLimit, mapViewRateLimit, seatMapRateLimit, seatStateRateLimit } from "../middleware/rateLimit";
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
@@ -1802,7 +1802,7 @@ router.get("/events/:id/venue-maps", eventPageRateLimit, async (req, res) => {
 /** `?group=`: the link of a group of friends, for which its own kept seats are free. */
 const groupTokenOf = (req: Request) => (typeof req.query.group === "string" ? req.query.group.slice(0, 100) : undefined);
 
-router.get("/events/:id/seats", publicEventTicketsRateLimit, async (req, res) => {
+router.get("/events/:id/seats", seatMapRateLimit, async (req, res) => {
   const map = await publicSeatMap(req.params.id, groupTokenOf(req));
   if (!map) return res.status(404).json({ error: "Event ticketing not found" });
   return res.json(map);

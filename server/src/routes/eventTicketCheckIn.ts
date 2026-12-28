@@ -8,7 +8,7 @@ import { organizerIdsWithPermission } from "../lib/access";
 import { liveHall, liveHallSeat, liveHallState, refreshLiveHall } from "../lib/liveHall";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { requireAuth } from "../middleware/auth";
-import { badgePdfRateLimit, eventTicketCheckInRateLimit } from "../middleware/rateLimit";
+import { badgePdfRateLimit, eventTicketCheckInRateLimit, hallSeatRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
 router.use(requireAuth);
@@ -180,7 +180,7 @@ router.get("/zones", async (req, res) => {
 });
 
 /** Answers for someone who may scan at this event and has check-in switched on, or sends the refusal and returns null. Takes no lock: these are read every few seconds. */
-async function hallEvent(req: Request, res: Response): Promise<string | null> {
+async function hallEvent(req: Request, res: Response): Promise<{ id: string; organizerId: string } | null> {
   const eventId = z.string().trim().min(1).max(128).safeParse(req.query.eventId);
   if (!eventId.success) { res.status(400).json({ error: "A valid eventId is required" }); return null; }
   const event = await prisma.event.findUnique({
@@ -192,29 +192,33 @@ async function hallEvent(req: Request, res: Response): Promise<string | null> {
     return null;
   }
   if (event.moduleEnablements.length === 0) { res.status(409).json({ error: "Check-in module is not enabled for this event" }); return null; }
-  return eventId.data;
+  return { id: eventId.data, organizerId: event.organizerId };
 }
 
 /** The hall as staff see it on show day: its seats and stage. What changes comes from /hall/state. */
 router.get("/hall", async (req, res) => {
-  const eventId = await hallEvent(req, res);
-  if (eventId) return res.json(await liveHall(eventId));
+  const event = await hallEvent(req, res);
+  if (event) return res.json(await liveHall(event.id));
 });
 
 router.get("/hall/state", async (req, res) => {
-  const eventId = await hallEvent(req, res);
-  if (!eventId) return;
+  const event = await hallEvent(req, res);
+  if (!event) return;
   res.setHeader("Cache-Control", "no-store");
-  return res.json(await liveHallState(eventId));
+  return res.json(await liveHallState(event.id));
 });
 
-/** Who one seat is for. Names are given one seat at a time, never for the whole hall at once. */
-router.get("/hall/seat", async (req, res) => {
-  const eventId = await hallEvent(req, res);
-  if (!eventId) return;
+/**
+ * Who one seat is for. Names are given one seat at a time, never for the whole hall at once. The phone number is only
+ * for those who can see it in the bookings anyway: a person who came to scan tickets for a day doesn't get it.
+ */
+router.get("/hall/seat", hallSeatRateLimit, async (req, res) => {
+  const event = await hallEvent(req, res);
+  if (!event) return;
   const seatId = z.string().uuid().safeParse(req.query.seatId);
-  const seat = seatId.success ? await liveHallSeat(eventId, seatId.data) : null;
+  const seat = seatId.success ? await liveHallSeat(event.id, seatId.data) : null;
   if (!seat) return res.status(404).json({ error: "Seat not found" });
+  if (seat.ticket?.attendeePhone && !(await organizerIdsWithPermission(req.user!, "booking:view")).includes(event.organizerId)) seat.ticket.attendeePhone = null;
   return res.json(seat);
 });
 

@@ -76,6 +76,21 @@ test("a new visitor needs name and terms, then a correct code creates a visitor 
   assert.equal((await replay.json()).code, "EMAIL_CODE_EXPIRED");
 });
 
+test("an account made at a ticket counter needs name and terms once, like a new one", async () => {
+  const address = email("counter");
+  const guest = await prisma.user.create({ data: { email: address, passwordHash: "x", fullName: "Counter", userType: "visitor", guestSince: new Date() } });
+  await plantCode(address);
+  const missing = await verify({ email: address, code: "123456" }, `gc-counter-${ts}`);
+  assert.equal(missing.status, 400);
+  assert.equal((await missing.json()).code, "EMAIL_CODE_DETAILS_REQUIRED");
+  const opened = await verify({ email: address, code: "123456", fullName: "Counter Person", acceptedTerms: true }, `gc-counter-${ts}`);
+  assert.ok(opened.ok, await opened.clone().text());
+  const row = await prisma.user.findUniqueOrThrow({ where: { id: guest.id } });
+  assert.ok(row.termsAcceptedAt && row.emailVerifiedAt);
+  assert.equal(row.guestSince, null);
+  assert.equal(await prisma.consentRecord.count({ where: { userId: guest.id, source: "guest_account_opened" } }), 1);
+});
+
 test("an existing visitor signs in with a code; wrong, expired and locked codes are refused", async () => {
   const address = email("existing");
   await plantCode(address);

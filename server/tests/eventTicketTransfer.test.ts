@@ -84,6 +84,8 @@ const transfer = (token: string, ticketId: string, email: string) =>
     body: JSON.stringify({ email }),
   });
 
+const confirmEmail = (id: string) => prisma.user.update({ where: { id }, data: { emailVerifiedAt: new Date() } });
+
 test("a holder gives a ticket to another account: it moves, the old QR stops working, and it is recorded", async () => {
   const buyer = await signup("buyer", "visitor");
   const friend = await signup("friend", "visitor");
@@ -110,6 +112,9 @@ test("a holder gives a ticket to another account: it moves, the old QR stops wor
   // It is gone from the giver's list and in the friend's.
   const mineOf = async (token: string) => ((await (await fetch(`${baseUrl}/api/event-tickets/mine`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { tickets: Array<{ id: string }> }).tickets.map((t) => t.id);
   assert.ok(!(await mineOf(buyer.token)).includes(first.id));
+  assert.ok(!(await mineOf(friend.token)).includes(first.id), "not before the friend has confirmed the address");
+  assert.equal((await transfer(friend.token, first.id, buyer.email)).status, 403);
+  await confirmEmail(friend.id);
   assert.ok((await mineOf(friend.token)).includes(first.id));
 
   // The giver can no longer move it again.
@@ -131,6 +136,7 @@ test("a transfer needs an existing account, someone else, an unused ticket and s
   assert.equal((await transfer(buyer.token, tickets[1].id, friend.email)).status, 409, "used");
 
   // Passed back and forth up to the limit, then it stops.
+  await confirmEmail(friend.id);
   let holder = buyer;
   let other = friend;
   for (let i = 0; i < 3; i += 1) {

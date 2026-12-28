@@ -20,6 +20,13 @@ export function resolveEventPageRequestLimit(env: Record<string, string | undefi
   return Math.max(EVENT_PAGE_REQUEST_LIMIT, resolvePublicRequestLimit(env));
 }
 
+/** The same window's budget for the whole seat map of an event, the largest answer there is: 600 visitors behind one address, some of them twice. */
+export const SEAT_MAP_REQUEST_LIMIT = 900;
+
+export function resolveSeatMapRequestLimit(env: Record<string, string | undefined> = process.env): number {
+  return Math.max(SEAT_MAP_REQUEST_LIMIT, resolvePublicRequestLimit(env));
+}
+
 export function resolvePublicRequestLimit(env: Record<string, string | undefined> = process.env): number {
   if (env.NODE_ENV === "production") return DEFAULT_PUBLIC_REQUEST_LIMIT;
   const raw = env.PUBLIC_RATE_LIMIT_MAX?.trim();

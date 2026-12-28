@@ -1,6 +1,6 @@
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
 import type { Request, RequestHandler } from "express";
-import { resolveEventPageRequestLimit, resolvePublicRequestLimit } from "../lib/publicRateLimitConfig";
+import { resolveEventPageRequestLimit, resolvePublicRequestLimit, resolveSeatMapRequestLimit } from "../lib/publicRateLimitConfig";
 
 // Phase 22.1 hardening — a shared factory on top of the same
 // express-rate-limit dependency routes/auth.ts already uses (no second
@@ -33,6 +33,26 @@ export const ownSeatRateLimit = rateLimit({
   legacyHeaders: false,
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many seat changes. Please wait a few minutes and try again." },
+});
+
+/** Where a ticket's seat is, and the hall to choose another one: each of these reads every seat of the hall. */
+export const ownHallRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 300,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many requests. Please try again shortly." },
+});
+
+/** Who sits in one seat, for the staff at the door. Enough to help people all evening, too little to copy a hall's names. */
+export const hallSeatRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 200,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "You looked up a lot of seats. Please wait a few minutes and try again." },
 });
 
 /** Image uploads — more expensive per-request (disk I/O, 5MB body) than a plain JSON PUT. */
@@ -137,6 +157,19 @@ export const seatStateRateLimit = rateLimit({
   message: { error: "Too many people are choosing seats right now. Please try again in a minute." },
 });
 
+/**
+ * The whole hall with every seat: up to 5,000 rows, read fresh for each visitor. Asked once when the seat map opens (the
+ * changes come from seatStateRateLimit), so a venue's shared address needs far fewer of these than of page reads.
+ */
+export const seatMapRateLimit = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  limit: resolveSeatMapRequestLimit(),
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => ipKeyGenerator(req.ip ?? ""),
+  message: { error: "Too many people are opening the seat map right now. Please try again in a minute." },
+});
+
 /** Views and clicks behind the recommendations: sent once by every visitor's event page, so counted apart from search. */
 export const interactionRateLimit = rateLimit({
   windowMs: 60 * 1000,
@@ -158,15 +191,20 @@ export const publicSearchRateLimit = rateLimit({
 
 /** The longest list that counts as a row of suggestions ("You might also like", the homepage's rails). */
 const SUGGESTIONS = 6;
+/** What those rows ask for (src/components/events/EventMoreLikeThis.tsx, src/pages/exhibitor/Dashboard.tsx). */
+const SUGGESTION_FILTERS = new Set(["categoryId", "eventType", "exhibitorEligible", "sort", "when", "page", "limit"]);
 
 /**
  * The public event list. Its first few events, without a search, are the suggestions under every event page, so they
  * have that page's budget: enough visitors opening an event would otherwise close search to the whole venue. Anything that
- * can walk through the list (more at a time, further pages, a search) keeps the small budget.
+ * can walk through the list (more at a time, further pages, a search, other filters such as a moving date) keeps the small budget.
  */
 export const eventListRateLimit: RequestHandler = (req, res, next) => {
-  const { q, page, limit } = req.query;
-  const suggestions = !q && (page === undefined || page === "1") && typeof limit === "string" && /^[1-9]$/.test(limit) && Number(limit) <= SUGGESTIONS;
+  const { page, limit, sort, when } = req.query;
+  const suggestions =
+    Object.keys(req.query).every((name) => SUGGESTION_FILTERS.has(name)) &&
+    (page === undefined || page === "1") && (sort === undefined || sort === "soonest") && (when === undefined || when === "upcoming") &&
+    typeof limit === "string" && /^[1-9]$/.test(limit) && Number(limit) <= SUGGESTIONS;
   return (suggestions ? eventPageRateLimit : publicSearchRateLimit)(req, res, next);
 };
 

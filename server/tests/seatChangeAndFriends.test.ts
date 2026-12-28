@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, test } from "node:test";
 import { prisma } from "../src/lib/prisma";
-import { closeExpiredSeatGroups } from "../src/lib/seatGroups";
+import { closeExpiredSeatGroups, keepGroupForOrder } from "../src/lib/seatGroups";
 import { startTestServer } from "./helpers/testServer";
 import { bootstrapOrganizer, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 
@@ -265,6 +265,7 @@ test("a seat the counter took from the ones kept off sale goes off sale again wh
   const [ticketId] = await own("asha", typeId, [ids[0]]);
   const { eventTicketOrderId: orderId } = await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticketId } });
   await prisma.eventCounterSale.create({ data: { orderId, eventId, kind: "GUEST", soldByUserId: people.dev.id, keptBackSeatIds: [ids[0]], idempotencyKey: crypto.randomUUID(), requestHash: "test" } });
+  await prisma.user.update({ where: { id: people.asha.id }, data: { emailVerifiedAt: new Date() } });
   await ok(await change("asha", ticketId, [[ticketId, ids[2]]]));
   assert.equal(await stateOf(ids[0]), "blocked");
   assert.equal((await prisma.eventTicketType.findUniqueOrThrow({ where: { id: typeId } })).capacity, 3);
@@ -356,6 +357,21 @@ test("friends: when the time is over the seats are free for everyone, tickets st
   const [late] = await own("chitra", typeId, [ids[1]], { groupToken: token });
   assert.ok(late);
   assert.equal((await prisma.eventSeat.findUniqueOrThrow({ where: { id: ids[1] } })).groupId, null, "and the link never shows who bought it");
+});
+
+test("friends: one unpaid checkout after another can't keep the seats for long", async () => {
+  await endAll();
+  const { ids } = await makeType(3);
+  const token = await start("asha", [ids[0], ids[1]]);
+  const { id, createdAt, expiresAt } = await prisma.eventSeatGroup.findUniqueOrThrow({ where: { token } });
+  const keep = async (minutesFromStart: number) => {
+    await prisma.$transaction((tx) => keepGroupForOrder(tx, id, new Date(createdAt.getTime() + minutesFromStart * 60_000)));
+    return Math.round(((await prisma.eventSeatGroup.findUniqueOrThrow({ where: { id } })).expiresAt.getTime() - createdAt.getTime()) / 60_000);
+  };
+  assert.equal(await keep(5), Math.round((expiresAt.getTime() - createdAt.getTime()) / 60_000), "never shorter");
+  assert.equal(await keep(25), 25);
+  assert.equal(await keep(40), 30);
+  assert.equal(await keep(70), 30);
 });
 
 test("friends: the starter ends it, nobody else can", async () => {

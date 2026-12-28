@@ -6,11 +6,12 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
-import { ownSeatRateLimit, profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
+import { ownHallRateLimit, ownSeatRateLimit, profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
 import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { ticketShowsQr } from "../lib/eventDays";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { ticketSeat } from "../lib/ticketSeat";
+import { emailProven, ownTickets, UNPROVEN_EMAIL_TICKET } from "../lib/unprovenEmail";
 import { changeSeats, SEAT_CHANGE_REFUSALS, seatChangeHall, SeatChangeError, seatChangeOffer } from "../lib/ticketSeatChange";
 import { SeatMoveError } from "../lib/ticketSeatMoves";
 import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
@@ -18,6 +19,15 @@ import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
 const router = Router();
 router.use(requireAuth);
+
+/** Every route about one ticket: see lib/unprovenEmail.ts. A ticket that is not theirs is answered by the route itself. */
+router.param("id", (req, res, next, id: string) => {
+  const user = req.user!;
+  if (emailProven(user)) return next();
+  prisma.eventTicket.findFirst({ where: { id, userId: user.id, NOT: ownTickets(user) }, select: { id: true } })
+    .then((hidden) => (hidden ? res.status(403).json(UNPROVEN_EMAIL_TICKET) : next()))
+    .catch(next);
+});
 
 router.get("/mine", async (req, res) => {
   // ?eventId= narrows the list to one event (the event page's "You're going" card).
@@ -37,11 +47,13 @@ router.get("/mine", async (req, res) => {
       JOIN "event_ticket_orders" o ON o."id" = t."event_ticket_order_id"
       LEFT JOIN "event_ticket_reservations" r ON r."orderId" = o."id" AND r."eventTicketTypeId" = t."event_ticket_type_id"
       WHERE t."user_id" = $1 AND ($2::text IS NULL OR t."event_id" = $2)
+        AND ($3::boolean OR (o."userId" = t."user_id" AND NOT EXISTS (SELECT 1 FROM "event_counter_sales" s WHERE s."orderId" = o."id")))
       -- Tickets of one order are issued together and share a timestamp; list them in the
       -- event's own ticket type order so the same order always reads the same way.
       ORDER BY t."created_at" DESC, t."event_ticket_order_id", tt."sortOrder" ASC, tt."price" ASC, tt."name" ASC, t."id" ASC`,
     req.user!.id,
     eventId,
+    emailProven(req.user!),
   );
   res.json({ tickets });
 });
@@ -101,12 +113,12 @@ router.get("/:id", async (req, res) => {
 });
 
 /** Where the seat of this ticket is in the hall. Null for a ticket without a seat, or one that no longer counts. */
-router.get("/:id/seat", async (req, res) => {
+router.get("/:id/seat", ownHallRateLimit, async (req, res) => {
   res.json({ seat: await ticketSeat(req.params.id, req.user!.id) });
 });
 
 /** The hall and this visitor's own tickets, to choose another seat. */
-router.get("/:id/seat-change", async (req, res) => {
+router.get("/:id/seat-change", ownHallRateLimit, async (req, res) => {
   const hall = await seatChangeHall(req.params.id, req.user!.id);
   if (!hall) return res.status(404).json({ error: "This ticket has no seat to change" });
   res.json(hall);
@@ -216,7 +228,7 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
 
   const recipient = await prisma.user.findFirst({
     where: { email: { equals: parsed.data.email, mode: "insensitive" }, suspended: false },
-    select: { id: true, fullName: true, email: true },
+    select: { id: true, fullName: true, email: true, emailVerifiedAt: true },
   });
   const toName = recipient?.fullName?.trim() || recipient?.email.split("@")[0] || "";
   if (!recipient) return res.status(404).json({ error: "There is no EventPass account with that email. Ask them to sign up with it first, then try again." });
@@ -271,8 +283,8 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
       eventId: result.eventId,
       eventTitle: result.eventTitle,
       title: "A ticket was sent to you",
-      message: `${giverName} sent you a ticket for ${result.eventTitle}. You'll find it in My tickets.`,
-      actionUrl: `/my-tickets/event/${result.ticketId}`,
+      message: `${giverName} sent you a ticket for ${result.eventTitle}. ${emailProven(recipient) ? "You'll find it in My tickets." : "Confirm your email address on ExhibitTix, then you'll find it in My tickets."}`,
+      actionUrl: emailProven(recipient) ? `/my-tickets/event/${result.ticketId}` : "/my-tickets",
       whatsappParameters: [giverName, result.eventTitle],
     },
   }).catch(() => undefined);

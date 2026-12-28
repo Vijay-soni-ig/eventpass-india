@@ -205,3 +205,20 @@ test("people Google has vouched for do not use up the sign-in limit; tokens that
   for (let i = 0; i < 20; i += 1) assert.equal(await send(forged), 401, `forged ${i + 1}`);
   assert.equal(await send(newcomer), 429);
 });
+
+test("an account made at a ticket counter opens with Google only after the terms are accepted", async () => {
+  const email = newEmail("counterguest");
+  const guest = await prisma.user.create({ data: { email, passwordHash: "x", fullName: "Counter Guest", userType: "visitor", guestSince: new Date() } });
+  const credential = () => idToken({ sub: `sub-counterguest-${ts}`, email });
+  const first = await post({ credential: credential() });
+  assert.equal(first.status, 404);
+  assert.equal((await first.json()).code, "GOOGLE_NO_ACCOUNT");
+  assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: guest.id } })).googleSubject, null);
+  const opened = await post({ credential: credential(), userType: "visitor", acceptedTerms: true });
+  assert.equal(opened.status, 200, await opened.clone().text());
+  const row = await prisma.user.findUniqueOrThrow({ where: { id: guest.id } });
+  assert.ok(row.termsAcceptedAt && row.emailVerifiedAt && row.googleSubject);
+  assert.equal(row.guestSince, null);
+  assert.equal(await prisma.consentRecord.count({ where: { userId: guest.id, source: "guest_account_opened" } }), 1);
+  assert.equal((await post({ credential: credential() })).status, 200, "asked only once");
+});

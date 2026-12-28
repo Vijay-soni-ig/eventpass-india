@@ -114,6 +114,24 @@ export interface CounterSaleInput {
   note: string | null;
 }
 
+/**
+ * Every ticket of the counter is emailed to an address the seller types. These limits keep an account of a stranger
+ * from using it to flood somebody's inbox, or to send mail to a bought list of addresses.
+ */
+const COUNTER_EMAILS_PER_ADDRESS_A_DAY = 20;
+const FREE_COUNTER_EMAILS_A_DAY = 1000;
+
+/** The organizer is locked, so two sales at once are counted one after the other. */
+async function assertMayEmail(tx: Prisma.TransactionClient, organizerId: string, email: string, free: boolean, now: Date) {
+  const since = new Date(now.getTime() - 24 * 60 * 60_000);
+  const sales = { createdAt: { gt: since }, event: { organizerId } };
+  const toThisAddress = await tx.eventCounterSale.count({ where: { ...sales, order: { reservations: { some: { attendeeEmail: { equals: email, mode: "insensitive" } } } } } });
+  if (toThisAddress >= COUNTER_EMAILS_PER_ADDRESS_A_DAY) throw new CounterSaleError(409, "TOO_MANY_FOR_ADDRESS", "This email address already got many tickets today. Leave the email empty, or use another address.");
+  if (!free) return;
+  const sent = await tx.eventCounterSale.count({ where: { ...sales, order: { totalAmount: 0, reservations: { some: { attendeeEmail: { not: "" } } } } } });
+  if (sent >= FREE_COUNTER_EMAILS_A_DAY) throw new CounterSaleError(409, "TOO_MANY_FREE_TICKETS", `You can email ${FREE_COUNTER_EMAILS_A_DAY} free tickets a day. Leave the email empty and show the QR code, or go on tomorrow.`);
+}
+
 export function counterRequestHash(input: CounterSaleInput): string {
   const lines = input.lines
     .map((line) => ({ ...line, seatIds: [...line.seatIds].sort() }))
@@ -188,6 +206,7 @@ export async function createCounterSale(user: User, input: CounterSaleInput, ide
     }
     if (new Set(chosen.map(({ ticket }) => ticket.currency)).size > 1) throw new CounterSaleError(409, "MIXED_CURRENCY", "These tickets are priced in different currencies. Sell them one at a time.");
     if (event.exhibition) await assertCanReserveExhibitionEventTicket(tx, access.organizerId, now);
+    if (input.attendeeEmail) await assertMayEmail(tx, access.organizerId, input.attendeeEmail, subtotal === 0, now);
     await assertWithinEventAttendeeLimit(tx, access.organizerId, input.eventId, quantity, now);
 
     // Seats that were kept off sale come free for this order, and add to the capacity they were taken from.
