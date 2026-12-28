@@ -23,7 +23,7 @@ export interface WalkGrid {
   boothAt: Int32Array;
 }
 
-function inside(rect: Placed, px: number, pz: number, grow = 0): boolean {
+export function inside(rect: Placed, px: number, pz: number, grow = 0): boolean {
   const dx = px - rect.x;
   const dz = pz - rect.z;
   const c = Math.cos(rect.rotationY);

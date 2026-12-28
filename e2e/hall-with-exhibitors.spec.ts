@@ -32,6 +32,15 @@ async function coloursIn(page: Page): Promise<number> {
   return seen.size;
 }
 
+/** How much of the drawn hall has the deep blue of a taken stall's floor (a restroom is a lighter blue): 0 to 1. */
+async function blueShare(page: Page): Promise<number> {
+  const { PNG } = await import("pngjs");
+  const { data } = PNG.sync.read(await page.getByTestId("floor-plan-3d").locator("canvas").screenshot());
+  let blue = 0;
+  for (let i = 0; i < data.length; i += 4) if (data[i + 2] - data[i + 1] > 40) blue += 1;
+  return blue / (data.length / 4);
+}
+
 test.describe("A hall with exhibitors", () => {
   test.beforeEach(() => boothHall.createBoothHall());
   test.afterAll(() => boothHall.removeBoothHall());
@@ -171,6 +180,18 @@ test.describe("A hall with exhibitors", () => {
     await expect.poll(() => coloursIn(page), { timeout: 15_000 }).toBeGreaterThan(20);
     await page.keyboard.press("Escape");
     await expect(map.getByRole("button", { name: "Walk the aisles" })).toBeVisible();
+  });
+
+  for (const motion of ["reduce", "no-preference"] as const) test(`the 3D hall shows the colours of its stalls to someone ${motion === "reduce" ? "who switched motion off" : "who sees motion"}`, async ({ browser }) => {
+    const context = await browser.newContext({ reducedMotion: motion });
+    const page = await context.newPage();
+    try {
+      await page.goto(`/event/${boothHall.EVENT_ID}`);
+      await page.locator("#hall-map").getByRole("button", { name: "3D", exact: true }).click();
+      await expect.poll(() => blueShare(page), { timeout: 20_000 }).toBeGreaterThan(0.0005);
+    } finally {
+      await context.close();
+    }
   });
 
   test("a visitor zooms the hall with the wheel, two fingers and the keyboard: flat, in 3D and while walking", async ({ page }) => {

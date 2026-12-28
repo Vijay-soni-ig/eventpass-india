@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PerspectiveCamera, Vector3 } from "three";
-import { frameHall } from "./frameHall";
+import { frameHall, usedFloor } from "./frameHall";
+import { planToScene } from "./planToScene";
 
 /** The hall's corners as the camera sees them: -1 to 1 is inside the picture. */
 function seen(hall: { width: number; depth: number; height: number }, aspect: number) {
@@ -32,4 +33,20 @@ describe("frameHall", () => {
       });
     }
   }
+});
+
+describe("usedFloor", () => {
+  const plan = (objects: Array<[number, number]>) => planToScene({ canvasWidth: 100, canvasHeight: 60, scaleMetresPerUnit: 1, objects: objects.map(([x, y], i) => ({ id: String(i), stallId: String(i), x, y, width: 4, height: 4, rotation: 0, stall: {} })) });
+
+  it("is where the stalls are, so that empty floor does not make them small", () => {
+    const floor = usedFloor(plan([[10, 10], [30, 20]]));
+    expect(floor.width).toBeCloseTo(27);
+    expect(floor.depth).toBeCloseTo(17);
+    expect([floor.x, floor.z]).toEqual([-28, -13]);
+  });
+
+  it("never reaches past the hall, and is all of it while the plan is empty", () => {
+    expect(usedFloor(plan([[0, 0], [96, 56]]))).toMatchObject({ width: 102, depth: 62 });
+    expect(usedFloor(plan([]))).toEqual({ x: 0, z: 0, width: 102, depth: 62 });
+  });
 });

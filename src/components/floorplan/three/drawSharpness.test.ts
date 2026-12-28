@@ -15,10 +15,13 @@ describe("DrawSharpness", () => {
   it("gets softer on a slow device, but never too soft to read, and remembers it for the next movement", () => {
     const sharpness = new DrawSharpness(2);
     expect(run(sharpness, 8, 90)).toBeCloseTo(1.4);
+    // Not yet: a softer picture may be enough.
+    expect(sharpness.strained).toBe(false);
     expect(run(sharpness, 100, 90, 1000)).toBe(0.75);
     sharpness.rest();
     expect(sharpness.frame(99_999)).toBe(0.75);
     expect(sharpness.still).toBe(2);
+    expect(sharpness.strained).toBe(true);
   });
 
   it("does not take one hiccup or a pause for a slow device", () => {

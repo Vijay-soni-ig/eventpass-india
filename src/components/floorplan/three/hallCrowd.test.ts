@@ -19,6 +19,14 @@ describe("the people in the hall", () => {
     }
   });
 
+  it("walk, talk and look about, some of them together", () => {
+    const people = visitorsIn(planToScene({ canvasWidth: 60, canvasHeight: 60, scaleMetresPerUnit: 1, objects: Array.from({ length: 30 }, (_, i) => stall(String(i), 6 + (i % 6) * 8, 6 + Math.floor(i / 6) * 9)) }));
+    expect(new Set(people.map((person) => person.pose))).toEqual(new Set(["walk", "talk", "stand", "phone", "bag"]));
+    const together = people.filter((person) => people.some((other) => other !== person && Math.hypot(other.x - person.x, other.z - person.z) < 1.2));
+    expect(together.length).toBeGreaterThan(people.length * 0.3);
+    expect(together.length).toBeLessThan(people.length);
+  });
+
   it("work only at stalls that have an exhibitor and room to stand, two in a large one", () => {
     const scene = hall();
     expect(staffIn(scene, () => false)).toEqual([]);

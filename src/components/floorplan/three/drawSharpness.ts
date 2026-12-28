@@ -18,6 +18,8 @@ export class DrawSharpness {
   private times: number[] = [];
   /** What this device keeps up with while the hall moves, in pixels per CSS pixel. */
   moving: number;
+  /** Even the softest picture comes too slowly: this device needs less to draw. */
+  strained = false;
 
   constructor(readonly still: number) {
     this.moving = still;
@@ -30,6 +32,7 @@ export class DrawSharpness {
     if (took !== null && took < PAUSE_MS) this.times.push(took);
     if (this.times.length >= FRAMES) {
       const middle = [...this.times].sort((a, b) => a - b)[FRAMES >> 1];
+      if (middle > SLOW_FRAME_MS && this.moving <= Math.min(this.still, SOFTEST)) this.strained = true;
       if (middle > SLOW_FRAME_MS) this.moving = Math.min(this.still, Math.max(SOFTEST, this.moving * STEP));
       this.times = [];
     }

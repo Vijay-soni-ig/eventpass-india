@@ -1,10 +1,11 @@
+import type { HallScene } from "./planToScene";
+
 /**
- * How steeply the overview looks down. A picture taller than wide (a phone) has height to spare, so it looks from
- * higher up: the hall fills more of it, and less of each stall's floor hides behind walls.
+ * How steeply the overview may look down, in degrees. The steepness that shows the hall largest is taken: a wide hall on
+ * a tall phone is seen from higher up, a deep one on a wide screen from lower. Never below 51, from where walls would
+ * hide the stall numbers, and never so high that the hall looks flat.
  */
-const WIDE_ELEVATION = (54 * Math.PI) / 180;
-const TALL_ELEVATION = (64 * Math.PI) / 180;
-const elevationFor = (aspect: number) => TALL_ELEVATION + (WIDE_ELEVATION - TALL_ELEVATION) * Math.min(1, Math.max(0, (aspect - 0.7) / 0.8));
+const ELEVATIONS = [51, 54, 57, 60, 63, 66];
 /** The share of the picture the hall may take, so nothing touches its edge. */
 const FILL = 0.94;
 
@@ -15,14 +16,34 @@ export interface HallFrame {
   position: { x: number; y: number; z: number };
 }
 
+/** The part of the floor that has anything on it, with a little room around it: empty floor at the edge of a plan need not be shown. */
+export function usedFloor(scene: Pick<HallScene, "width" | "depth" | "booths" | "elements">, room = 1.5) {
+  const all = [...scene.booths, ...scene.elements];
+  const [halfW, halfD] = [scene.width / 2 + 1, scene.depth / 2 + 1];
+  if (all.length === 0) return { x: 0, z: 0, width: halfW * 2, depth: halfD * 2 };
+  let [minX, maxX, minZ, maxZ] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const { x, z, width, depth, rotationY } of all) {
+    const [c, s] = [Math.abs(Math.cos(rotationY)), Math.abs(Math.sin(rotationY))];
+    const [reachX, reachZ] = [(width * c + depth * s) / 2 + room, (width * s + depth * c) / 2 + room];
+    [minX, maxX, minZ, maxZ] = [Math.min(minX, x - reachX), Math.max(maxX, x + reachX), Math.min(minZ, z - reachZ), Math.max(maxZ, z + reachZ)];
+  }
+  [minX, maxX, minZ, maxZ] = [Math.max(minX, -halfW), Math.min(maxX, halfW), Math.max(minZ, -halfD), Math.min(maxZ, halfD)];
+  return { x: (minX + maxX) / 2, z: (minZ + maxZ) / 2, width: Math.max(1, maxX - minX), depth: Math.max(1, maxZ - minZ) };
+}
+
 /**
  * Where the camera stands to show a whole hall (metres), as large as fits and in the middle of the picture. Near things
  * look larger than far ones, so looking at the middle of the floor would cut off the front corners and leave the top empty.
  */
 export function frameHall(hall: { width: number; depth: number; height: number }, camera: { fov: number; aspect: number }): HallFrame {
+  const frames = ELEVATIONS.map((degrees) => frameFrom((degrees * Math.PI) / 180, hall, camera));
+  // Clearly nearer, or the lower view: it shows more of what stands in the hall.
+  return frames.reduce((best, one) => (one.distance < best.distance * 0.985 ? one : best));
+}
+
+function frameFrom(elevation: number, hall: { width: number; depth: number; height: number }, camera: { fov: number; aspect: number }): HallFrame {
   const tanV = Math.tan(((camera.fov / 2) * Math.PI) / 180) * FILL;
   const tanH = tanV * Math.max(camera.aspect, 0.3);
-  const elevation = elevationFor(camera.aspect);
   const sin = Math.sin(elevation);
   const cos = Math.cos(elevation);
   const corners = [0, hall.height].flatMap((y) => [-hall.depth / 2, hall.depth / 2].map((z) => ({ y, z })));

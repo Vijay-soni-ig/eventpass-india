@@ -448,9 +448,12 @@ test.describe("Floor plan", () => {
     expect(area).toEqual({ x: 0, y: 0, ...page.viewportSize()! });
     await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeInViewport();
     await full.getByRole("combobox", { name: "Find a company, product or stall on the map" }).click();
-    await expect(box).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(box).toBeHidden();
+    await expect(box).toBeFocused();
+    // The list listens for Esc a few milliseconds after it shows; a press before that must not end full screen either.
+    await expect(async () => {
+      await page.keyboard.press("Escape");
+      await expect(box).toBeHidden({ timeout: 500 });
+    }).toPass();
     await expect(full).toBeVisible();
     await full.getByRole("button", { name: "Close stall details" }).click();
     await expect(full.getByRole("heading", { name: "Stall S-7" })).toBeHidden();
