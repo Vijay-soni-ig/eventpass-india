@@ -101,7 +101,8 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
       </div>
 
       <div className="mt-6 flex flex-wrap justify-center gap-2">
-        <Button asChild><Link to={firstActive ? `/my-tickets/event/${firstActive.id}` : "/my-tickets"}>View my ticket</Link></Button>
+        {/* Until the ticket is there the button opens the list, and says so. */}
+        <Button asChild>{firstActive ? <Link to={`/my-tickets/event/${firstActive.id}`}>View my ticket</Link> : <Link to="/my-tickets">Go to My tickets</Link>}</Button>
         {start && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
         {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
         {location && <Button asChild variant="ghost"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Directions</a></Button>}
