@@ -5,7 +5,11 @@ import { URL } from "url";
 
 export type StorageProvider = "local" | "s3";
 
+// Every folder an upload can go to is either here or private (tests/publicUploadFolders.test.ts): a picture in a folder
+// that is missing here shows on a developer's computer but answers 404 on a server.
 const PUBLIC_SUBFOLDERS = new Set([
+  "city-images",
+  "homepage-banners",
   "business-logos",
   "exhibition-covers",
   "event-covers",

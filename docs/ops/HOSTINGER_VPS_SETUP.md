@@ -3,7 +3,7 @@
 Written for someone who has never run a server. Do the steps in order. Where it says **"you should see"**, stop and check before going on.
 Domain and DNS stay at BigRock. Everything else (website, API, database, scanner, background worker, HTTPS) runs on one Hostinger VPS using `docker-compose.production.yml` plus `docker-compose.vps.yml`.
 
-> Status: the compose files were validated with `docker compose config` only, and the image has not been built or started on a real server yet. Treat the first run as a dry run and send any error text to the project thread.
+> Status: GitHub builds and starts this same setup for every change to it and uses the site in a browser (`.github/workflows/server-start.yml`), with stand-ins for the domain, the storage bucket, Razorpay and email. It has not run on a real server with the real services yet, so treat the first run as a dry run and send any error text to the project thread.
 
 ## 0. What you need before you start
 
@@ -143,4 +143,4 @@ Continue with `LAUNCH_DEPLOYMENT_CHECKLIST.md`: sections 3 (email test), 6 (rest
 
 - One server means a short outage when it reboots or you update.
 - The database lives on the same server as the app. If you later want automatic point-in-time recovery, move to a managed Postgres and change only `DATABASE_URL`.
-- Not yet run end to end on a real VPS.
+- Not yet run on a real VPS with the real domain, storage, Razorpay and email. The rest is checked on GitHub (`scripts/server-check/README.md`).

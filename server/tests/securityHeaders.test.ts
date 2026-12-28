@@ -28,10 +28,16 @@ test("production nginx security policy includes required browser protections", (
   // The in-browser text reader (WebAssembly) needs this, and nothing broader than it.
   // Sign in with Google adds exactly its one script file, its button frame and its button stylesheet.
   // The Google tag (analytics) adds exactly its one script host.
-  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client https:\/\/www\.googletagmanager\.com;/);
-  assert.match(headers, /frame-src https:\/\/accounts\.google\.com\/gsi\/;/);
+  assert.match(headers, /script-src 'self' 'wasm-unsafe-eval' https:\/\/accounts\.google\.com\/gsi\/client https:\/\/www\.googletagmanager\.com https:\/\/checkout\.razorpay\.com;/);
+  // Razorpay opens its payment window in a frame; blob: frames show and print PDFs the page itself downloaded.
+  assert.match(headers, /frame-src blob: https:\/\/accounts\.google\.com\/gsi\/ https:\/\/api\.razorpay\.com https:\/\/checkout\.razorpay\.com;/);
+  // Tickets and visitors are scanned with the camera, by our own pages only.
+  assert.match(headers, /Permissions-Policy\s+"camera=\(self\), microphone=\(\), geolocation=\(\)"/);
   assert.match(headers, /style-src 'self' 'unsafe-inline' https:\/\/accounts\.google\.com\/gsi\/style;/);
   assert.doesNotMatch(headers, /'unsafe-eval'/);
+  // nginx does not start when an included file is missing from its image.
+  const dockerfile = fs.readFileSync(path.join(process.cwd(), "..", "Dockerfile"), "utf8");
+  assert.match(dockerfile, /COPY nginx-security-headers\.conf \/etc\/nginx\/nginx-security-headers\.conf/);
 });
 
 test("API security middleware emits browser protections and request IDs", async () => {

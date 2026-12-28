@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { apiUrl } from "@/lib/apiClient";
 import { renderPoster } from "@/lib/posterRenderer";
 import { POSTER_FORMATS, SOCIAL_PLATFORMS, buildCaption, posterFileName, xLength, type PosterFormat, type SocialEvent, type SocialPlatform } from "@/lib/socialKit";
 import { tagLink } from "@/lib/trafficSource";
@@ -39,7 +40,7 @@ export default function SocialShareKit({ event }: { event: SocialEvent }) {
     renderPoster(canvas, {
       event,
       format,
-      qrUrl: `/api/public/events/${encodeURIComponent(event.id)}/qr.png?source=poster`,
+      qrUrl: apiUrl(`/api/public/events/${encodeURIComponent(event.id)}/qr.png?source=poster`),
       displayUrl: eventUrl.replace(/^https?:\/\//, ""),
     }).then((ok) => { if (!cancelled) setRendered(ok ? "ready" : "failed"); }).catch(() => { if (!cancelled) setRendered("failed"); });
     return () => { cancelled = true; };

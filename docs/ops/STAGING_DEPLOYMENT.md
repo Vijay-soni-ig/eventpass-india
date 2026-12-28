@@ -61,7 +61,18 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml --profile d
 ```
 
 5. In Razorpay's test mode add the webhook `https://<test-api host>/api/webhooks/payments/razorpay` with the same secret.
-6. Run the smoke verification below, then one full event from creating it to check-in.
+6. Make yourself Super Admin. Sign up on the test site, find your user id, then run the grant once (two different names):
+
+```bash
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec -T postgres psql -U exhibittix -d exhibittix -c "select id,email from users where email='YOU@EXAMPLE.COM';"
+docker compose --env-file .env.staging -f docker-compose.staging.yml exec \
+  -e ADMIN_GRANT_TARGET_USER_ID=THE_ID -e ADMIN_GRANT_EXPECTED_EMAIL=YOU@EXAMPLE.COM \
+  -e ADMIN_GRANT_OPERATOR="Your name" -e ADMIN_GRANT_APPROVED_BY="Second person" \
+  -e ADMIN_GRANT_CHANGE_ID=TEST-001 -e CONFIRM_PRODUCTION_ADMIN_GRANT=GRANT_SUPER_ADMIN_TO:THE_ID \
+  api npm run provision:first-super-admin
+```
+
+7. Run the smoke verification below, then one full event from creating it to check-in.
 
 The test site tells search engines to stay away. For a managed database leave out `--profile database` and put its address in `DATABASE_URL`.
 
@@ -110,3 +121,5 @@ A staging environment is **real and verified** only when:
 8. Logs and monitoring are visible for the staging services.
 
 Until those external steps are completed, this repository change is **deployment-configured**, not a claim that staging already exists.
+
+GitHub builds and starts this setup for every change to it, with stand-ins for the outside services, and uses the site in a browser (`.github/workflows/server-start.yml`, `scripts/server-check/README.md`). That covers the images, the settings, the start order and the browser rules, not points 1-3, 5 and 8 above.

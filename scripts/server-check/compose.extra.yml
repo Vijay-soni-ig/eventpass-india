@@ -1,0 +1,38 @@
+# Only for the server start-up check (.github/workflows/server-start.yml): a storage bucket next to the app, and no way
+# out to the email service. Only this machine can reach it. Everything else is exactly what a real server runs.
+services:
+  api:
+    extra_hosts:
+      - "api.resend.com:127.0.0.1"
+    depends_on:
+      bucket:
+        condition: service_healthy
+
+  notification-worker:
+    extra_hosts:
+      - "api.resend.com:127.0.0.1"
+
+  caddy:
+    # Some GitHub machines run a proxy of their own on 127.0.0.2:443, so the ports of every address are not free there.
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:443:443/udp"
+
+  bucket:
+    # An S3 server that checks signatures as the real ones do. A folder in its data directory is a bucket.
+    image: versity/versitygw:v1.12.0
+    entrypoint: ["sh", "-c", "mkdir -p /data/server-check && exec versitygw --access \"$$ACCESS\" --secret \"$$SECRET\" --region us-east-1 --port :9000 posix /data"]
+    environment:
+      ACCESS: ${STORAGE_S3_ACCESS_KEY_ID}
+      SECRET: ${STORAGE_S3_SECRET_ACCESS_KEY}
+    volumes:
+      - bucket_data:/data
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9000"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+volumes:
+  bucket_data:

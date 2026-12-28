@@ -1,0 +1,20 @@
+# Never part of an image: secrets, installed packages, and anything the web build does not read.
+.git
+.github
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/*.tsbuildinfo
+**/test-results
+**/playwright-report
+backups
+*.dump
+server
+docs
+ops
+landing
+tools
+e2e
+Caddyfile.*
+docker-compose.*

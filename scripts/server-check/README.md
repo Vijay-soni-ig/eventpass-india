@@ -1,0 +1,16 @@
+# Server start-up check
+
+Runs on every pull request (`.github/workflows/server-start.yml`), once for the test site setup
+(`docker-compose.staging.yml`) and once for the single-server production setup (`docker-compose.production.yml` with
+`docker-compose.vps.yml`). It builds the images, starts everything the way `docs/ops` describes, and uses it.
+
+| File | What it does |
+|---|---|
+| `make-env.mjs` | Fills in the example settings file with random secrets and addresses that exist only on that machine |
+| `compose.extra.yml` | Adds a storage bucket, and cuts the way to the email service |
+| `started-server.spec.ts` | In a browser: pages, security rules, payment window, camera, uploads, virus scan |
+| `../../e2e/full-journey.spec.ts` | The whole journey: organizer, visitor, exhibitor, door |
+| `check.sh` | Without a browser: HTTPS, headers, sitemap, previews, worker, first Super Admin, backup and restore, restart |
+
+Not covered, because it needs real accounts or a real server: DNS and public certificates, Razorpay, email that arrives,
+the bucket you choose, and phones.

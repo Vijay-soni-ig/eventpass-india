@@ -1,5 +1,9 @@
-FROM node:20-bookworm-slim AS build
+FROM node:22-bookworm-slim AS base
+# Prisma picks its database engine by the OpenSSL it finds; the slim image has none, and it would guess.
+RUN apt-get update && apt-get install -y --no-install-recommends openssl && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
+
+FROM base AS build
 
 COPY package*.json ./
 RUN npm ci
@@ -9,9 +13,8 @@ COPY src ./src
 RUN npx prisma generate
 RUN npm run build
 
-FROM node:20-bookworm-slim AS runtime
+FROM base AS runtime
 ENV NODE_ENV=production
-WORKDIR /app
 
 COPY package*.json ./
 # Prisma CLI is currently a devDependency and is required by the startup

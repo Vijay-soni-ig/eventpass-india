@@ -10,10 +10,12 @@ import { pickPlace } from "./helpers/location";
  */
 
 const PASSWORD = "Journey#Pass2026";
+/** On a real server the API has its own address (scripts/server-check); in development it answers on the site's. */
+const API = process.env.E2E_API_URL ?? "";
 
 async function signUp(request: APIRequestContext, role: "organizer" | "visitor" | "exhibitor", label: string) {
   const email = `journey-${role}-${label}@example.com`;
-  const res = await request.post("/api/auth/signup", {
+  const res = await request.post(API + "/api/auth/signup", {
     data: { acceptedTerms: true, email, password: PASSWORD, fullName: `Journey ${role} ${label}`, userType: role },
   });
   expect(res.status(), await res.text()).toBe(201);
@@ -114,9 +116,12 @@ test.describe("Full journey with new accounts", () => {
     await expect(vis.getByLabel("Full name")).toHaveValue(visitor.name);
     await vis.getByRole("button", { name: /^Get free ticket/ }).click();
     await expect(vis.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
-    const mine = (await (await request.get("/api/event-tickets/mine", { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { tickets: Array<{ id: string; eventId: string; ticketCode: string }> };
+    const mine = (await (await request.get(API + "/api/event-tickets/mine", { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { tickets: Array<{ id: string; eventId: string; ticketCode: string }> };
     const ticket = mine.tickets.find((t) => t.eventId === eventId)!;
     expect(ticket, "the visitor holds a ticket for the new event").toBeTruthy();
+    const pdf = await request.get(`${API}/api/event-tickets/${ticket.id}/pdf`, { headers: { Authorization: `Bearer ${visitor.token}` } });
+    expect(pdf.status(), "the ticket downloads as a PDF").toBe(200);
+    expect((await pdf.body()).subarray(0, 5).toString()).toBe("%PDF-");
 
     // --- Exhibitor: apply from the event's exhibitor page; organizer approves -----------------------------------
     const exhibitor = await signUp(request, "exhibitor", run);
@@ -149,7 +154,7 @@ test.describe("Full journey with new accounts", () => {
     await expect(vis.getByRole("tab", { name: /Upcoming/ })).toContainText("1");
     await vis.getByRole("link", { name: `Show ticket for ${title}` }).click();
     await expect(vis.locator("img[alt^='QR code for']")).toBeVisible();
-    const qr = (await (await request.get(`/api/event-tickets/${ticket.id}/qr`, { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { payload: string };
+    const qr = (await (await request.get(`${API}/api/event-tickets/${ticket.id}/qr`, { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { payload: string };
     expect(qr.payload).toBeTruthy();
 
     // --- Exhibitor scans the checked-in visitor --------------------------------------------------------------
@@ -163,11 +168,11 @@ test.describe("Full journey with new accounts", () => {
 
     // --- The organizer's numbers agree -------------------------------------------------------------------------
     const orgHeaders = { Authorization: `Bearer ${organizer.token}` };
-    const analytics = await (await request.get(`/api/organizer/event-analytics/${eventId}`, { headers: orgHeaders })).json();
+    const analytics = await (await request.get(`${API}/api/organizer/event-analytics/${eventId}`, { headers: orgHeaders })).json();
     expect(analytics.tickets.total).toBe(1);
     expect(analytics.tickets.used).toBe(1);
     expect(analytics.checkIns.total).toBe(1);
-    const leads = await (await request.get(`/api/event-leads?eventId=${eventId}`, { headers: orgHeaders })).json();
+    const leads = await (await request.get(`${API}/api/event-leads?eventId=${eventId}`, { headers: orgHeaders })).json();
     expect(leads.pagination.total).toBe(1);
     await org.goto(`/organizer/events/${eventId}`);
     await expect(org.getByText("of 1 tickets")).toBeVisible();
@@ -205,7 +210,7 @@ test.describe("Full journey with new accounts", () => {
     await expect(org.getByRole("dialog").getByText("Your event is live")).toBeVisible();
     await org.getByRole("dialog").getByRole("button", { name: "Close" }).first().click();
     // The exhibition itself is live, not only its event: its own screens say Published and offer no Publish.
-    const exhibitionId = ((await (await request.get(`/api/events/${eventId}`, { headers: { Authorization: `Bearer ${organizer.token}` } })).json()) as { event: { exhibition: { id: string } } }).event.exhibition.id;
+    const exhibitionId = ((await (await request.get(`${API}/api/events/${eventId}`, { headers: { Authorization: `Bearer ${organizer.token}` } })).json()) as { event: { exhibition: { id: string } } }).event.exhibition.id;
     await org.goto(`/organizer/exhibitions/${exhibitionId}/applications`);
     await expect(org.getByText("Published", { exact: true })).toBeVisible();
     await expect(org.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
