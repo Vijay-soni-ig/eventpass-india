@@ -66,7 +66,7 @@ export default function EventTicketDetail() {
   const [downloading, setDownloading] = useState(false);
   const [savingToWallet, setSavingToWallet] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId, retry: (failures, problem) => failures < 3 && !(problem instanceof ApiError && problem.status === 403) });
   const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && !!data?.ticket && ticketShowsQr(fromEventTicket(data.ticket, todayInIndia())), retry: false });
   if (isLoading) return <><Header /><div className="container mx-auto max-w-2xl py-10"><Skeleton className="h-96 w-full" /></div><Footer /></>;
   if (error instanceof ApiError && error.body?.code === "EMAIL_NOT_CONFIRMED") return <><Header /><div className="container mx-auto max-w-2xl py-10"><EmptyState icon={MailCheck} title="Confirm your email to see this ticket" description="It was sent to your email address, so we first check that the address is yours." action={<Button onClick={startEmailConfirmation}>Confirm my email</Button>} /></div><Footer /></>;
