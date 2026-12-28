@@ -7,7 +7,7 @@ import base from "./playwright.config";
  */
 export default {
   ...base,
-  testMatch: ["hall-with-exhibitors.spec.ts", "event-seat-picker.spec.ts", "seat-view-zoom.spec.ts"],
+  testMatch: ["hall-with-exhibitors.spec.ts", "event-seat-picker.spec.ts", "seat-view-zoom.spec.ts", "seat-change-and-friends.spec.ts"],
   projects: [
     {
       name: "firefox",

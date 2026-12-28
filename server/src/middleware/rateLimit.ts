@@ -25,6 +25,16 @@ export const profileMutationRateLimit = rateLimit({
   message: { error: "Too many profile changes. Please try again later." },
 });
 
+/** A visitor changing the seat of their own tickets, or ending a booking with friends. */
+export const ownSeatRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many seat changes. Please wait a few minutes and try again." },
+});
+
 /** Image uploads — more expensive per-request (disk I/O, 5MB body) than a plain JSON PUT. */
 export const uploadRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,

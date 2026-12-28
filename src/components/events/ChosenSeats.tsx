@@ -1,8 +1,8 @@
 import { usePublicSeats } from "@/hooks/usePublicSeats";
 
 /** The seats behind one line of the order, so the buyer sees what they are paying for before they pay. */
-export default function ChosenSeats({ eventId, seatIds }: { eventId: string; seatIds: string[] }) {
-  const { data } = usePublicSeats(eventId);
+export default function ChosenSeats({ eventId, seatIds, group }: { eventId: string; seatIds: string[]; group?: string }) {
+  const { data } = usePublicSeats(eventId, group);
   const seats = (data?.seats ?? []).filter((seat) => seatIds.includes(seat.id));
   if (seats.length === 0) return null;
   return (

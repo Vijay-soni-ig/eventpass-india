@@ -1,7 +1,7 @@
 import { listGroupTiers } from "../lib/groupDiscounts";
 import { listCheckoutQuestions } from "../lib/eventCheckoutQuestions";
 import { isWithinSaleWindow } from "../lib/eventTicketHolds";
-import { Router } from "express";
+import { Router, type Request } from "express";
 import type { Prisma } from "@prisma/client";
 import { notHeldWhere } from "../lib/stallHolds";
 import { MAX_LIVE_BANNERS, liveBannerWhere } from "../lib/homepageBanners";
@@ -19,7 +19,8 @@ import { eventListRateLimit, eventPageRateLimit, publicReadRateLimit, publicSear
 import { getPublishedFloorPlan, getPublishedFloorPlans } from "../lib/floorPlanQueries";
 import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
-import { publicSeatMap, publicSeatState } from "../lib/publicSeatMap";
+import { groupSeatState, publicSeatMap, publicSeatState } from "../lib/publicSeatMap";
+import { openGroupId } from "../lib/seatGroups";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
 import { canTakePaidOrders } from "../lib/paymentAccounts";
@@ -1798,15 +1799,19 @@ router.get("/events/:id/venue-maps", eventPageRateLimit, async (req, res) => {
   });
 });
 
+/** `?group=`: the link of a group of friends, for which its own kept seats are free. */
+const groupTokenOf = (req: Request) => (typeof req.query.group === "string" ? req.query.group.slice(0, 100) : undefined);
+
 router.get("/events/:id/seats", publicEventTicketsRateLimit, async (req, res) => {
-  const map = await publicSeatMap(req.params.id);
+  const map = await publicSeatMap(req.params.id, groupTokenOf(req));
   if (!map) return res.status(404).json({ error: "Event ticketing not found" });
   return res.json(map);
 });
 
 /** Only which seats are free, for a map that is already open; `version` changes when the hall itself does. */
 router.get("/events/:id/seats/state", seatStateRateLimit, async (req, res) => {
-  const state = await publicSeatState(req.params.id);
+  const groupToken = groupTokenOf(req);
+  const state = await (groupToken ? groupSeatState(req.params.id, groupToken) : publicSeatState(req.params.id));
   if (!state) return res.status(404).json({ error: "Event ticketing not found" });
   return res.json(state);
 });
@@ -1983,6 +1988,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
   }
 
   const now = new Date();
+  const groupId = await openGroupId(prisma, event.id, groupTokenOf(req), now);
   const tickets = await Promise.all(event.ticketTypes.map(async (ticket) => {
     await prisma.eventTicketReservation.updateMany({
       where: { eventTicketTypeId: ticket.id, status: "ACTIVE", expiresAt: { lte: now } },
@@ -1992,7 +1998,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     const usage = await getTicketInventoryUsage(prisma, {
       legacyTicketTypeId: ticket.legacyTicketTypeId,
       eventTicketTypeId: ticket.id,
-    }, now);
+    }, now, groupId);
     const remaining = ticket.capacity - usage.totalConsumedQuantity;
     const { _count, lowStockPercent, ...publicTicket } = ticket;
     return {

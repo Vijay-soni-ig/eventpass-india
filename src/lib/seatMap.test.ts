@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeChoice, bestSeats, chooseSeat, dropTakenSeats, seatsAround, seatsByType, withSeatStates, fitView, mapBounds, placeSeats, rowNames, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
+import { assignSeats, seatRange, describeChoice, bestSeats, chooseSeat, dropTakenSeats, seatsAround, seatsByType, withSeatStates, fitView, mapBounds, placeSeats, rowNames, sectionBoxes, zoomAt, findSeatsTogether, groupSeats, parseRowSpecs, seatAriaLabel, toggleSeat, toggleSeatWithCompanion, type MapSeat } from "./seatMap";
 
 const seat = (over: Partial<MapSeat>): MapSeat => ({ id: "s", ticketTypeId: "t", section: "Stalls", row: "A", number: "1", position: 0, accessible: false, state: "available", ...over });
 
@@ -242,5 +242,26 @@ describe("choosing over every price of a hall", () => {
     const next = withSeatStates(hall, `t${"a".repeat(10)}b`);
     expect(next.filter((s) => s.state !== "available").map((s) => [s.id, s.state])).toEqual([["B1", "taken"], ["A6", "blocked"]]);
     expect(next[1]).toBe(hall[1]);
+  });
+});
+
+describe("assignSeats", () => {
+  const map = ["A1", "A2", "A3", "A4"].map((id, position) => seat({ id, number: id.slice(1), position }));
+  const tickets = [{ id: "asha", seatId: "A1" }, { id: "ben", seatId: "A2" }];
+  it("moves only the ticket whose own seat was given up", () => {
+    expect(assignSeats(tickets, map, ["A3", "A2"])).toEqual([{ ticketId: "asha", seatId: "A3" }, { ticketId: "ben", seatId: "A2" }]);
+  });
+  it("gives new seats in the order of the map, however they were tapped", () => {
+    expect(assignSeats(tickets, map, ["A4", "A3"])).toEqual([{ ticketId: "asha", seatId: "A3" }, { ticketId: "ben", seatId: "A4" }]);
+  });
+  it("finds a seat for a ticket that has none yet", () => {
+    expect(assignSeats([{ id: "asha", seatId: null }], map, ["A2"])).toEqual([{ ticketId: "asha", seatId: "A2" }]);
+  });
+  it("waits until there is a seat for every ticket", () => {
+    expect(assignSeats(tickets, map, ["A3"])).toBeNull();
+    expect(assignSeats(tickets, map, ["A3", "gone"])).toBeNull();
+  });
+  it("names the seats of a booking", () => {
+    expect(seatRange(map.slice(0, 2))).toBe("Stalls A1, Stalls A2");
   });
 });

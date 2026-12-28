@@ -3,7 +3,7 @@ import { formatShortDate } from "@/lib/dateFormat";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
-import { ArrowLeft, Check, Clock, CreditCard, Minus, Plus, ShieldCheck, Ticket, User } from "lucide-react";
+import { ArrowLeft, Check, Clock, CreditCard, Minus, Plus, ShieldCheck, Ticket, User, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -33,6 +33,7 @@ import ChosenSeats from "@/components/events/ChosenSeats";
 import SeatPicker from "@/components/events/SeatPicker";
 import { seatMapKey, useLiveSeats, usePublicSeats } from "@/hooks/usePublicSeats";
 import { chooseSeat, describeChoice, dropTakenSeats, seatsByType, type MapSeat } from "@/lib/seatMap";
+import { startSeatGroup, useMySeatGroups } from "@/hooks/useSeatGroups";
 import { basketFromParam, clampBasket, initialBasket, maxPerOrderNow, type Basket } from "@/lib/ticketOrderLines";
 
 type TicketType = {
@@ -101,7 +102,10 @@ export default function EventTicketCheckout() {
   const requestedQuantityValue = Number(searchParams.get("quantity"));
   const requestedQuantity = Number.isSafeInteger(requestedQuantityValue) && requestedQuantityValue > 0 ? requestedQuantityValue : 1;
   const requestedBasketParam = searchParams.get("tickets");
+  // The link of a booking with friends; the server ignores one that is over.
+  const group = searchParams.get("group")?.trim() || undefined;
   const registrationId = searchParams.get("registration")?.trim() || undefined;
+  const ticketsUrl = `/api/public/events/${id}/tickets${group ? `?group=${encodeURIComponent(group)}` : ""}`;
   const [data, setData] = useState<TicketResponse | null>(null);
   const [legacyExhibitionId, setLegacyExhibitionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -134,7 +138,7 @@ export default function EventTicketCheckout() {
 
   useEffect(() => {
     if (!id) return;
-    api.get<TicketResponse>(`/api/public/events/${id}/tickets`)
+    api.get<TicketResponse>(ticketsUrl)
       .then((response) => {
         setData(response);
         setLegacyExhibitionId(response.legacyExhibitionId ?? null);
@@ -150,7 +154,7 @@ export default function EventTicketCheckout() {
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Unable to load ticket types."))
       .finally(() => setLoading(false));
-  }, [id, requestedTicketId, requestedQuantity, requestedBasketParam, registrationId]);
+  }, [id, ticketsUrl, requestedTicketId, requestedQuantity, requestedBasketParam, registrationId]);
 
   useEffect(() => {
     if (user) {
@@ -163,10 +167,14 @@ export default function EventTicketCheckout() {
   }, [user]);
 
   const seatedTypes = data?.ticketTypes.filter((ticket) => ticket.seated) ?? [];
-  const seatMap = usePublicSeats(seatedTypes.length > 0 ? data?.event.id : undefined);
+  const seatMap = usePublicSeats(seatedTypes.length > 0 ? data?.event.id : undefined, group);
   // From the moment an order is made its seats are held for this buyer, and look taken to everyone.
   const choosing = (step === "select" || step === "details") && !submitting && !activeReservationId;
-  useLiveSeats(data?.event.id, choosing && seatedTypes.length > 0);
+  useLiveSeats(data?.event.id, choosing && seatedTypes.length > 0, group);
+  // Seats this visitor keeps for friends already, so they find the link again.
+  const myGroups = useMySeatGroups(Boolean(user) && !group && seatedTypes.length > 0);
+  const myGroup = myGroups.data?.find((one) => one.eventId === data?.event.id);
+  const [startingGroup, setStartingGroup] = useState(false);
   const seatChoices = useMemo(() => seatsByType(seatMap.data?.seats ?? [], chosenSeats), [seatMap.data?.seats, chosenSeats]);
   const order: Basket = { ...quantities, ...Object.fromEntries(Object.entries(seatChoices).map(([typeId, seatIds]) => [typeId, seatIds.length])) };
   const basketLines = (data?.ticketTypes ?? [])
@@ -229,7 +237,7 @@ export default function EventTicketCheckout() {
   const attendeePaysPlatformFee = pricingBreakdown?.feePaidBy === "attendee" || pricingBreakdown?.feePaidBy === "split";
   const refreshTickets = async () => {
     if (!id) return;
-    const response = await api.get<TicketResponse>(`/api/public/events/${id}/tickets`);
+    const response = await api.get<TicketResponse>(ticketsUrl);
     setData(response);
     setQuantities((current) => clampBasket(current, buyableTypes(response)));
   };
@@ -268,6 +276,21 @@ export default function EventTicketCheckout() {
     const gone = wanted.filter((seat) => seat.state !== "available");
     if (gone.length > 0) setLostSeats({ text: `${describeChoice(gone, gone.map((seat) => seat.id))} ${gone.length === 1 ? "has" : "have"} just been taken by someone else.`, count: linkedSeats.length, seats: gone, promo: false });
   }, [data, linkedSeats, registrationId, seatData]);
+
+  const bookWithFriends = async () => {
+    if (!data || startingGroup) return;
+    setStartingGroup(true);
+    try {
+      const { token } = await startSeatGroup(data.event.id, chosenSeats);
+      void queryClient.invalidateQueries({ queryKey: ["seat-groups"] });
+      navigate(`/together/${token}`);
+    } catch (err) {
+      const open = err instanceof ApiError && err.details?.code === "GROUP_OPEN" ? String((err.details as { token?: string }).token ?? "") : "";
+      toast.error(err instanceof ApiError ? err.message : "We couldn't keep these seats. Please try again.", open ? { action: { label: "Open it", onClick: () => navigate(`/together/${open}`) } } : undefined);
+      void queryClient.invalidateQueries({ queryKey: seatMapKey(data.event.id) });
+      setStartingGroup(false);
+    }
+  };
 
   const beginCheckout = () => {
     if (basketLines.length === 0 || checkoutUnavailable) return;
@@ -329,6 +352,7 @@ export default function EventTicketCheckout() {
             ...(linkedCheckoutEnabled ? { visitDate } : {}),
             ...(payingDirect ? { paymentMethod: "direct" } : {}),
             ...(promoActive ? { promoCode: appliedPromo!.promoCode } : {}),
+            ...(group ? { groupToken: group } : {}),
             ...(recallSource() ?? {}),
           },
           { "Idempotency-Key": orderKey.current },
@@ -485,8 +509,16 @@ export default function EventTicketCheckout() {
             <CardContent className="space-y-5">
               {step === "select" && <>
                 <div className="space-y-3">
+                  {(group || myGroup) && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
+                      <p className="flex items-start gap-2"><Users className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />{group ? "You're taking a seat your friends keep for you." : "You keep seats for friends at this event."}</p>
+                      <Button asChild size="sm" variant="outline"><Link to={`/together/${group ?? myGroup!.token}`}>{group ? "See your friends' seats" : "Open your booking with friends"}</Link></Button>
+                    </div>
+                  )}
                   {seatedTypes.length > 0 && (
                     <SeatPicker
+                      group={group}
+                      friends={group || myGroup || registrationId ? undefined : { onStart: () => void bookWithFriends(), busy: startingGroup, note: groupTiers.length > 0 ? "A group discount counts only when one person pays for all." : undefined }}
                       eventId={data.event.id} selected={chosenSeats} single={Boolean(registrationId)} lost={lostSeats} returnTo={`/event/${id}/tickets`} onChange={chooseSeats}
                       tickets={seatedTypes.map((ticket) => ({ ...ticket, max: maxFor(ticket), onSale: data.paidTicketsOnSale !== false || Number(ticket.price) === 0 }))}
                     />
@@ -608,6 +640,7 @@ export default function EventTicketCheckout() {
                 : <><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p>{holdRemaining !== null && <p role="timer" aria-live="off" className={`mt-2 text-sm font-medium ${holdRemaining < 120000 ? "text-destructive" : "text-foreground"}`}>Held for {formatCountdown(holdRemaining)}{holdRemaining < 120000 ? " — finish soon" : ""}</p>}<Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></>}
               </div>}
 
+              {step === "confirmed" && group && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3 text-sm"><p>Your friends can see that this seat is taken.</p><Button asChild size="sm" variant="outline"><Link to={`/together/${group}`}>See your friends' seats</Link></Button></div>}
               {step === "confirmed" && <OrderConfirmation orderId={confirmedOrderId} isFree={total <= 0} event={data.event} visitDate={linkedCheckoutEnabled ? visitDate || null : null} />}
             </CardContent>
           </Card>
@@ -621,7 +654,7 @@ export default function EventTicketCheckout() {
                 const lineTotal = Number(line.ticket.price) * line.quantity;
                 return <div key={line.ticket.id} className="space-y-1">
                   <div className="flex justify-between gap-3 text-sm"><span className="font-medium">{line.ticket.name} × {line.quantity}</span><span className="whitespace-nowrap">₹{lineTotal.toLocaleString("en-IN")}<ApproxPrice inr={lineTotal} /></span></div>
-                  {line.ticket.seated && step !== "confirmed" && <ChosenSeats eventId={data.event.id} seatIds={seatChoices[line.ticket.id] ?? []} />}
+                  {line.ticket.seated && step !== "confirmed" && <ChosenSeats group={group} eventId={data.event.id} seatIds={seatChoices[line.ticket.id] ?? []} />}
                 </div>;
               })}
             {pricingReady && attendeePaysPlatformFee && (pricingBreakdown?.platformFeeAmount ?? 0) > 0 && <div className="flex justify-between text-sm text-muted-foreground"><span>Platform fee</span><span>₹{pricingBreakdown!.platformFeeAmount.toLocaleString("en-IN")}</span></div>}

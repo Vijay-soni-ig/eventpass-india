@@ -6,16 +6,20 @@ type Tx = Prisma.TransactionClient;
 export const MAX_SEATS_PER_EVENT = 5000;
 
 /**
- * A seat is free when it is not blocked, no live (ACTIVE or USED) ticket sits in it, and no unexpired
- * reservation holds it. Used inside one UPDATE so two buyers can never both win the same seat.
+ * A seat is free when it is not blocked, no live (ACTIVE or USED) ticket sits in it, no unexpired reservation holds it
+ * and no open group of friends keeps it. For someone with the link of that group (`groupId`) its seats are free too.
+ * Used inside one UPDATE so two buyers can never both win the same seat.
  */
-function freeSeatSql(now: Date) {
+export function freeSeatSql(now: Date, groupId: string | null = null) {
   return Prisma.sql`s."blocked" = false
     AND (s."ticketId" IS NULL OR NOT EXISTS (
       SELECT 1 FROM "event_tickets" t WHERE t."id" = s."ticketId" AND t."status" IN ('ACTIVE','USED')))
     AND (s."heldByReservationId" IS NULL OR NOT EXISTS (
       SELECT 1 FROM "event_ticket_reservations" r
-       WHERE r."id" = s."heldByReservationId" AND r."status" = 'ACTIVE' AND r."expiresAt" > ${now}))`;
+       WHERE r."id" = s."heldByReservationId" AND r."status" = 'ACTIVE' AND r."expiresAt" > ${now}))
+    AND (s."groupId" IS NULL OR s."groupId" = ${groupId} OR NOT EXISTS (
+      SELECT 1 FROM "event_seat_groups" g
+       WHERE g."id" = s."groupId" AND g."endedAt" IS NULL AND g."expiresAt" > ${now}))`;
 }
 
 export const SEAT_ERRORS: Record<string, string> = {
@@ -64,7 +68,7 @@ export async function assertCompanionRule(tx: Tx, input: { seatIds: string[]; us
   }
 }
 
-export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date; maxHeldPerUser: number; byOrganizer?: boolean }) {
+export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: string; seatIds: string[]; reservationId: string; userId: string; now: Date; maxHeldPerUser: number; byOrganizer?: boolean; groupId?: string | null }) {
   const ids = [...new Set(input.seatIds)];
   if (ids.length !== input.seatIds.length) throw new Error("SEAT_DUPLICATE");
   // One account may not hoard seats by opening many unpaid orders: its unexpired holds of this type, counting
@@ -80,11 +84,13 @@ export async function holdSeats(tx: Tx, input: { eventId: string; ticketTypeId: 
   if (!input.byOrganizer) await assertCompanionRule(tx, { seatIds: ids, userId: input.userId, now: input.now });
   const claimed = await tx.$queryRaw<{ id: string }[]>`
     UPDATE "event_seats" s
-       SET "heldByReservationId" = ${input.reservationId}, "updatedAt" = ${input.now}
+       SET "heldByReservationId" = ${input.reservationId}, "updatedAt" = ${input.now},
+           -- A seat bought outside its group leaves it, so the group's link never tells who sits there.
+           "groupId" = CASE WHEN s."groupId" = ${input.groupId ?? null} THEN s."groupId" END
      WHERE s."id" IN (${Prisma.join(ids)})
        AND s."eventId" = ${input.eventId}
        AND s."eventTicketTypeId" = ${input.ticketTypeId}
-       AND ${freeSeatSql(input.now)}
+       AND ${freeSeatSql(input.now, input.groupId)}
  RETURNING s."id"`;
   if (claimed.length !== ids.length) throw new Error("SEAT_TAKEN");
 }
@@ -109,7 +115,7 @@ export async function assignSeatsToTickets(tx: Tx, input: { reservationId: strin
   const shortBy = input.ticketIds.length - seats.length;
   if (shortBy > 0) {
     const extra = await tx.$queryRaw<{ id: string }[]>`
-      UPDATE "event_seats" SET "heldByReservationId" = ${input.reservationId}, "updatedAt" = ${input.now}
+      UPDATE "event_seats" SET "heldByReservationId" = ${input.reservationId}, "groupId" = NULL, "updatedAt" = ${input.now}
        WHERE "id" IN (
          SELECT s."id" FROM "event_seats" s
           WHERE s."eventId" = ${input.eventId} AND s."eventTicketTypeId" = ${input.ticketTypeId} AND s."companionOfSeatId" IS NULL AND ${freeSeatSql(input.now)}
@@ -141,13 +147,13 @@ export async function syncSeatCapacity(tx: Tx, ticketTypeId: string, maxPerOrder
 export type SeatState = "available" | "taken" | "blocked";
 
 /** Every seat of an event with whether it can be bought right now. Never says who holds or owns a seat. */
-export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string, now: Date) {
+export async function seatMapForEvent(db: Tx | typeof import("./prisma").prisma, eventId: string, now: Date, groupId: string | null = null) {
   const rows = await db.$queryRaw<Array<{
     id: string; eventTicketTypeId: string; section: string; row: string; number: string; position: number; x: number | null; y: number | null;
     accessible: boolean; blocked: boolean; limitedView: boolean; free: boolean; companionOfSeatId: string | null;
   }>>`
     SELECT s."id", s."eventTicketTypeId", s."section", s."row", s."number", s."position", s."x", s."y", s."accessible", s."blocked", s."limitedView", s."companionOfSeatId",
-           (${freeSeatSql(now)}) AS "free"
+           (${freeSeatSql(now, groupId)}) AS "free"
       FROM "event_seats" s
      WHERE s."eventId" = ${eventId}
      ORDER BY s."section", s."row", s."position", s."id"`;
@@ -233,16 +239,21 @@ export interface SeatLayoutView {
   sectionHeights: Record<string, SectionHeight>;
   obstacles: HallObstacle[];
   photos: SeatPhoto[];
+  /** Buyers may keep seats for friends who each pay for their own. */
+  friendBookingAllowed: boolean;
 }
 /** The organizer also sees the hall's own seating plan under the seats. */
 export interface OrganizerSeatLayout extends SeatLayoutView {
   plan: { url: string; x: number; y: number; width: number; aspect: number; opacity: number } | null;
+  seatChangesAllowed: boolean;
+  seatChangeCutoffHours: number;
 }
 export const DEFAULT_LAYOUT: SeatLayoutView = {
   stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60,
   seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {},
-  obstacles: [], photos: [],
+  obstacles: [], photos: [], friendBookingAllowed: true,
 };
+export const DEFAULT_SEAT_RULES = { seatChangesAllowed: true, seatChangeCutoffHours: 0 };
 
 export function layoutView(row: EventSeatLayout): SeatLayoutView {
   return {
@@ -251,6 +262,7 @@ export function layoutView(row: EventSeatLayout): SeatLayoutView {
     sectionHeights: row.sectionHeights as unknown as Record<string, SectionHeight>,
     obstacles: row.obstacles as unknown as HallObstacle[],
     photos: row.photos as unknown as SeatPhoto[],
+    friendBookingAllowed: row.friendBookingAllowed,
   };
 }
 
@@ -263,9 +275,9 @@ export async function seatLayoutForEvent(db: Tx | typeof import("./prisma").pris
 
 export async function organizerSeatLayout(db: Tx, eventId: string): Promise<OrganizerSeatLayout> {
   const row = await db.eventSeatLayout.findUnique({ where: { eventId } });
-  if (!row) return { ...DEFAULT_LAYOUT, plan: null };
+  if (!row) return { ...DEFAULT_LAYOUT, ...DEFAULT_SEAT_RULES, plan: null };
   const plan = row.planUrl ? { url: row.planUrl, x: row.planX, y: row.planY, width: row.planWidth, aspect: row.planAspect, opacity: row.planOpacity } : null;
-  return { ...layoutView(row), plan };
+  return { ...layoutView(row), seatChangesAllowed: row.seatChangesAllowed, seatChangeCutoffHours: row.seatChangeCutoffHours, plan };
 }
 
 /**
@@ -320,37 +332,4 @@ export async function seatHoldersOfEvent(tx: Tx, eventId: string) {
     SELECT s."id" AS "seatId", t."id" AS "ticketId", t."attendee_name" AS "attendeeName", t."ticket_code" AS "ticketCode", t."status"::text AS "status"
       FROM "event_seats" s JOIN "event_tickets" t ON t."id" = s."ticketId"
      WHERE s."eventId" = ${eventId} AND t."status" IN ('ACTIVE','USED')`;
-}
-
-export class SeatMoveError extends Error {
-  constructor(readonly code: "TICKET_NOT_FOUND" | "TICKET_NOT_MOVABLE" | "SEAT_NOT_FOUND" | "SEAT_TAKEN" | "SAME_SEAT", message: string) {
-    super(message);
-  }
-}
-
-/**
- * Moves one live ticket to another free seat of the same ticket type. The ticket, its QR code and its price stay
- * the same; only the seat changes. A ticket already used at the door cannot be moved. The caller holds the Event lock.
- */
-export async function moveTicketSeat(tx: Tx, input: { eventId: string; ticketTypeId: string; ticketId: string; seatId: string; now: Date }) {
-  const ticket = await tx.eventTicket.findFirst({
-    where: { id: input.ticketId, eventId: input.eventId, eventTicketTypeId: input.ticketTypeId },
-    select: { id: true, status: true, userId: true, attendeeName: true },
-  });
-  if (!ticket) throw new SeatMoveError("TICKET_NOT_FOUND", "Ticket not found for this ticket type");
-  if (ticket.status !== "ACTIVE") throw new SeatMoveError("TICKET_NOT_MOVABLE", "Only a ticket that has not been used, cancelled or refunded can change seat");
-  const current = await tx.eventSeat.findFirst({ where: { ticketId: ticket.id } });
-  if (current && current.id === input.seatId) throw new SeatMoveError("SAME_SEAT", "The ticket already has this seat");
-  const target = await tx.eventSeat.findFirst({ where: { id: input.seatId, eventId: input.eventId, eventTicketTypeId: input.ticketTypeId } });
-  if (!target) throw new SeatMoveError("SEAT_NOT_FOUND", "Seat not found for this ticket type");
-  const claimed = await tx.$queryRaw<{ id: string }[]>`
-    UPDATE "event_seats" s SET "ticketId" = ${ticket.id}, "heldByReservationId" = NULL, "updatedAt" = ${input.now}
-     WHERE s."id" = ${target.id} AND ${freeSeatSql(input.now)}
- RETURNING s."id"`;
-  if (claimed.length === 0) throw new SeatMoveError("SEAT_TAKEN", "That seat is taken, held or off sale");
-  // Free the seat the ticket left (only if it still points at this ticket).
-  if (current) await tx.eventSeat.updateMany({ where: { id: current.id, ticketId: ticket.id }, data: { ticketId: null } });
-  const label = seatLabel(target);
-  await tx.$executeRaw`UPDATE "event_tickets" SET "seat_label" = ${label}, "updated_at" = ${input.now} WHERE "id" = ${ticket.id}`;
-  return { ticketId: ticket.id, userId: ticket.userId, label, previous: current ? seatLabel(current) : null };
 }

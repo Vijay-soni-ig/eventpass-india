@@ -32,6 +32,8 @@ const EventLanding = lazy(() => import("./pages/EventLanding"));
 const EventDetail = lazy(() => import("./pages/EventDetail"));
 const ParticipantPublicProfile = lazy(() => import("./pages/ParticipantPublicProfile"));
 const EventRegistration = lazy(() => import("./pages/EventRegistration"));
+const ChangeSeat = lazy(() => import("./pages/ChangeSeat"));
+const SeatsTogether = lazy(() => import("./pages/SeatsTogether"));
 const EventTicketCheckout = lazy(() => import("./pages/EventTicketCheckout"));
 const EventExhibit = lazy(() => import("./pages/EventExhibit"));
 const LegacyExhibitionRoute = lazy(() => import("./pages/LegacyExhibitionRoute"));
@@ -274,6 +276,8 @@ const App = () => (
                 <Route path="/my-tickets" element={<ProtectedRoute><MyTickets /></ProtectedRoute>} />
                 <Route path="/my-tickets/:ticketId" element={<ProtectedRoute><TicketDetail /></ProtectedRoute>} />
                 <Route path="/my-tickets/event/:ticketId" element={<ProtectedRoute><EventTicketDetail /></ProtectedRoute>} />
+                <Route path="/my-tickets/event/:ticketId/seat" element={<ProtectedRoute><ChangeSeat /></ProtectedRoute>} />
+                <Route path="/together/:token" element={<SeatsTogether />} />
                 <Route path="/my-tickets/orders/:orderId/invoice" element={<ProtectedRoute><TicketInvoicePage /></ProtectedRoute>} />
                 <Route path="/exhibitors" element={<ForExhibitors />} />
                 <Route path="/organizers" element={<Organizers />} />

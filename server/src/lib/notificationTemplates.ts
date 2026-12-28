@@ -489,7 +489,39 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
       const seat = stringValue(payload, "seatLabel", "a new seat");
       return {
         title: `Your seat for ${title} has changed`,
-        body: `The organizer moved your seat for ${title}. Your new seat: ${seat}. Your ticket and QR code are the same; the new seat is shown on your ticket.`,
+        body: payload.byHolder
+          ? `You changed your seat for ${title}. Your new seat: ${seat}. Your QR code is the same. If you saved or printed the ticket, download it again so it shows the new seat.`
+          : `The organizer moved your seat for ${title}. Your new seat: ${seat}. Your ticket and QR code are the same; the new seat is shown on your ticket.`,
+        actionUrl: stringValue(payload, "actionUrl", "/my-tickets"),
+      };
+    },
+  },
+  EVENT_SEAT_FRIEND_JOINED: {
+    key: "event-seat-friend-joined",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const friend = stringValue(payload, "friend", "A friend");
+      const seat = stringValue(payload, "seatLabel", "a seat");
+      const left = Number(stringValue(payload, "left", "0")) || 0;
+      return {
+        title: `${friend} has a ticket for ${title}`,
+        body: `${friend} bought ${seat} of the seats you keep together. ${left === 0 ? "Everyone has a ticket now." : `${left} ${left === 1 ? "seat is" : "seats are"} still waiting for your friends.`}`,
+        actionUrl: stringValue(payload, "actionUrl", "/my-tickets"),
+      };
+    },
+  },
+  EVENT_SEAT_GROUP_ENDED: {
+    key: "event-seat-group-ended",
+    version: 1,
+    channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => {
+      const title = stringValue(payload, "eventTitle", "your event");
+      const bought = Number(stringValue(payload, "bought", "0")) || 0;
+      return {
+        title: `The seats kept for your friends at ${title} are free again`,
+        body: `${bought === 0 ? "Nobody bought a seat in time" : `${bought} ${bought === 1 ? "seat was" : "seats were"} bought and ${bought === 1 ? "that ticket stays" : "those tickets stay"} valid`}. The time to pay for the other seats is over, so anyone can buy them now.`,
         actionUrl: stringValue(payload, "actionUrl", "/my-tickets"),
       };
     },

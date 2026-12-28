@@ -56,6 +56,9 @@ export function describeChoice(seats: MapSeat[], selected: string[]): string {
   return chosen.map(shortSeat).join(", ");
 }
 
+/** "Stalls B1, Stalls B2", for any seats that have a name. */
+export const seatRange = (seats: Array<Pick<MapSeat, "section" | "row" | "number">>) => seats.map(shortSeat).join(", ");
+
 /** "A:10, B:10, C:12" into rows of seats. Row names are up to 8 characters; each row holds 1 to 200 seats. */
 export function parseRowSpecs(text: string): { rows: Array<{ row: string; count: number }>; error: string | null } {
   const parts = text.split(",").map((part) => part.trim()).filter(Boolean);
@@ -156,6 +159,18 @@ export function seatsAround(seats: MapSeat[], seatId: string, count: number): st
   if (!run || run.length < count) return [];
   const start = Math.min(run.indexOf(seat), run.length - count);
   return run.slice(start, start + count).map((candidate) => candidate.id);
+}
+
+/**
+ * Who gets which of the chosen seats: a ticket whose own seat is among them keeps it, the others take the rest in the
+ * order of the map. Null until there is a seat for every ticket.
+ */
+export function assignSeats(tickets: Array<{ id: string; seatId: string | null }>, seats: MapSeat[], chosen: string[]): Array<{ ticketId: string; seatId: string }> | null {
+  if (chosen.length !== tickets.length) return null;
+  const keeps = new Set(tickets.flatMap((ticket) => (ticket.seatId && chosen.includes(ticket.seatId) ? [ticket.seatId] : [])));
+  const rest = seats.filter((seat) => chosen.includes(seat.id) && !keeps.has(seat.id)).map((seat) => seat.id);
+  const moves = tickets.map((ticket) => ({ ticketId: ticket.id, seatId: ticket.seatId && keeps.has(ticket.seatId) ? ticket.seatId : rest.shift() }));
+  return moves.every((move): move is { ticketId: string; seatId: string } => !!move.seatId) ? moves : null;
 }
 
 export interface SeatChoiceRules {
@@ -260,12 +275,16 @@ export interface SeatLayout extends StagePlace {
   sectionHeights: Record<string, SectionHeight>;
   obstacles: HallObstacle[];
   photos: SeatPhoto[];
-  /** Only the organizer gets this. */
+  /** Buyers may keep seats for friends who each pay for their own. */
+  friendBookingAllowed: boolean;
+  /** Only the organizer gets these. */
   plan?: SeatingPlan | null;
+  seatChangesAllowed?: boolean;
+  seatChangeCutoffHours?: number;
 }
 export const DEFAULT_SEAT_LAYOUT: SeatLayout = {
   stageLabel: "Stage", stageX: 350, stageY: 20, stageWidth: 300, stageHeight: 60,
-  seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {}, obstacles: [], photos: [],
+  seatViewEnabled: false, stageElevation: 1, stageWidthMetres: null, sectionHeights: {}, obstacles: [], photos: [], friendBookingAllowed: true,
 };
 
 export interface PlacedSeat extends MapSeat { px: number; py: number }

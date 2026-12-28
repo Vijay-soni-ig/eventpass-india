@@ -10,6 +10,7 @@ test("ticket inventory reads active reservations and paid orders in one snapshot
       return [{
         activeReservationQuantity: 3n,
         paidOrderQuantity: 13n,
+        groupKeptQuantity: 2n,
       }];
     },
   } as unknown as Parameters<typeof getTicketInventoryUsage>[0];
@@ -25,11 +26,13 @@ test("ticket inventory reads active reservations and paid orders in one snapshot
   assert.match(statements[0].sql, /event_ticket_reservations/);
   assert.match(statements[0].sql, /event_ticket_orders/);
   assert.match(statements[0].sql, /NOT EXISTS/);
+  assert.match(statements[0].sql, /event_seat_groups/);
 
   assert.deepEqual(usage, {
     activeReservationQuantity: 3,
     paidOrderQuantity: 13,
-    totalConsumedQuantity: 16,
+    groupKeptQuantity: 2,
+    totalConsumedQuantity: 18,
   });
 });
 
@@ -41,6 +44,7 @@ test("ticket inventory returns zero for unmapped sources without issuing separat
       return [{
         activeReservationQuantity: 0n,
         paidOrderQuantity: 0n,
+        groupKeptQuantity: 0n,
       }];
     },
   } as unknown as Parameters<typeof getTicketInventoryUsage>[0];
@@ -51,6 +55,7 @@ test("ticket inventory returns zero for unmapped sources without issuing separat
   assert.deepEqual(usage, {
     activeReservationQuantity: 0,
     paidOrderQuantity: 0,
+    groupKeptQuantity: 0,
     totalConsumedQuantity: 0,
   });
 });

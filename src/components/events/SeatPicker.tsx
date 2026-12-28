@@ -1,9 +1,9 @@
 import { lazy, Suspense, useMemo, useRef, useState } from "react";
-import { Accessibility, Eye, EyeOff, List, Map as MapIcon, TriangleAlert, X } from "lucide-react";
+import { Accessibility, Eye, EyeOff, List, Map as MapIcon, TriangleAlert, Users, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { usePublicSeats } from "@/hooks/usePublicSeats";
-import { bestSeats, chooseSeat, describeChoice, groupSeats, placeSeats, seatAriaLabel, shortSeat, type MapSeat, type PlacedSeat } from "@/lib/seatMap";
+import { bestSeats, chooseSeat, describeChoice, groupSeats, placeSeats, seatAriaLabel, shortSeat, type MapSeat, type PlacedSeat, type SeatLayout } from "@/lib/seatMap";
 import { seatTiers } from "@/lib/seatTiers";
 import { ticketPrice } from "@/lib/eventTicketBasket";
 import SeatCanvas from "@/components/events/SeatCanvas";
@@ -27,7 +27,7 @@ export interface PickableTicket extends SeatedTicket {
  * any section, and can look at the stage from a seat before taking it. The server decides who gets a seat; the map shows
  * what is free right now.
  */
-export default function SeatPicker({ eventId, tickets, selected, single = false, lost, returnTo, onChange }: {
+export default function SeatPicker({ eventId, tickets, selected, single = false, lost, returnTo, onChange, group, hall, friends }: {
   eventId: string;
   tickets: PickableTicket[];
   /** The chosen seats, in the order they were chosen. */
@@ -38,11 +38,19 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
   lost?: { text: string; count: number; seats: MapSeat[] } | null;
   returnTo: string;
   onChange: (seatIds: string[]) => void;
+  /** The link of a booking with friends; the seats kept for it can be chosen. */
+  group?: string;
+  /** Set when tickets that are paid already get another seat: their own view of the hall, and no word about prices. */
+  hall?: { data?: { seats: MapSeat[]; layout: SeatLayout }; isLoading: boolean; isError: boolean; refetch: () => unknown };
+  /** Keeps the chosen seats for friends who each pay for their own. */
+  friends?: { onStart: () => void; busy: boolean; note?: string };
 }) {
-  const { data, isLoading, isError, refetch } = usePublicSeats(eventId);
+  const publicSeats = usePublicSeats(hall ? undefined : eventId, group);
+  const { data, isLoading, isError, refetch } = hall ?? publicSeats;
   const [mode, setMode] = useState<"map" | "list">("map");
   const [tap, setTap] = useState<"choose" | "look">("choose");
-  const [want, setWant] = useState<number | null>(null);
+  // Someone who changes seats has as many tickets as seats, so a tap moves them all.
+  const [want, setWant] = useState<number | null>(hall ? selected.length || null : null);
   const [only, setOnly] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const [viewing, setViewing] = useState<string[] | null>(null);
@@ -66,7 +74,7 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
   const buyable = (typeId: string) => { const ticket = byId.get(typeId); return !!ticket && ticket.onSale && !ticket.soldOut && ticket.max > 0; };
   /** Seats the visitor is looking at: of any price, or only of the one they pressed. */
   const shown = (seat: MapSeat) => buyable(seat.ticketTypeId) && (only === null || only === seat.ticketTypeId);
-  const priceOf = (typeId: string) => { const ticket = byId.get(typeId); return ticket ? ticketPrice(Number(ticket.price), ticket.currency) : ""; };
+  const priceOf = (typeId: string) => { const ticket = byId.get(typeId); return ticket && !hall ? ticketPrice(Number(ticket.price), ticket.currency) : ""; };
   const priceNames = tickets.length > 1;
   const inView = seats.filter(shown);
   const available = inView.filter((seat) => seat.state === "available").length;
@@ -106,24 +114,24 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
     return `${tiers.get(seat.ticketTypeId)?.seat} hover:stroke-foreground`;
   };
   const textClass = (seat: PlacedSeat) => (chosen.has(seat.id) ? "fill-primary-foreground" : seat.state === "available" && shown(seat) ? "fill-foreground" : "fill-muted-foreground");
-  const label = (seat: MapSeat) => `${seatAriaLabel(seat, chosen.has(seat.id))}${byId.has(seat.ticketTypeId) ? `${priceNames ? `, ${byId.get(seat.ticketTypeId)!.name}` : ""}, ${priceOf(seat.ticketTypeId)}` : ""}`;
+  const label = (seat: MapSeat) => `${seatAriaLabel(seat, chosen.has(seat.id))}${byId.has(seat.ticketTypeId) ? `${priceNames ? `, ${byId.get(seat.ticketTypeId)!.name}` : ""}${hall ? "" : `, ${priceOf(seat.ticketTypeId)}`}` : ""}`;
   const listed = tickets.filter((ticket) => buyable(ticket.id) && (only === null || only === ticket.id));
 
   return (
     <section aria-label="Choose your seats" className={`space-y-4 rounded-xl border p-4 ${selected.length > 0 ? "border-primary ring-2 ring-primary/20" : ""}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="space-y-1">
-          <h2 className="font-semibold">Choose your seat{largest === 1 ? "" : "s"}</h2>
-          <p className="text-sm text-muted-foreground">{single ? "Your registration comes with one ticket. " : largest > 0 && !priceNames ? `Up to ${largest} in one order. ` : ""}{selected.length} chosen, {available} free.</p>
+          <h2 className="font-semibold">Choose your {hall ? "new " : ""}seat{largest === 1 ? "" : "s"}</h2>
+          <p className="text-sm text-muted-foreground">{hall ? "" : single ? "Your registration comes with one ticket. " : largest > 0 && !priceNames ? `Up to ${largest} in one order. ` : ""}{selected.length} chosen, {available} free.</p>
         </div>
         <Button type="button" size="sm" variant="outline" onClick={() => setMode(mode === "map" ? "list" : "map")}>
           {mode === "map" ? <><List className="mr-2 h-4 w-4" aria-hidden="true" />Use a simple list</> : <><MapIcon className="mr-2 h-4 w-4" aria-hidden="true" />Show the hall map</>}
         </Button>
       </div>
 
-      <SeatPrices tickets={tickets} tiers={tiers} free={free} onSale={(ticket) => byId.get(ticket.id)?.onSale ?? false} only={only} onOnly={setOnly} returnTo={returnTo} />
+      {!hall && <SeatPrices tickets={tickets} tiers={tiers} free={free} onSale={(ticket) => byId.get(ticket.id)?.onSale ?? false} only={only} onOnly={setOnly} returnTo={returnTo} />}
 
-      {!single && largest > 1 && (
+      {!hall && !single && largest > 1 && (
         <div role="group" aria-label="How many seats?" className="space-y-1.5">
           <p className="text-sm font-medium">How many seats?</p>
           <div className="flex flex-wrap gap-1.5">
@@ -155,8 +163,14 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
           </ul>
           <div className="flex flex-wrap gap-2">
             {canView && <Button type="button" variant="outline" size="sm" onClick={() => setViewing(selected)}><Eye className="mr-2 h-4 w-4" aria-hidden="true" />See the view from {selected.length === 1 ? "this seat" : "these seats"}</Button>}
-            <Button type="button" size="sm" variant="ghost" onClick={() => { select([]); setWant(null); }}>Clear my seats</Button>
+            {!hall && <Button type="button" size="sm" variant="ghost" onClick={() => { select([]); setWant(null); }}>Clear my seats</Button>}
           </div>
+          {friends && selected.length > 1 && data!.layout.friendBookingAllowed && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+              <p className="min-w-0 flex-1 basis-56"><span className="font-medium">Going with friends?</span> We keep these seats together and give you a link. Everyone pays for their own seat.{friends.note ? ` ${friends.note}` : ""}</p>
+              <Button type="button" size="sm" variant="outline" disabled={friends.busy} onClick={friends.onStart}><Users className="mr-2 h-4 w-4" aria-hidden="true" />{friends.busy ? "Keeping the seats..." : "Book with friends"}</Button>
+            </div>
+          )}
         </div>
       )}
       {limited.length > 0 && <p role="status" className="flex items-start gap-2 text-sm font-medium text-warning-ink"><EyeOff className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />Limited view of the stage from {describeChoice(seats, limited)}. Choose another seat if that matters to you.</p>}
@@ -168,7 +182,7 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
             <SeatViewDialog
               seats={placed} layout={data!.layout} seatIds={viewing} onClose={() => setViewing(null)}
               choice={viewing.length === 1 && !chosen.has(viewing[0]) ? {
-                label: (seat) => (seat.state === "available" && buyable(seat.ticketTypeId) ? `Choose this seat, ${priceOf(seat.ticketTypeId)}` : null),
+                label: (seat) => (seat.state === "available" && buyable(seat.ticketTypeId) ? `Choose this seat${hall ? "" : `, ${priceOf(seat.ticketTypeId)}`}` : null),
                 onChoose: (seat) => { choose(seat.id); setViewing(null); },
               } : undefined}
             />
@@ -191,7 +205,7 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
             seatClass={seatClass}
             textClass={textClass}
             seatLabel={label}
-            sectionNote={(section) => priceOf(section.ticketTypeId)}
+            sectionNote={hall ? undefined : (section) => priceOf(section.ticketTypeId)}
             isDisabled={(seat) => !looking && !chosen.has(seat.id) && (seat.state !== "available" || !shown(seat))}
             isPressed={(seat) => chosen.has(seat.id)}
             onSeatClick={(seat) => (looking ? setViewing([seat.id]) : choose(seat.id))}
@@ -200,7 +214,7 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
       ) : (
         listed.flatMap((ticket) => groupSeats(seats.filter((seat) => seat.ticketTypeId === ticket.id)).map((section) => (
           <div key={`${ticket.id} ${section.section}`} role="group" aria-label={priceNames ? `${section.section}, ${ticket.name}` : section.section} className="space-y-2">
-            <h3 className="text-sm font-semibold">{section.section}{priceNames ? ` · ${ticket.name}` : ""}, {priceOf(ticket.id)}</h3>
+            <h3 className="text-sm font-semibold">{section.section}{priceNames ? ` · ${ticket.name}` : ""}{hall ? "" : `, ${priceOf(ticket.id)}`}</h3>
             <div className="overflow-x-auto pb-2 pt-1">
               <div className="inline-grid gap-1.5">
                 {section.rows.map((row) => (
@@ -235,7 +249,8 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
 
       <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-label="Signs on the map">
         <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-primary" aria-hidden="true" />Your choice</li>
-        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-muted-foreground/25" aria-hidden="true" />Taken{only ? " or another price" : ""}</li>
+        {hall && <li className="flex items-center gap-1.5"><span className={`h-3 w-3 rounded border ${tiers.get(tickets[0]?.id)?.dot ?? ""}`} aria-hidden="true" />Free</li>}
+        <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded bg-muted-foreground/25" aria-hidden="true" />Taken{hall ? " or another ticket type" : only ? " or another price" : ""}</li>
         {seats.some((seat) => seat.accessible) && <li className="flex items-center gap-1.5">{mode === "map" ? <span className="h-3 w-3 rounded-full bg-info" aria-hidden="true" /> : <Accessibility className="h-3.5 w-3.5" aria-hidden="true" />}Wheelchair accessible</li>}
         {seats.some((seat) => seat.limitedView) && <li className="flex items-center gap-1.5">{mode === "map" ? <span className="h-3 w-3 rounded-full bg-warning" aria-hidden="true" /> : <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />}Limited view of the stage</li>}
         {mode === "map" && seats.some((seat) => seat.companionOf) && <li className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-success" aria-hidden="true" />Companion seat, sold with the wheelchair seat beside it</li>}
