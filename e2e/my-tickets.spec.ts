@@ -78,10 +78,16 @@ test.describe("My Tickets", () => {
       sessionStorage.setItem("exhibittix-email-reminder-dismissed", "1");
     }, token);
     let confirmed = false;
+    let throttled = false;
+    let codesSent = 0;
     const answer = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
     await page.route("**/api/event-tickets/mine", (route) => route.fulfill(answer({ tickets: [], hiddenUntilEmailConfirmed: confirmed ? 0 : 1 })));
     await page.route("**/api/event-tickets/11111111-1111-4111-8111-111111111111", (route) => route.fulfill(answer({ error: "Confirm your email address to see this ticket.", code: "EMAIL_NOT_CONFIRMED" }, 403)));
-    await page.route("**/api/auth/verify-email/send", (route) => route.fulfill(answer({ verified: false }, 202)));
+    await page.route("**/api/auth/verify-email/send", (route) => {
+      if (throttled) return route.fulfill(answer({ error: "We've just sent a code.", code: "EMAIL_CODE_THROTTLED" }, 429));
+      codesSent += 1;
+      return route.fulfill(answer({ verified: false }, 202));
+    });
     await page.route("**/api/auth/verify-email", (route) => { confirmed = true; return route.fulfill(answer({ verified: true, user: { ...user, emailVerified: true } })); });
 
     await page.goto("/my-tickets/event/11111111-1111-4111-8111-111111111111");
@@ -91,6 +97,16 @@ test.describe("My Tickets", () => {
     await expect(page.getByRole("heading", { name: "A ticket is waiting for you" })).toBeVisible();
     // The bar at the top was dismissed; the button brings it back with the code already sent.
     await expect(page.getByRole("region", { name: "Account reminder" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Confirm my email" }).click();
+    await expect(page.getByLabel("6-digit code")).toBeFocused();
+    // A second press sends no second code.
+    await page.getByRole("button", { name: "Confirm my email" }).click();
+    await expect(page.getByLabel("6-digit code")).toBeFocused();
+    expect(codesSent).toBe(1);
+
+    // After a reload the code that just went out can still be typed in.
+    throttled = true;
+    await page.reload();
     await page.getByRole("button", { name: "Confirm my email" }).click();
     await page.getByLabel("6-digit code").fill("123456");
     await page.getByRole("button", { name: "Confirm email", exact: true }).click();

@@ -188,8 +188,8 @@ export default function MyTickets() {
           {hidden > 0 && (
             <Alert variant="info" className="mb-6">
               <MailCheck className="h-4 w-4" aria-hidden="true" />
-              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
-                <span>{hidden === 1 ? "One more ticket is" : `${hidden} more tickets are`} waiting for you. Confirm your email address to see {hidden === 1 ? "it" : "them"} here.</span>
+              <AlertDescription className="space-y-3">
+                <p>{hidden === 1 ? "One more ticket is" : `${hidden} more tickets are`} waiting for you. Confirm your email address to see {hidden === 1 ? "it" : "them"} here.</p>
                 <Button size="sm" variant="outline" onClick={startEmailConfirmation}>Confirm my email</Button>
               </AlertDescription>
             </Alert>

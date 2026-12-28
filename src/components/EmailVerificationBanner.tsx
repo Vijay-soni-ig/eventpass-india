@@ -13,7 +13,7 @@ const DISMISS_KEY = "exhibittix-email-reminder-dismissed";
 
 /**
  * Asks people who signed up with a password to confirm their email, so ticket, refund and event
- * notices reach a real inbox. It is only a reminder: nothing is blocked while it shows.
+ * notices reach a real inbox. Only tickets that someone else sent to the address wait for it.
  *
  * It can be dismissed for the rest of the visit; My tickets brings it back when a ticket waits for it. It publishes its height as `--app-banner-h` so the
  * full-height dashboard can shrink by the same amount: without that the page was taller than the
@@ -64,28 +64,54 @@ export function EmailVerificationBanner() {
     setDismissed(true);
   };
 
+  const finish = (confirmed: AppUser) => {
+    replaceUser(confirmed);
+    // Tickets that waited for this show now.
+    void queryClient.invalidateQueries({ queryKey: ["event-tickets"] });
+    void queryClient.invalidateQueries({ queryKey: ["event-ticket"] });
+    // The bar goes away with the keyboard focus in it, so the focus moves to the page.
+    const heading = document.querySelector<HTMLElement>("h1");
+    heading?.setAttribute("tabindex", "-1");
+    heading?.focus({ preventScroll: true });
+    toast.success("Email confirmed. Thank you.");
+  };
+
   const send = async () => {
     setBusy(true);
     setError(null);
     try {
-      await api.post("/api/auth/verify-email/send");
+      const { verified } = await api.post<{ verified: boolean }>("/api/auth/verify-email/send");
+      // Confirmed in another tab meanwhile: no code was sent.
+      if (verified) return finish((await api.get<{ user: AppUser }>("/api/auth/me")).user);
       setStep("code");
       toast.success("We sent a 6-digit code to your email.");
     } catch (err) {
+      // A code went out a moment ago, before the page was reloaded for example. It still works.
+      if (err instanceof ApiError && err.body?.code === "EMAIL_CODE_THROTTLED") setStep("code");
       setError(err instanceof ApiError ? err.message : "We couldn't send a code. Please try again.");
     } finally {
       setBusy(false);
     }
   };
 
-  const asked = useRef(send);
-  asked.current = send;
+  const ask = () => {
+    if (busy) return;
+    try {
+      sessionStorage.removeItem(DISMISS_KEY);
+    } catch {
+      /* private mode: nothing was stored */
+    }
+    setDismissed(false);
+    window.scrollTo({ top: 0 });
+    const field = ref.current?.querySelector("input");
+    if (field) field.focus();
+    else if (step === "code") return;
+    else void send();
+  };
+  const latestAsk = useRef(ask);
+  latestAsk.current = ask;
   useEffect(() => {
-    const open = () => {
-      setDismissed(false);
-      window.scrollTo({ top: 0 });
-      void asked.current();
-    };
+    const open = () => latestAsk.current();
     window.addEventListener(CONFIRM_EMAIL_EVENT, open);
     return () => window.removeEventListener(CONFIRM_EMAIL_EVENT, open);
   }, []);
@@ -98,11 +124,7 @@ export function EmailVerificationBanner() {
     setError(null);
     try {
       const res = await api.post<{ user: AppUser }>("/api/auth/verify-email", { code: code.trim() });
-      replaceUser(res.user);
-      // Tickets that waited for this show now.
-      void queryClient.invalidateQueries({ queryKey: ["event-tickets"] });
-      void queryClient.invalidateQueries({ queryKey: ["event-ticket"] });
-      toast.success("Email confirmed. Thank you.");
+      finish(res.user);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "That didn't work. Please try again.");
     } finally {
