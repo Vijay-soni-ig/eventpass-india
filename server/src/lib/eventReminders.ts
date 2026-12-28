@@ -136,11 +136,17 @@ function placeText(event: ReminderEvent): string {
   return place ? ` at ${place}` : "";
 }
 
-export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTicket: boolean) {
+/**
+ * `hidden`: the only tickets are ones that stay hidden until the account's address is confirmed (lib/unprovenEmail.ts).
+ * The reminder also shows in the app, so it must not carry the link to join.
+ */
+export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTicket: boolean, hidden = false) {
   const when = whenText(event);
   // Every recipient holds a paid ticket or a confirmed seat, so each may have the link.
   const joinLine = event.attendanceMode !== "IN_PERSON" && event.onlineJoinUrl ? ` Join online: ${event.onlineJoinUrl}` : "";
-  const ticketLine = (hasTicket ? " Your ticket is in My Tickets." : "") + joinLine;
+  const ticketLine = hidden
+    ? ` Your ticket came by email. Confirm your email address on ExhibitTix to also see it${joinLine ? " and the link to join" : ""} in My Tickets.`
+    : (hasTicket ? " Your ticket is in My Tickets." : "") + joinLine;
   if (kind === "DAY_BEFORE") {
     return {
       title: `Tomorrow: ${event.title}`,
@@ -156,15 +162,20 @@ export function reminderContent(kind: ReminderKind, event: ReminderEvent, hasTic
 }
 
 /** People who hold a paid ticket or a confirmed seat for the event, with whether they have a ticket to show. */
-async function listReminderRecipients(eventId: string): Promise<Map<string, { hasTicket: boolean }>> {
+async function listReminderRecipients(eventId: string): Promise<Map<string, { hasTicket: boolean; hidden?: boolean }>> {
   const [orders, registrations] = await Promise.all([
     // Whoever holds a live ticket now: a ticket moved to someone else reminds the new holder, and a cancelled or refunded one reminds nobody.
-    prisma.eventTicket.findMany({ where: { eventId, status: { in: ["ACTIVE", "USED"] } }, select: { userId: true }, distinct: ["userId"] }),
+    prisma.eventTicket.findMany({ where: { eventId, status: { in: ["ACTIVE", "USED"] } }, select: { userId: true, user: { select: { emailVerifiedAt: true, guestSince: true } }, eventTicketOrder: { select: { userId: true, counterSale: { select: { id: true } } } } } }),
     prisma.eventRegistration.findMany({ where: { eventId, status: "CONFIRMED", userId: { not: null } }, select: { userId: true }, distinct: ["userId"] }),
   ]);
-  const recipients = new Map<string, { hasTicket: boolean }>();
+  const recipients = new Map<string, { hasTicket: boolean; hidden?: boolean }>();
   for (const row of registrations) if (row.userId) recipients.set(row.userId, { hasTicket: false });
-  for (const row of orders) recipients.set(row.userId, { hasTicket: true });
+  for (const row of orders) {
+    // An account that a counter made has no reader but the address itself until someone opens it from there.
+    const readable = row.user.emailVerifiedAt !== null || row.user.guestSince !== null || (row.eventTicketOrder.userId === row.userId && !row.eventTicketOrder.counterSale);
+    const known = recipients.get(row.userId);
+    recipients.set(row.userId, { hasTicket: true, hidden: !readable && (!known || known.hidden === true) });
+  }
   return recipients;
 }
 
@@ -174,8 +185,8 @@ async function sendReminder(kind: ReminderKind, event: ReminderEvent): Promise<n
   if (claimed.count === 0) return 0;
   try {
     const recipients = await listReminderRecipients(event.id);
-    for (const [userId, { hasTicket }] of recipients) {
-      const content = reminderContent(kind, event, hasTicket);
+    for (const [userId, { hasTicket, hidden }] of recipients) {
+      const content = reminderContent(kind, event, hasTicket, hidden);
       await enqueueNotificationIntent({
         eventKey: `event-reminder:${kind}:${event.id}`,
         idempotencyKey: `event-reminder:${kind}:${event.id}:${userId}`,

@@ -17,6 +17,8 @@ export const MIN_GROUP_SEATS = 2;
 export const MAX_GROUP_SEATS = 10;
 /** Until someone in the group has paid. Holding seats costs nothing before that, so it is short. */
 export const FIRST_PAYMENT_MINUTES = 15;
+/** Checkouts that nobody finishes can stretch the time before the first payment to this, counted from the start. */
+export const LONGEST_UNPAID_MINUTES = 30;
 /** Counted from the start, once someone has paid. */
 export const KEEP_MINUTES = 120;
 /** With less time than this before sales end nobody could finish. */
@@ -98,9 +100,15 @@ export async function startSeatGroup(input: { eventId: string; userId: string; s
   return group;
 }
 
-/** Someone with the link is at the checkout, so the group stays open at least as long as their order is held. */
+/**
+ * Someone with the link is at the checkout, so the group stays open as long as their order is held, but one unpaid order
+ * after another keeps nobody's seats for longer than LONGEST_UNPAID_MINUTES. Once someone has paid, the time is the full one already.
+ */
 export async function keepGroupForOrder(tx: Tx, groupId: string, until: Date) {
-  await tx.$executeRaw`UPDATE "event_seat_groups" SET "expiresAt" = LEAST("keepUntil", GREATEST("expiresAt", ${until})) WHERE "id" = ${groupId} AND "endedAt" IS NULL`;
+  const { createdAt, expiresAt, keepUntil, endedAt } = await tx.eventSeatGroup.findUniqueOrThrow({ where: { id: groupId } });
+  if (endedAt) return;
+  const next = new Date(Math.min(keepUntil.getTime(), until.getTime(), createdAt.getTime() + minutes(LONGEST_UNPAID_MINUTES)));
+  if (next > expiresAt) await tx.eventSeatGroup.updateMany({ where: { id: groupId, endedAt: null, expiresAt: { lt: next } }, data: { expiresAt: next } });
 }
 
 /** A buyer sent the reference of a direct payment. That counts as paying, so their friends get the full time. */

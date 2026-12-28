@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
+import { hashEmailCode } from "../src/lib/emailLoginCode";
+import { runEventReminderTick } from "../src/lib/eventReminders";
 import { prisma } from "../src/lib/prisma";
 import { counterTicketHolder, isUndeliverableEmail } from "../src/lib/counterHolder";
 import { undoCounterSale } from "../src/lib/counterSales";
@@ -175,8 +177,28 @@ test("the confirmation goes to the buyer, who opens the account by email and fin
   const kept = await prisma.user.findUniqueOrThrow({ where: { id: buyer.id } });
   assert.equal(kept.fullName, "Counter buyer");
   assert.equal(kept.guestSince, null);
-  const mine = await call("GET", "/api/event-tickets/mine", 200, undefined, buyer.token);
-  assert.match(JSON.stringify(mine), new RegExp(known.tickets[0].id));
+
+  // That account was opened with a password, which doesn't prove whose address it is: the ticket shows once it is confirmed.
+  const ticketId = known.tickets[0].id;
+  const places = ["/api/event-tickets/mine", "/api/event-ticket-orders/mine", "/api/event-ticket-reservations/mine", "/api/auth/data-export"];
+  const seen = async (path: string) => JSON.stringify(await call("GET", path, 200, undefined, buyer.token)).includes(show);
+  for (const path of places) assert.equal(await seen(path), false, path);
+  for (const path of ["", "/pdf", "/seat"]) assert.equal((await call("GET", `/api/event-tickets/${ticketId}${path}`, 403, undefined, buyer.token)).code, "EMAIL_NOT_CONFIRMED", path);
+  assert.equal((await call("POST", `/api/event-tickets/${ticketId}/transfer`, 403, { email: mail("seller") }, buyer.token)).code, "EMAIL_NOT_CONFIRMED");
+  assert.equal((await call<{ hiddenUntilEmailConfirmed: number }>("GET", "/api/event-tickets/mine", 200, undefined, buyer.token)).hiddenUntilEmailConfirmed, 1, "but the page can say that one waits");
+  const notice = await prisma.notificationIntent.findFirstOrThrow({ where: { event_type: "EVENT_TICKETS_CONFIRMED", payload: { path: ["userId"], equals: buyer.id } } });
+  assert.match(JSON.stringify(notice.payload), /confirm this email address/);
+  // Confirming another address instead would open them just the same.
+  const mine = mail("mine-now");
+  await prisma.emailLoginCode.create({ data: { email: mine, codeHash: hashEmailCode(mine, "123456"), expiresAt: new Date(Date.now() + 600_000) } });
+  const move = { newEmail: mine, password: "TestPassword123!" };
+  assert.equal((await call("POST", "/api/auth/change-email/send", 409, move, buyer.token)).code, "EMAIL_NOT_CONFIRMED");
+  assert.equal((await call("POST", "/api/auth/change-email", 409, { ...move, code: "123456" }, buyer.token)).code, "EMAIL_NOT_CONFIRMED");
+  await prisma.user.update({ where: { id: buyer.id }, data: { emailVerifiedAt: new Date() } });
+  for (const path of places) assert.equal(await seen(path), true, path);
+  assert.equal((await call<{ hiddenUntilEmailConfirmed: number }>("GET", "/api/event-tickets/mine", 200, undefined, buyer.token)).hiddenUntilEmailConfirmed, 0);
+  await call("GET", `/api/event-tickets/${ticketId}`, 200, undefined, buyer.token);
+  await prisma.user.update({ where: { id: buyer.id }, data: { emailVerifiedAt: null } });
 });
 
 test("without an email address the ticket still works, and nobody can take the shared account", async () => {
@@ -189,6 +211,9 @@ test("without an email address the ticket still works, and nobody can take the s
   assert.equal(await prisma.notificationDelivery.count({ where: { recipient_user_id: holder.id, channel: "EMAIL", status: "DELIVERED" } }), 0);
   assert.equal((await raw("POST", "/api/auth/signup", { email: holder.email, password: "TestPassword123!", fullName: "Nobody", userType: "visitor" }, "", { "X-Test-Rate-Limit-Key": `invalid-${ts}` })).status, 400);
   await refuse(400, null, paid(show, entry, { attendeeEmail: holder.email }));
+  // Asking for a sign-in code for it answers like any address, but there is no code.
+  await call("POST", "/api/auth/email-code", 202, { email: holder.email }, "", { "X-Test-Rate-Limit-Key": `invalid-code-${ts}` });
+  assert.equal(await prisma.emailLoginCode.count({ where: { email: holder.email } }), 0);
   // Another organizer's walk-in buyers are somebody else.
   const theirs = await prisma.$transaction((tx) => counterTicketHolder(tx, { organizerId: other.organizerId, email: null, name: "X", phone: null, passwordHash: "x" }));
   assert.notEqual(theirs.id, holder.id);
@@ -377,6 +402,76 @@ test("a counter payment is refunded from Payments too, without a gateway", async
   assert.equal(after.returned, 400);
   assert.ok(after.tickets.every((ticket) => ticket.status === "REFUNDED" && ticket.qrImage === null));
   await undo(sale, 409);
+});
+
+test("a refund that was written down but not finished is finished by trying again", async () => {
+  const sale = await sell(paid(show, entry, {}, { unitPrice: 200 }));
+  const idempotencyKey = crypto.randomUUID();
+  await prisma.refund.create({ data: { paymentId: sale.paymentId!, amount: 200, status: "PROCESSING", reason: "CUSTOMER_REQUEST", idempotencyKey, provider: "organizer_counter", requestedByUserId: owner.id } });
+  const again = () => raw("POST", `/api/organizer/payments/${sale.paymentId}/refund`, { reason: "CUSTOMER_REQUEST", idempotencyKey });
+  const answers = await Promise.all([again(), again()]);
+  for (const answer of answers) assert.ok(answer.ok, await answer.clone().text());
+  assert.deepEqual(await prisma.refund.findMany({ where: { paymentId: sale.paymentId! }, select: { status: true } }), [{ status: "SUCCEEDED" }]);
+  const after = (await call<{ sale: Sale }>("GET", `${COUNTER}/${sale.id}`, 200)).sale;
+  assert.deepEqual([after.returned, after.tickets[0].status], [200, "REFUNDED"]);
+});
+
+test("the counter can't be used to fill an inbox", async () => {
+  const event = await makeEvent({ title: `Many mails ${ts}` });
+  const type = await makeType(event, "Pass", 100, 100);
+  const email = mail("flooded");
+  for (let i = 0; i < 20; i += 1) await sell(guest(event, type, { attendeeEmail: email }));
+  await refuse(409, "TOO_MANY_FOR_ADDRESS", guest(event, type, { attendeeEmail: email.toUpperCase() }));
+  await refuse(409, "TOO_MANY_FOR_ADDRESS", paid(event, type, { attendeeEmail: email }));
+  await sell(guest(event, type));
+  await sell(guest(event, type, { attendeeEmail: mail("somebody") }));
+  await prisma.eventCounterSale.updateMany({ where: { eventId: event }, data: { createdAt: new Date(Date.now() - 25 * 60 * 60_000) } });
+  await sell(guest(event, type, { attendeeEmail: email }));
+});
+
+test("a sale and a change of the buyer's address at the same moment: the ticket never goes along to the new address", async () => {
+  for (let i = 0; i < 5; i += 1) {
+    const old = await signup(`racer${i}`);
+    const next = mail(`racer-new${i}`);
+    await prisma.emailLoginCode.create({ data: { email: next, codeHash: hashEmailCode(next, "123456"), expiresAt: new Date(Date.now() + 600_000) } });
+    const [sale, moved] = await Promise.all([
+      sell(guest(show, entry, { attendeeEmail: mail(`racer${i}`) })),
+      raw("POST", "/api/auth/change-email", { newEmail: next, password: "TestPassword123!", code: "123456" }, old.token),
+    ]);
+    const holder = (await prisma.eventTicket.findUniqueOrThrow({ where: { id: sale.tickets[0].id }, include: { user: true } })).user;
+    assert.equal(holder.email, mail(`racer${i}`), `address change answered ${moved.status}`);
+    assert.equal(holder.emailVerifiedAt, null);
+  }
+});
+
+test("a reminder in the app doesn't give the link to join to an account with an unconfirmed address", async () => {
+  const event = await makeEvent({ title: `Online ${ts}` });
+  await prisma.event.update({ where: { id: event }, data: { attendanceMode: "ONLINE", onlineJoinUrl: "https://meet.example.com/secret", startTime: "10:00", startDate: new Date("2027-06-10T00:00:00Z"), endDate: new Date("2027-06-10T00:00:00Z") } });
+  const type = await makeType(event, "Online");
+  await signup("squatter");
+  await sell(guest(event, type, { attendeeEmail: mail("squatter") }));
+  await sell(guest(event, type, { attendeeEmail: mail("realbuyer") }));
+  await runEventReminderTick(new Date("2027-06-09T13:00:00Z"), 500);
+  const sent = await prisma.notificationIntent.findMany({ where: { entity_id: event, event_type: "EVENT_REMINDER_DAY_BEFORE" } });
+  const users = await prisma.user.findMany({ where: { email: { in: [mail("squatter"), mail("realbuyer")] } } });
+  const textFor = (who: string) => String((sent.find((row) => (row.payload as { userId: string }).userId === users.find((user) => user.email === mail(who))!.id)!.payload as { message: string }).message);
+  assert.doesNotMatch(textFor("squatter"), /meet\.example/);
+  assert.match(textFor("squatter"), /Confirm your email address/);
+  assert.match(textFor("realbuyer"), /meet\.example/, "a guest account can only be opened from the address itself");
+});
+
+test("the phone number in the hall is only for those who see the bookings", async () => {
+  const event = await makeEvent({ title: `Phones ${ts}` });
+  const type = await makeType(event, "Hall");
+  await makeSeats(type, "Stalls", "A", 2);
+  const { id } = await seat(event, "A", 1);
+  await sell(paid(event, type, { attendeePhone: "+919800000000" }, { seatIds: [id] }));
+  const url = `${SCAN}/hall/seat?eventId=${event}&seatId=${id}`;
+  type Answer = { ticket: { attendeeName: string; attendeePhone: string | null } };
+  const asSeller = (await call<Answer>("GET", url, 200, undefined, team.seller.token)).ticket;
+  const asScanner = (await call<Answer>("GET", url, 200, undefined, team.scanner.token)).ticket;
+  assert.deepEqual([asSeller.attendeePhone, asScanner.attendeePhone], ["+919800000000", null]);
+  assert.equal(asScanner.attendeeName, asSeller.attendeeName);
 });
 
 test("the counter is closed when the event is not on", async () => {

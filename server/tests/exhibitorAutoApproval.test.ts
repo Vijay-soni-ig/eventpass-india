@@ -143,3 +143,21 @@ test("on: at the plan's exhibitor limit the application stays waiting instead of
   assert.equal(applied.body.participation.status, "applied");
   assert.equal(applied.body.autoApproved, false);
 });
+
+test("on: an exhibitor the organizer cancelled and who applies again waits for the organizer", async () => {
+  const ts = Date.now();
+  const org = await bootstrapOrganizer(baseUrl, "autoappr-again", ts);
+  organizerIds.push(org.organizerId);
+  await setSubscription(org.organizerId, "enterprise", "active");
+  const exhibitor = await verifiedExhibitor(org.token, org.firstExhibitionId, "autoappr-again-ex", ts);
+  const second = await createExhibition(baseUrl, org.token, `Auto approval again ${ts}`);
+  const exhibitionId = second.body.exhibition.id as string;
+  await setAutoApproval(org.token, exhibitionId, true);
+  const first = await applyTo(exhibitor.token, exhibitionId);
+  assert.equal(first.body.autoApproved, true);
+  await prisma.exhibitionExhibitor.update({ where: { id: first.body.participation.id }, data: { status: "cancelled" } });
+  const again = await applyTo(exhibitor.token, exhibitionId);
+  assert.equal(again.status, 201, JSON.stringify(again.body));
+  assert.equal(again.body.autoApproved, false);
+  assert.equal(again.body.participation.status, "applied");
+});

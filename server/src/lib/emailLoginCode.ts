@@ -1,5 +1,6 @@
 import { createHmac, randomInt, timingSafeEqual } from "crypto";
 import { prisma } from "./prisma";
+import { isUndeliverableEmail } from "./counterHolder";
 import { sendEmailToAddress } from "./notificationProviders";
 
 // Guest ticket checkout (UX review P1 #2, product decision 2026-12-02): a visitor proves they
@@ -32,6 +33,9 @@ export type RequestCodeResult = { sent: true } | { sent: false; reason: "throttl
  * exists, so the endpoint can't be used to discover accounts.
  */
 export async function requestEmailLoginCode(email: string, purpose: "login" | "change_email" = "login"): Promise<RequestCodeResult> {
+  // Nobody can read mail there, so whoever asks is guessing: these are the accounts that hold tickets sold without an address.
+  // Answered like any other address, but no code exists.
+  if (isUndeliverableEmail(email)) return { sent: true };
   const now = Date.now();
   const recent = await prisma.emailLoginCode.findMany({
     where: { email, createdAt: { gt: new Date(now - 60 * 60 * 1000) } },
@@ -68,6 +72,7 @@ export type VerifyCodeResult = { ok: true } | { ok: false; reason: "invalid" | "
 
 /** Checks and consumes the newest code for this address. Single-use, even under concurrent calls. */
 export async function verifyEmailLoginCode(email: string, code: string): Promise<VerifyCodeResult> {
+  if (isUndeliverableEmail(email)) return { ok: false, reason: "expired" };
   const record = await prisma.emailLoginCode.findFirst({
     where: { email, usedAt: null },
     orderBy: { createdAt: "desc" },

@@ -49,6 +49,7 @@ test("what an event page reads has the event page budget; search and lists keep 
   }
   assert.equal(limiterOf(route("publicEventSessions.ts"), "/events/:id/sessions"), "eventPageRateLimit");
   assert.match(main, /const publicEventTicketsRateLimit = eventPageRateLimit;/);
+  assert.equal(limiterOf(main, "/events/:id/seats"), "seatMapRateLimit");
   assert.equal(limiterOf(main, "/discover"), "publicSearchRateLimit");
   assert.equal(limiterOf(main, "/events"), "eventListRateLimit");
   assert.equal(limiterOf(main, "/exhibitions"), "publicReadRateLimit");
@@ -61,8 +62,8 @@ test("only a first short list without a search counts as suggestions", async () 
   try {
     const { port } = server.address() as AddressInfo;
     const limitOf = async (query: string) => Number((await fetch(`http://127.0.0.1:${port}/events${query}`)).headers.get("ratelimit-limit"));
-    for (const query of ["?limit=6", "?limit=4&page=1&categoryId=x"]) assert.ok((await limitOf(query)) >= EVENT_PAGE_REQUEST_LIMIT, query);
-    for (const query of ["", "?limit=7", "?limit=50", "?limit=6&page=2", "?limit=6&q=expo", "?limit=6&limit=50"]) assert.equal(await limitOf(query), resolvePublicRequestLimit(), query);
+    for (const query of ["?limit=6", "?limit=4&page=1&categoryId=x", "?exhibitorEligible=true&sort=soonest&when=upcoming&limit=6"]) assert.ok((await limitOf(query)) >= EVENT_PAGE_REQUEST_LIMIT, query);
+    for (const query of ["", "?limit=7", "?limit=50", "?limit=6&page=2", "?limit=6&q=expo", "?limit=6&city=Pune", "?limit=6&sort=newest", "?limit=6&limit=50"]) assert.equal(await limitOf(query), resolvePublicRequestLimit(), query);
   } finally {
     await new Promise((resolve) => server.close(resolve));
   }

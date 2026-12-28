@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
+import { emailProven } from "../lib/unprovenEmail";
 import { gatewayRefusal } from "../lib/paymentAccounts";
 import { isManagedCollection } from "../lib/organizerLedger";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
@@ -91,7 +92,7 @@ router.get("/mine", async (req, res) => {
   const now = new Date();
   await prisma.eventTicketReservation.updateMany({ where: { userId: req.user!.id, status: "ACTIVE", expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
   const reservations = await prisma.eventTicketReservation.findMany({
-    where: { userId: req.user!.id },
+    where: { userId: req.user!.id, ...(emailProven(req.user!) ? {} : { NOT: { order: { is: { counterSale: { isNot: null } } } } }) },
     include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: { select: { id: true, name: true, price: true, currency: true } } },
     orderBy: { createdAt: "desc" },
   });

@@ -11,18 +11,20 @@ export const MAX_PDF_ATTACHMENTS = 10;
  * order, so a repeated webhook or retry never sends a second confirmation.
  */
 export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, orderId: string): Promise<void> {
-  const tickets = await tx.$queryRawUnsafe<Array<{ id: string; userId: string; eventId: string; eventTitle: string; seatLabel: string | null; guest: boolean }>>(
-    `SELECT t."id", t."user_id" AS "userId", t."event_id" AS "eventId", e."title" AS "eventTitle", t."seat_label" AS "seatLabel", u."guestSince" IS NOT NULL AS "guest"
+  const tickets = await tx.$queryRawUnsafe<Array<{ id: string; userId: string; eventId: string; eventTitle: string; seatLabel: string | null; guest: boolean; hidden: boolean }>>(
+    `SELECT t."id", t."user_id" AS "userId", t."event_id" AS "eventId", e."title" AS "eventTitle", t."seat_label" AS "seatLabel", u."guestSince" IS NOT NULL AS "guest",
+            u."emailVerifiedAt" IS NULL AND EXISTS (SELECT 1 FROM "event_counter_sales" s WHERE s."orderId" = t."event_ticket_order_id") AS "hidden"
        FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id" JOIN "users" u ON u."id" = t."user_id"
       WHERE t."event_ticket_order_id" = $1
       ORDER BY t."created_at" ASC, t."id" ASC`,
     orderId,
   );
   if (tickets.length === 0) return;
-  const { userId, eventId, eventTitle, guest } = tickets[0];
+  const { userId, eventId, eventTitle, guest, hidden } = tickets[0];
   const many = tickets.length > 1;
   const seats = tickets.map((ticket) => ticket.seatLabel).filter((label): label is string => Boolean(label));
-  const seatText = seats.length > 0 ? ` Your ${seats.length === 1 ? "seat" : "seats"}: ${seats.join("; ")}.` : "";
+  // The same words go to the app, where whoever opened the account reads them. The seat is in the attached PDF.
+  const seatText = !hidden && seats.length > 0 ? ` Your ${seats.length === 1 ? "seat" : "seats"}: ${seats.join("; ")}.` : "";
   await enqueueNotificationIntent(
     {
       eventKey: `event-tickets-confirmed:${orderId}`,
@@ -41,8 +43,11 @@ export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, or
           (guest
             // Bought at the counter by someone who has never opened an account here.
             ? `To also see ${many ? "them" : "it"} online, choose "Forgot password" on ExhibitTix with this email address and set a password.`
+            : hidden
+            // Sold at the counter to an address that already has an account, which nobody has confirmed (lib/unprovenEmail.ts).
+            ? `To also see ${many ? "them" : "it"} in My tickets, sign in to ExhibitTix and confirm this email address.`
             : `You can also open ${many ? "them" : "it"} any time in My tickets.`),
-        actionUrl: guest ? "/forgot-password" : many ? "/my-tickets" : `/my-tickets/event/${tickets[0].id}`,
+        actionUrl: guest ? "/forgot-password" : many || hidden ? "/my-tickets" : `/my-tickets/event/${tickets[0].id}`,
       },
     },
     tx,

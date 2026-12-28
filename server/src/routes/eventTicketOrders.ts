@@ -22,6 +22,7 @@ import { buildTicketInvoice } from "../lib/ticketInvoice";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 /** Provider recorded on a ₹0 payment: no gateway is involved. Refunds and event cancellation already skip it. */
+import { ownOrders } from "../lib/unprovenEmail";
 import { keepGroupForOrder, keepGroupsOfReservations, openGroupId } from "../lib/seatGroups";
 
 const router = Router();
@@ -754,7 +755,7 @@ router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, r
 });
 
 router.get("/mine", async (req, res) => {
-  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id }, include: { payment: true, event: { select: { id: true, title: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
+  const orders = await prisma.eventTicketOrder.findMany({ where: { userId: req.user!.id, ...ownOrders(req.user!) }, include: { payment: true, event: { select: { id: true, title: true } }, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } }, orderBy: { createdAt: "desc" } });
   res.json({ orders: orders.map(buyerOrder) });
 });
 
@@ -765,7 +766,7 @@ router.get("/mine", async (req, res) => {
  */
 router.get("/:orderId/invoice", async (req, res) => {
   const order = await prisma.eventTicketOrder.findFirst({
-    where: { id: req.params.orderId, userId: req.user!.id },
+    where: { id: req.params.orderId, userId: req.user!.id, ...ownOrders(req.user!) },
     include: {
       payment: { include: { pricingVersion: { select: { taxPercent: true } } } },
       reservations: { include: { eventTicketType: { select: { name: true } } }, orderBy: { id: "asc" } },

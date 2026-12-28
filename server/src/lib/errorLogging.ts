@@ -32,3 +32,6 @@ export function buildErrorLog(context: ErrorLogContext, isProduction: boolean): 
     stack: context.stack,
   };
 }
+
+/** Links that open something by themselves (a group's kept seats, a team invitation, a stall pass) are not written to the log. */
+export const loggedPath = (path: string) => path.replace(/^(\/api\/(?:seat-groups|team-invitations|bookings\/stalls\/pass)\/)[^/]+/, "$1:token");

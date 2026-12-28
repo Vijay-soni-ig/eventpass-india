@@ -122,6 +122,7 @@ test("the ticket shows its holder where the seat is, and nobody else", async () 
 
   // A ticket given away is no longer the buyer's own seat, and the friend sees only theirs.
   await prisma.eventTicket.update({ where: { id: second.id }, data: { userId: visitors[1].id } });
+  await prisma.user.update({ where: { id: visitors[1].id }, data: { emailVerifiedAt: new Date() } });
   assert.deepEqual((await call<Answer>("GET", `/api/event-tickets/${first.id}/seat`, 200, undefined, visitors[0].token)).seat!.alsoMine, []);
   assert.deepEqual((await call<Answer>("GET", `/api/event-tickets/${second.id}/seat`, 200, undefined, visitors[1].token)).seat!.alsoMine, []);
   // A ticket that no longer counts has no seat.

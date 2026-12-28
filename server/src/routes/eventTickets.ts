@@ -169,6 +169,9 @@ router.get("/seat-map", async (req, res) => {
 
 const metres = (min: number, max: number) => z.number().finite().min(min).max(max);
 
+/** More names than this and the ones without a seat are dropped. */
+const MAX_SECTION_HEIGHTS = 100;
+
 /** Every part can be saved on its own, so two people working on one hall do not undo each other. */
 const seatLayoutSchema = z.object({
   eventId: z.string().uuid(),
@@ -224,9 +227,15 @@ router.put("/seat-layout", seatMapMutationRateLimit, async (req, res) => {
     }
     // The Event row is locked, so the heights read here cannot change before they are written back.
     const current = sectionHeights ? await tx.eventSeatLayout.findUnique({ where: { eventId }, select: { sectionHeights: true } }) : null;
+    let heights = { ...(current?.sectionHeights as Prisma.JsonObject | undefined), ...sectionHeights };
+    if (Object.keys(heights).length > MAX_SECTION_HEIGHTS) {
+      // Every open seat map carries this list, so names that are not in the hall (any more) don't pile up in it.
+      const sections = new Set((await tx.eventSeat.findMany({ where: { eventId }, distinct: ["section"], select: { section: true } })).map((seat) => seat.section));
+      heights = Object.fromEntries(Object.entries(heights).filter(([name]) => sections.has(name)));
+    }
     const data = {
       ...stage,
-      ...(sectionHeights ? { sectionHeights: { ...(current?.sectionHeights as Prisma.JsonObject | undefined), ...sectionHeights } } : {}),
+      ...(sectionHeights ? { sectionHeights: heights } : {}),
       ...(plan?.x !== undefined ? { planX: plan.x } : {}),
       ...(plan?.y !== undefined ? { planY: plan.y } : {}),
       ...(plan?.width !== undefined ? { planWidth: plan.width } : {}),

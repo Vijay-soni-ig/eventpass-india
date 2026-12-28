@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Prisma, RefundRequest, User } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logAudit } from "./audit";
+import { ownTickets } from "./unprovenEmail";
 import { exhibitorBusinessIdsWithPermission } from "./access";
 import { eventHasEnded } from "./eventLifecycle";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
@@ -59,7 +60,7 @@ export async function createRefundRequest(user: User, input: z.infer<typeof crea
 
   if (input.eventTicketId) {
     const ticket = await prisma.eventTicket.findFirst({
-      where: { id: input.eventTicketId, userId: user.id },
+      where: { id: input.eventTicketId, userId: user.id, ...ownTickets(user) },
       include: { event: true, eventTicketOrder: { include: { payment: true } } },
     });
     if (!ticket) throw new RefundRequestError(404, "Ticket not found");

@@ -307,7 +307,8 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
     if (!participation) return res.status(404).json({ error: "Exhibitor business access changed. Refresh and try again." });
     if (participation === "already_applied") return res.status(409).json({ error: "You have already applied to this exhibition" });
     // Optional organizer setting; never changes the outcome of the application itself.
-    const autoApproved = await autoApproveIfEligible(participation.id, req.user!.id);
+    // Someone who comes back after a cancellation waits for the organizer, who may be the one who cancelled them.
+    const autoApproved = !existing && await autoApproveIfEligible(participation.id, req.user!.id);
     res.status(201).json({ participation: autoApproved ? { ...participation, status: "approved" } : participation, autoApproved });
   } catch (err) {
     if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === "P2002") {

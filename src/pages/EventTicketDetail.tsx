@@ -1,15 +1,17 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Armchair, ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
+import { Armchair, ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MailCheck, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, ApiError } from "@/lib/apiClient";
+import { startEmailConfirmation } from "@/lib/emailConfirmation";
 import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, ticketShowsQr, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
@@ -64,9 +66,10 @@ export default function EventTicketDetail() {
   const [downloading, setDownloading] = useState(false);
   const [savingToWallet, setSavingToWallet] = useState(false);
   const [emailing, setEmailing] = useState(false);
-  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId });
+  const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId, retry: (failures, problem) => failures < 3 && !(problem instanceof ApiError && problem.status === 403) });
   const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && !!data?.ticket && ticketShowsQr(fromEventTicket(data.ticket, todayInIndia())), retry: false });
   if (isLoading) return <><Header /><div className="container mx-auto max-w-2xl py-10"><Skeleton className="h-96 w-full" /></div><Footer /></>;
+  if (error instanceof ApiError && error.body?.code === "EMAIL_NOT_CONFIRMED") return <><Header /><div className="container mx-auto max-w-2xl py-10"><EmptyState icon={MailCheck} title="Confirm your email to see this ticket" description="It was sent to your email address, so we first check that the address is yours." action={<Button onClick={startEmailConfirmation}>Confirm my email</Button>} /><div className="mt-4 text-center"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline md:min-h-0">Back to My tickets</Link></div></div><Footer /></>;
   if (isError || !data?.ticket) return <><Header /><div className="container mx-auto max-w-2xl py-10"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="mt-4 text-center"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline md:min-h-0">Back to My tickets</Link></div></div><Footer /></>;
 
   const t = data.ticket;

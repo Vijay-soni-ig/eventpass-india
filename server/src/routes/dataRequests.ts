@@ -6,6 +6,7 @@ import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { revokeAllUserSessions } from "../lib/authSession";
 import { sendEmailToAddress } from "../lib/notificationProviders";
+import { emailProven, ownOrders, ownTickets } from "../lib/unprovenEmail";
 import { requireAuth, requirePlatformAdmin } from "../middleware/auth";
 import { dataRequestRateLimit, platformAdminMutationRateLimit } from "../middleware/rateLimit";
 
@@ -27,11 +28,11 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
       select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
     }),
     prisma.eventTicketOrder.findMany({
-      where: { userId },
-      select: { id: true, eventId: true, quantity: true, totalAmount: true, currency: true, status: true, createdAt: true },
+      where: { userId, ...ownOrders(req.user!) },
+      select: { id: true, eventId: true, quantity: true, totalAmount: true, currency: true, status: true, createdAt: true, counterSale: { select: { reference: true } } },
     }),
     prisma.eventTicketReservation.findMany({
-      where: { userId },
+      where: { userId, ...(emailProven(req.user!) ? {} : { NOT: { order: { is: { counterSale: { isNot: null } } } } }) },
       select: { id: true, eventId: true, attendeeName: true, attendeeEmail: true, attendeePhone: true, quantity: true, status: true, createdAt: true },
     }),
     prisma.dataRequest.findMany({
@@ -47,7 +48,7 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
       orderBy: { registeredAt: "desc" },
     })),
     prisma.eventTicket.findMany({
-      where: { userId },
+      where: { userId, ...ownTickets(req.user!) },
       select: { id: true, eventId: true, attendeeName: true, attendeeEmail: true, attendeePhone: true, status: true, issuedAt: true, checkedInAt: true },
       orderBy: { issuedAt: "desc" },
     }),
@@ -156,6 +157,9 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
     await tx.eventRegistrationNote.deleteMany({ where: { registrationId: { in: registrations.map((registration) => registration.id) } } });
     await tx.eventRegistrationReportSchedule.deleteMany({ where: { userId } });
     await tx.eventTicket.updateMany({ where: { userId }, data: { attendeeName: "Erased", attendeeEmail: `erased-${userId}@erased.invalid`, attendeePhone: null } });
+    // What a seller typed at the counter may name the person or hold their UPI id. A plain payment number is kept with the payment.
+    await tx.eventCounterSale.updateMany({ where: { order: { userId } }, data: { note: null } });
+    await tx.eventCounterSale.updateMany({ where: { order: { userId }, reference: { contains: "@" } }, data: { reference: null } });
     await tx.eventLead.updateMany({ where: { visitorUserId: userId }, data: { visitorName: "Erased", visitorEmail: null, visitorPhone: null, companyName: null } });
     // Event feedback keeps its star rating (the organizer's average stays right) but loses the written comment.
     await tx.eventFeedback.updateMany({ where: { userId }, data: { comment: null } });

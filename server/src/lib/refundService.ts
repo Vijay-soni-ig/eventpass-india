@@ -257,6 +257,10 @@ export async function requestRefund(params: {
   });
 
   if (reservation.alreadyExisted) {
+    // The first try stopped between writing the refund down and finishing it. No gateway will ever finish this one.
+    if (reservation.refund.status === "PROCESSING" && isOrganizerHeldMoney(reservation.payment.provider)) {
+      return finalizeRefundSuccess(reservation.refund.id, `manual_${reservation.refund.id}`);
+    }
     return { refund: reservation.refund, payment: reservation.payment };
   }
   const provider = reservation.provider;
