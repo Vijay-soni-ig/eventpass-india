@@ -58,6 +58,7 @@ const PRIVATE_PATHS = [
   "/my-tickets/abc",
   "/account/settings",
   "/host/exhibitions/new",
+  "/together/abc",
   "/book/abc",
   "/book-stall/abc",
   "/exhibitor-dashboard",
