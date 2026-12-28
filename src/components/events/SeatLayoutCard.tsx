@@ -9,6 +9,7 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { PlaceTools, SeatingPlanTools, SeatViewSettings } from "@/components/events/HallTools";
 import { HallObstacles } from "@/components/events/HallObstacles";
 import { SaveHallButton, UseSavedHall } from "@/components/events/SavedHalls";
+import { SeatRules } from "@/components/events/SeatRules";
 import { SeatPhotos } from "@/components/events/SeatPhotos";
 import SeatCanvas from "@/components/events/SeatCanvas";
 import { LoadBoundary } from "@/components/LoadBoundary";
@@ -317,6 +318,8 @@ export default function SeatLayoutCard({ eventId, tickets }: { eventId: string; 
               </>
             )
             : <p className="text-sm text-muted-foreground">Some seats were made before the hall map and have no place on it, so buyers can't see the view from them.</p>)}
+
+          {total > 0 && <SeatRules eventId={eventId} layout={layout} />}
 
           {viewFrom && (
             <LoadBoundary fallback={<p role="alert" className="text-sm text-destructive">The view couldn't be loaded. Check your connection and reload the page.</p>}>

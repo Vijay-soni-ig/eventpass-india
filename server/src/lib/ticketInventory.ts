@@ -10,6 +10,8 @@ export interface TicketInventorySource {
 export interface TicketInventoryUsage {
   activeReservationQuantity: number;
   paidOrderQuantity: number;
+  /** Seats an open group of friends keeps that nobody of them holds or has bought yet. */
+  groupKeptQuantity: number;
   totalConsumedQuantity: number;
 }
 
@@ -36,12 +38,15 @@ export async function getTicketInventoryUsage(
   client: TicketInventoryClient,
   source: TicketInventorySource,
   now: Date = new Date(),
+  /** A buyer with the link of this group: its kept seats are there for them. */
+  exceptGroupId: string | null = null,
 ): Promise<TicketInventoryUsage> {
   const eventTicketTypeId = source.eventTicketTypeId ?? null;
 
   const rows = await client.$queryRaw<Array<{
     activeReservationQuantity: bigint | number;
     paidOrderQuantity: bigint | number;
+    groupKeptQuantity: bigint | number;
   }>>`
     SELECT
       COALESCE((
@@ -73,16 +78,29 @@ export async function getTicketInventoryUsage(
         WHERE t."event_ticket_type_id" = ${eventTicketTypeId}
           AND t."status" IN ('REFUNDED', 'CANCELLED')
           AND o."status" = 'PAID'
-      ), 0)::bigint AS "paidOrderQuantity"
+      ), 0)::bigint AS "paidOrderQuantity",
+      COALESCE((
+        SELECT COUNT(*)
+        FROM "event_seats" AS s
+        INNER JOIN "event_seat_groups" AS g ON g."id" = s."groupId"
+        WHERE s."eventTicketTypeId" = ${eventTicketTypeId} AND NOT s."blocked"
+          AND g."endedAt" IS NULL AND g."expiresAt" > ${now}
+          AND g."id" IS DISTINCT FROM ${exceptGroupId}
+          AND NOT EXISTS (SELECT 1 FROM "event_tickets" t WHERE t."id" = s."ticketId" AND t."status" IN ('ACTIVE', 'USED'))
+          AND NOT EXISTS (SELECT 1 FROM "event_ticket_reservations" r WHERE r."id" = s."heldByReservationId" AND r."status" = 'ACTIVE' AND r."expiresAt" > ${now})
+      ), 0)::bigint AS "groupKeptQuantity"
   `;
 
   const row = rows[0];
   const activeReservationQuantity = Number(row?.activeReservationQuantity ?? 0);
   const paidOrderQuantity = Number(row?.paidOrderQuantity ?? 0);
 
+  const groupKeptQuantity = Number(row?.groupKeptQuantity ?? 0);
+
   return {
     activeReservationQuantity,
     paidOrderQuantity,
-    totalConsumedQuantity: activeReservationQuantity + paidOrderQuantity,
+    groupKeptQuantity,
+    totalConsumedQuantity: activeReservationQuantity + paidOrderQuantity + groupKeptQuantity,
   };
 }

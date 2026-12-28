@@ -22,6 +22,7 @@ import { buildTicketInvoice } from "../lib/ticketInvoice";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
 
 /** Provider recorded on a ₹0 payment: no gateway is involved. Refunds and event cancellation already skip it. */
+import { keepGroupForOrder, keepGroupsOfReservations, openGroupId } from "../lib/seatGroups";
 
 const router = Router();
 router.use(requireAuth);
@@ -352,6 +353,8 @@ const checkoutSchema = z.object({
   /** Where the buyer came from; cleaned on the server and never trusted for anything but reporting. */
   source: z.string().max(100).optional(),
   campaign: z.string().max(100).optional(),
+  /** The link of a group of friends: the seats kept for it can be bought with it. */
+  groupToken: z.string().max(100).optional(),
 })
   .refine((body) => new Set(body.lines.map((line) => line.eventTicketTypeId)).size === body.lines.length, "Each ticket type can appear only once in an order")
   .refine((body) => body.lines.reduce((sum, line) => sum + line.quantity, 0) <= MAX_TICKETS_PER_ORDER, `An order can hold at most ${MAX_TICKETS_PER_ORDER} tickets`);
@@ -459,6 +462,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       if (lockedTypes.length !== typeIds.length) throw new Error("TICKET_NOT_FOUND");
 
       const now = new Date();
+      const groupId = await openGroupId(tx, eventId, request.groupToken, now);
       const tickets = [];
       for (const line of lines) {
         const ticket = await loadTicketTypeForHold(tx, line.eventTicketTypeId, eventId, now);
@@ -477,7 +481,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       // The plan's cap on attendees for one event, for every kind of event (checked under the Event lock).
       await assertWithinEventAttendeeLimit(tx, organizerId, eventId, tickets.reduce((sum, { quantity }) => sum + quantity, 0), now);
       for (const { ticket, quantity } of tickets) {
-        await assertStockAndAttendeeLimit(tx, ticket, userId, quantity, now);
+        await assertStockAndAttendeeLimit(tx, ticket, userId, quantity, now, groupId);
       }
 
       const subtotal = tickets.reduce((sum, { ticket, quantity }) => sum + Number(ticket.price) * quantity, 0);
@@ -548,8 +552,10 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
             expiresAt,
           },
         });
-        if (seatIds.length > 0) await holdSeats(tx, { eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, userId, now, maxHeldPerUser: ticket.maxPerOrder });
+        if (seatIds.length > 0) await holdSeats(tx, { eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, userId, now, maxHeldPerUser: ticket.maxPerOrder, groupId });
       }
+      // A minute longer than the order, so the seat goes back to the friends when the payment is not finished.
+      if (groupId) await keepGroupForOrder(tx, groupId, new Date(expiresAt.getTime() + 60_000));
       const fullOrder = await tx.eventTicketOrder.findUniqueOrThrow({
         where: { id: order.id },
         include: { payment: true, reservations: { include: { eventTicketType: true }, orderBy: { id: "asc" } } },
@@ -723,6 +729,7 @@ router.post("/:orderId/direct-payment", eventTicketOrderRateLimit, async (req, r
         },
       });
       if (!correcting) await tx.eventTicketReservation.updateMany({ where: { orderId: order.id, status: "ACTIVE" }, data: { expiresAt: confirmBy } });
+      await keepGroupsOfReservations(tx, order.id, now);
       const updated = await tx.eventTicketOrder.findUniqueOrThrow({ where: { id: order.id }, include: { payment: true, reservations: { select: { id: true, status: true, expiresAt: true }, orderBy: { id: "asc" } } } });
       return { order: updated, replayed: false };
     });

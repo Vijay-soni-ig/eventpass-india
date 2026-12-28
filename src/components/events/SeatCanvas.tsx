@@ -268,9 +268,9 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   return (
     <div className="relative">
       <div className="absolute right-2 top-2 z-10 flex gap-1 rounded-md border bg-background/90 p-1 shadow-sm">
-        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Zoom in" onClick={() => zoomBy(1.3)}><ZoomIn className="h-4 w-4" /></Button>
-        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}><ZoomOut className="h-4 w-4" /></Button>
-        <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Show the whole hall" onClick={reset}><Maximize2 className="h-4 w-4" /></Button>
+        <Button type="button" size="icon" variant="ghost" className="h-11 w-11 md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1.3)}><ZoomIn className="h-4 w-4" /></Button>
+        <Button type="button" size="icon" variant="ghost" className="h-11 w-11 md:h-8 md:w-8" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}><ZoomOut className="h-4 w-4" /></Button>
+        <Button type="button" size="icon" variant="ghost" className="h-11 w-11 md:h-8 md:w-8" aria-label="Show the whole hall" onClick={reset}><Maximize2 className="h-4 w-4" /></Button>
       </div>
       <div
         ref={wrapRef}

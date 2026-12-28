@@ -23,6 +23,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/organizer/event-promo-codes | Organizer event promo codes |
 | /api/organizer/event-feedback | Organizer after-event feedback (ratings, comments, CSV, request on/off, public rating on/off) |
 | /api/organizer/event-series | Organizer event series (repeat an exhibition on new dates; list, rename and remove dates) |
+| /api/seat-groups | Seats kept for friends: starting, listing and ending need the starter's own account; reading needs the random 144-bit link and gives first names to signed-in people only; rate-limited and audited |
 | /api/event-interests | Visitor "I'm interested" on a public event (own rows only) |
 | /api/exhibition-routes | Visitor "My route" through a public exhibition's halls (own route only) |
 | /api/organizer/event-checkout-questions | Organizer checkout questions and buyers' answers |

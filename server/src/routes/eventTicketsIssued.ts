@@ -6,11 +6,13 @@ import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
-import { profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
+import { ownSeatRateLimit, profileMutationRateLimit, ticketPdfRateLimit } from "../middleware/rateLimit";
 import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { ticketShowsQr } from "../lib/eventDays";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { ticketSeat } from "../lib/ticketSeat";
+import { changeSeats, SEAT_CHANGE_REFUSALS, seatChangeHall, SeatChangeError, seatChangeOffer } from "../lib/ticketSeatChange";
+import { SeatMoveError } from "../lib/ticketSeatMoves";
 import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
@@ -93,12 +95,44 @@ router.get("/:id", async (req, res) => {
   ticket.refundWindowOpen = window.open;
   // Whether this server can make wallet passes at all; the ticket page also needs a usable QR code to offer one.
   ticket.googleWalletAvailable = googleWalletConfigFromEnv() !== null;
+  const offer = await seatChangeOffer(req.params.id, req.user!.id);
+  ticket.seatChange = offer && { allowed: offer.allowed, message: offer.message, closesAt: offer.closesAt };
   res.json({ ticket });
 });
 
 /** Where the seat of this ticket is in the hall. Null for a ticket without a seat, or one that no longer counts. */
 router.get("/:id/seat", async (req, res) => {
   res.json({ seat: await ticketSeat(req.params.id, req.user!.id) });
+});
+
+/** The hall and this visitor's own tickets, to choose another seat. */
+router.get("/:id/seat-change", async (req, res) => {
+  const hall = await seatChangeHall(req.params.id, req.user!.id);
+  if (!hall) return res.status(404).json({ error: "This ticket has no seat to change" });
+  res.json(hall);
+});
+
+const seatChangeSchema = z.object({
+  moves: z.array(z.object({ ticketId: z.string().uuid(), seatId: z.string().uuid() })).min(1, "Choose a new seat").max(50),
+});
+
+/** Moves one or more tickets of one booking to other seats of the same ticket type: all of them or none. */
+router.post("/:id/seat-change", ownSeatRateLimit, async (req, res) => {
+  const parsed = seatChangeSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  try {
+    const { eventId, moved } = await changeSeats(req.params.id, req.user!.id, parsed.data.moves);
+    for (const one of moved) {
+      await logAudit({ actorUserId: req.user!.id, action: "eventTicket.seat_changed_by_holder", entityType: "EventTicket", entityId: one.ticketId, metadata: { eventId, from: one.previous, to: one.label } });
+    }
+    return res.json({ tickets: moved.map(({ ticketId, label }) => ({ ticketId, seatLabel: label })) });
+  } catch (error) {
+    if (error instanceof SeatChangeError) {
+      return error.code === "NOT_FOUND" ? res.status(404).json({ error: "Ticket not found" }) : res.status(409).json({ error: SEAT_CHANGE_REFUSALS[error.code], code: error.code });
+    }
+    if (error instanceof SeatMoveError) return res.status(error.code.endsWith("_NOT_FOUND") ? 404 : 409).json({ error: error.message, code: error.code });
+    throw error;
+  }
 });
 
 /** Lost the confirmation email? Sends the ticket's PDF to the account that holds it. */

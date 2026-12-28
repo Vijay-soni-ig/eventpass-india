@@ -61,11 +61,11 @@ export function assertTicketTypeSellable(ticket: TicketTypeForHold | null, reque
 }
 
 /** Checks there is stock left of this type and the buyer stays within its per-attendee limit. */
-export async function assertStockAndAttendeeLimit(tx: Prisma.TransactionClient, ticket: TicketTypeForHold, userId: string, quantity: number, now: Date) {
+export async function assertStockAndAttendeeLimit(tx: Prisma.TransactionClient, ticket: TicketTypeForHold, userId: string, quantity: number, now: Date, groupId: string | null = null) {
   const usage = await getTicketInventoryUsage(tx, {
     legacyTicketTypeId: ticket.legacyTicketTypeId,
     eventTicketTypeId: ticket.id,
-  }, now);
+  }, now, groupId);
   const remaining = ticket.capacity - usage.totalConsumedQuantity;
   if (quantity > remaining) throw new HoldStockError(ticket.id, ticket.name, Math.max(0, remaining));
   if (ticket.maxPerAttendee !== null) {

@@ -4,6 +4,7 @@ import { prisma } from "./prisma";
 import { logAudit } from "./audit";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { assignSeatsToTickets } from "./eventSeats";
+import { seatGroupPaid } from "./seatGroups";
 
 type Db = Prisma.TransactionClient | typeof prisma;
 
@@ -168,6 +169,8 @@ export async function issueEventTicketsForPaidOrder(db: Db, orderId: string) {
       }
     }
   }
+  // Seats bought through the link of a group of friends: the others now get their full time.
+  await seatGroupPaid(db as Prisma.TransactionClient, order, tickets.flatMap((ticket) => (ticket.seatLabel ? [ticket.id] : [])));
 
   return tickets;
 }

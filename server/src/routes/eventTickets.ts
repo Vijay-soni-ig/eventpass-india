@@ -7,7 +7,9 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
-import { countSeatsOfType, syncSeatCapacity, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, moveTicketSeat, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, organizerSeatLayout, seatLayoutForEvent, seatMapForEvent, SeatMoveError, type SeatPhoto } from "../lib/eventSeats";
+import { countSeatsOfType, syncSeatCapacity, DEFAULT_GEOMETRY, expandSeatRows, MAX_SEATS_PER_EVENT, nextSectionOrigin, seatHoldersOfEvent, seatHoldersOfType, organizerSeatLayout, seatLayoutForEvent, seatMapForEvent, type SeatPhoto } from "../lib/eventSeats";
+import { getTicketInventoryUsage } from "../lib/ticketInventory";
+import { moveTicketSeat, SeatMoveError } from "../lib/ticketSeatMoves";
 import { eventTicketMutationRateLimit, seatMapMutationRateLimit, uploadRateLimit } from "../middleware/rateLimit";
 import { fileUrl, handleUpload, uploadSeatingPlan, uploadSeatPhoto } from "../middleware/upload";
 import { deleteStoredFile, privateStoredFileReference } from "../lib/storage";
@@ -120,7 +122,8 @@ async function ticketInventory(tx: Prisma.TransactionClient, ticketTypeId: strin
     _sum: { quantity: true },
   });
   const refundedSingly = await countRefundedSingly(tx, ticketTypeId);
-  return { reserved: held._sum.quantity ?? 0, sold: (paid._sum.quantity ?? 0) - refundedSingly };
+  const { groupKeptQuantity } = await getTicketInventoryUsage(tx, { eventTicketTypeId: ticketTypeId }, now);
+  return { reserved: (held._sum.quantity ?? 0) + groupKeptQuantity, sold: (paid._sum.quantity ?? 0) - refundedSingly };
 }
 
 function validateQuantityLimits(capacity: number, maxPerOrder: number, maxPerAttendee: number | null | undefined) {
@@ -175,6 +178,10 @@ const seatLayoutSchema = z.object({
   stageWidth: z.number().finite().min(40).max(3000).optional(),
   stageHeight: z.number().finite().min(20).max(1000).optional(),
   seatViewEnabled: z.boolean().optional(),
+  /** Visitors may change their own seat, until this many hours before the event starts. */
+  seatChangesAllowed: z.boolean().optional(),
+  seatChangeCutoffHours: z.number().int().min(0).max(720).optional(),
+  friendBookingAllowed: z.boolean().optional(),
   stageElevation: metres(0, 5).optional(),
   stageWidthMetres: metres(2, 100).nullable().optional(),
   /** Only the sections named here change. */
@@ -840,27 +847,26 @@ const moveSeatSchema = z.object({ ticketId: z.string().uuid(), seatId: z.string(
 router.post("/:id/seats/move", eventTicketMutationRateLimit, async (req, res) => {
   const parsed = moveSeatSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  // A refusal has to leave the transaction as an error, so that a seat already given up is not lost.
   const result = await runSeatChange(req, res, async (tx, ticket) => {
-    try {
-      const moved = await moveTicketSeat(tx, { eventId: ticket.eventId, ticketTypeId: ticket.id, ticketId: parsed.data.ticketId, seatId: parsed.data.seatId, now: new Date() });
-      const event = await tx.event.findUniqueOrThrow({ where: { id: ticket.eventId }, select: { title: true } });
-      await enqueueNotificationIntent({
-        eventKey: `event-seat-changed:${moved.ticketId}:${Date.now()}`,
-        idempotencyKey: `event-seat-changed:${moved.ticketId}:${moved.label}:${Date.now()}`,
-        eventType: "EVENT_SEAT_CHANGED",
-        entityType: "EventTicket",
-        entityId: moved.ticketId,
-        payload: { userId: moved.userId, eventId: ticket.eventId, eventTitle: event.title, seatLabel: moved.label, actionUrl: `/my-tickets/event/${moved.ticketId}` },
-        actorUserId: req.user!.id,
-      }, tx);
-      return { kind: "moved", ...moved } as const;
-    } catch (error) {
-      if (error instanceof SeatMoveError) return { kind: "refused", code: error.code, message: error.message } as const;
-      throw error;
-    }
+    const moved = await moveTicketSeat(tx, { eventId: ticket.eventId, ticketTypeId: ticket.id, ticketId: parsed.data.ticketId, seatId: parsed.data.seatId, now: new Date() });
+    const event = await tx.event.findUniqueOrThrow({ where: { id: ticket.eventId }, select: { title: true } });
+    await enqueueNotificationIntent({
+      eventKey: `event-seat-changed:${moved.ticketId}:${Date.now()}`,
+      idempotencyKey: `event-seat-changed:${moved.ticketId}:${moved.label}:${Date.now()}`,
+      eventType: "EVENT_SEAT_CHANGED",
+      entityType: "EventTicket",
+      entityId: moved.ticketId,
+      payload: { userId: moved.userId, eventId: ticket.eventId, eventTitle: event.title, seatLabel: moved.label, actionUrl: `/my-tickets/event/${moved.ticketId}` },
+      actorUserId: req.user!.id,
+    }, tx);
+    return moved;
+  }).catch((error: unknown) => {
+    if (error instanceof SeatMoveError) return error;
+    throw error;
   });
   if (!result) return;
-  if (result.kind === "refused") return res.status(result.code === "TICKET_NOT_FOUND" || result.code === "SEAT_NOT_FOUND" ? 404 : 409).json({ error: result.message, code: result.code });
+  if (result instanceof SeatMoveError) return res.status(result.code === "TICKET_NOT_FOUND" || result.code === "SEAT_NOT_FOUND" ? 404 : 409).json({ error: result.message, code: result.code });
   await logAudit({ actorUserId: req.user!.id, action: "eventTicket.seat_moved", entityType: "EventTicket", entityId: result.ticketId, metadata: { from: result.previous, to: result.label } });
   return res.json({ ticketId: result.ticketId, seatLabel: result.label });
 });

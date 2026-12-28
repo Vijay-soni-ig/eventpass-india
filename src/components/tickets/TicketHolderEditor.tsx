@@ -41,7 +41,7 @@ export function TicketHolderEditor({ ticketId, name, email, canEdit }: { ticketI
           <p className="text-xs text-muted-foreground">Attendee</p>
           <p className="font-medium">{name}</p>
           {canEdit && (
-            <Button type="button" variant="link" className="h-auto p-0 text-xs" onClick={() => { setDraftName(name); setDraftEmail(email); setError(""); setEditing(true); }}>
+            <Button type="button" variant="link" className="h-auto min-h-11 p-0 text-xs md:min-h-6" onClick={() => { setDraftName(name); setDraftEmail(email); setError(""); setEditing(true); }}>
               <Pencil className="mr-1 h-3 w-3" aria-hidden="true" />
               Change who this ticket is for
             </Button>

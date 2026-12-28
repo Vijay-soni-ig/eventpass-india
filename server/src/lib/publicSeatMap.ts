@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
 import { prisma } from "./prisma";
 import { PUBLIC_EVENT_STATUSES } from "./eventLifecycle";
+import { openGroupId } from "./seatGroups";
 import { seatLayoutForEvent, seatMapForEvent, type SeatState } from "./eventSeats";
 
-/** The hall of a public event as a buyer sees it, or null when the event sells no tickets in public. */
-export async function publicSeatMap(eventId: string) {
+/**
+ * The hall of a public event as a buyer sees it, or null when the event sells no tickets in public. With the link of an
+ * open group of friends (`groupToken`), the seats kept for that group are free.
+ */
+export async function publicSeatMap(eventId: string, groupToken?: string) {
   const event = await prisma.event.findFirst({
     where: {
       id: eventId,
@@ -17,9 +21,10 @@ export async function publicSeatMap(eventId: string) {
   });
   if (!event) return null;
   const readAt = Date.now();
+  const groupId = await openGroupId(prisma, eventId, groupToken, new Date(readAt));
   const [activeTypes, all, layout] = await Promise.all([
     prisma.eventTicketType.findMany({ where: { eventId, status: "ACTIVE", seats: { some: {} } }, select: { id: true } }),
-    seatMapForEvent(prisma, eventId, new Date()),
+    seatMapForEvent(prisma, eventId, new Date(), groupId),
     seatLayoutForEvent(prisma, eventId),
   ]);
   const active = new Set(activeTypes.map((type) => type.id));
@@ -28,6 +33,8 @@ export async function publicSeatMap(eventId: string) {
   const hash = createHash("sha1").update(JSON.stringify(layout));
   for (const { state: _state, ...place } of seats) hash.update(JSON.stringify(place));
   const version = hash.digest("base64url");
+  // What a group sees is for that group only.
+  if (groupId) return { version, seats, layout };
   // Whoever gets this map hears of changes next. An answer kept from before a sale would free the sold seats on it again.
   const kept = states.get(eventId);
   if (!kept || kept.until < readAt + SEAT_STATE_MS) states.set(eventId, { until: readAt + SEAT_STATE_MS, answer: Promise.resolve({ version, states: lettersOf(seats) }) });
@@ -40,6 +47,13 @@ const lettersOf = (seats: Array<{ state: SeatState }>) => seats.map((seat) => LE
 /** How long one answer serves everyone who is choosing seats for the event. */
 export const SEAT_STATE_MS = 2000;
 const states = new Map<string, { until: number; answer: Promise<{ version: string; states: string } | null> }>();
+
+/** The same answer for someone with the link of a group of friends; never shared with other buyers. */
+export async function groupSeatState(eventId: string, groupToken: string) {
+  if (!(await openGroupId(prisma, eventId, groupToken, new Date()))) return publicSeatState(eventId);
+  const map = await publicSeatMap(eventId, groupToken);
+  return map && { version: map.version, states: lettersOf(map.seats) };
+}
 
 /** One letter per seat, in the order of the full map: free, taken or off sale. */
 export function publicSeatState(eventId: string, now = Date.now()) {

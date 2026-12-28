@@ -7,6 +7,7 @@ import { app } from "./app";
 import { prisma } from "./lib/prisma";
 import { expireEventTicketReservations } from "./lib/eventTicketReservationExpiry";
 import { closeExpiredDirectTicketPayments } from "./lib/directPayments";
+import { closeExpiredSeatGroups } from "./lib/seatGroups";
 import { endLapsedPlans } from "./lib/planExpiry";
 import { convertRemainingLegacyTicketBookings } from "./lib/legacyTicketConversion";
 import { convertRemainingLegacyLeads } from "./lib/legacyLeadConversion";
@@ -90,6 +91,8 @@ if (backgroundJobEnabled("EVENT_TICKET_RESERVATION_EXPIRY_ENABLED")) {
           expiredCount: result.expiredCount,
         }));
       }
+      const groupsClosed = await closeExpiredSeatGroups();
+      if (groupsClosed > 0) console.log(JSON.stringify({ event: "seat_group_expiry", closedCount: groupsClosed }));
       // Direct UPI orders whose reference never came or that the organizer never confirmed.
       const directClosed = await closeExpiredDirectTicketPayments({ batchSize: Math.min(batchSize, 1000) });
       if (directClosed > 0) {

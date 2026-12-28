@@ -429,6 +429,8 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_REVIEW_APPROVED: { eventType: "EVENT_REVIEW_APPROVED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_REVIEW_REJECTED: { eventType: "EVENT_REVIEW_REJECTED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_SEAT_CHANGED: { eventType: "EVENT_SEAT_CHANGED", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_SEAT_FRIEND_JOINED: { eventType: "EVENT_SEAT_FRIEND_JOINED", resolveRecipients: resolveCancelledEventAttendee },
+  EVENT_SEAT_GROUP_ENDED: { eventType: "EVENT_SEAT_GROUP_ENDED", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_TICKET_TAKEN_BACK: { eventType: "EVENT_TICKET_TAKEN_BACK", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SEAT_LOST: { eventType: "EVENT_SEAT_LOST", resolveRecipients: resolveEventModerationRecipients },
   EVENT_HELD_BY_ADMIN: { eventType: "EVENT_HELD_BY_ADMIN", resolveRecipients: resolveEventModerationRecipients },

@@ -99,6 +99,7 @@ model User {
   eventFeedbackReports               EventFeedbackReport[]             @relation("EventFeedbackReportReporter")
   eventTicketReservations            EventTicketReservation[]
   eventTicketWaitlist                EventTicketWaitlist[]
+  eventSeatGroups                    EventSeatGroup[]
   eventSaleAlerts                    EventSaleAlert[]
   exhibitionRoutes                   ExhibitionRoute[]
   sentEventMessages                  EventOrganizerMessage[]
@@ -2846,6 +2847,7 @@ model Event {
   seriesMembership EventSeriesEvent?
   interests        EventInterest[]
   seats            EventSeat[]
+  seatGroups       EventSeatGroup[]
   seatLayout       EventSeatLayout?
   counterSales     EventCounterSale[]
 
@@ -4673,6 +4675,9 @@ model EventSeat {
   /// The latest ticket issued for this seat. It only counts while that ticket is ACTIVE or USED.
   ticketId            String?
   ticket              EventTicket?            @relation(fields: [ticketId], references: [id], onDelete: SetNull)
+  /// Kept for a group of friends who each pay for their own seat. It only counts while that group is open.
+  groupId             String?
+  group               EventSeatGroup?         @relation(fields: [groupId], references: [id], onDelete: SetNull)
   createdAt           DateTime                @default(now())
   updatedAt           DateTime                @updatedAt
 
@@ -4682,41 +4687,72 @@ model EventSeat {
   @@index([heldByReservationId])
   @@index([ticketId])
   @@index([companionOfSeatId])
+  @@index([groupId])
   @@map("event_seats")
+}
+
+/// Seats kept side by side for friends who each buy their own with a private link. Nobody owns a seat through the group:
+/// an order holds it and a ticket takes it, as for every other buyer.
+model EventSeatGroup {
+  id              String      @id @default(uuid())
+  eventId         String
+  event           Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  startedByUserId String
+  startedBy       User        @relation(fields: [startedByUserId], references: [id], onDelete: Cascade)
+  /// The secret part of the link.
+  token           String      @unique
+  /// The seats are kept until then. Short until someone in the group has paid, then `keepUntil`.
+  expiresAt       DateTime
+  /// The longest the seats can be kept.
+  keepUntil       DateTime
+  /// Set when the group is over: ended by its starter, or found out of time.
+  endedAt         DateTime?
+  createdAt       DateTime    @default(now())
+  seats           EventSeat[]
+
+  @@index([eventId, startedByUserId, createdAt])
+  @@index([endedAt, expiresAt])
+  @@map("event_seat_groups")
 }
 
 /// The stage (or screen) and canvas of one event's hall map. Optional; the map has defaults.
 model EventSeatLayout {
-  id               String   @id @default(uuid())
-  eventId          String   @unique
-  event            Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  stageLabel       String   @default("Stage")
-  stageX           Float    @default(350)
-  stageY           Float    @default(20)
-  stageWidth       Float    @default(300)
-  stageHeight      Float    @default(60)
+  id                    String   @id @default(uuid())
+  eventId               String   @unique
+  event                 Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  stageLabel            String   @default("Stage")
+  stageX                Float    @default(350)
+  stageY                Float    @default(20)
+  stageWidth            Float    @default(300)
+  stageHeight           Float    @default(60)
   /// Visitors can look at the stage from a seat in 3D. Off until the organizer has checked the heights.
-  seatViewEnabled  Boolean  @default(false)
+  seatViewEnabled       Boolean  @default(false)
   /// Height of the stage floor above the hall floor, in metres.
-  stageElevation   Float    @default(1)
+  stageElevation        Float    @default(1)
   /// The real width of the stage; gives the map its scale. Without it no distance in metres is told.
-  stageWidthMetres Float?
+  stageWidthMetres      Float?
   /// By section name: { floor: height of its first row, step: rise per row }, in metres.
-  sectionHeights   Json     @default("{}")
+  sectionHeights        Json     @default("{}")
   /// Pillars, rails and walls: [{ id, kind, x, y, width, depth, turn, bottom, height }], place and size on the map, heights in metres.
-  obstacles        Json     @default("[]")
+  obstacles             Json     @default("[]")
   /// Photos taken from the seats: [{ id, section, row, url, aspect }].
-  photos           Json     @default("[]")
+  photos                Json     @default("[]")
   /// The hall's own seating plan, drawn under the seats on the organizer's map only.
-  planUrl          String?
-  planX            Float    @default(0)
-  planY            Float    @default(0)
-  planWidth        Float    @default(1000)
+  planUrl               String?
+  planX                 Float    @default(0)
+  planY                 Float    @default(0)
+  planWidth             Float    @default(1000)
   /// Width divided by height of the picture.
-  planAspect       Float    @default(1)
-  planOpacity      Int      @default(60)
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  planAspect            Float    @default(1)
+  planOpacity           Int      @default(60)
+  /// Ticket holders may move to another free seat of their ticket type by themselves.
+  seatChangesAllowed    Boolean  @default(true)
+  /// Hours before the event starts at which that stops.
+  seatChangeCutoffHours Int      @default(0)
+  /// Buyers may keep seats for friends who each pay for their own.
+  friendBookingAllowed  Boolean  @default(true)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
 
   @@map("event_seat_layouts")
 }

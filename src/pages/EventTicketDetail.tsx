@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router-dom";
+import { Armchair, ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -33,6 +33,8 @@ type TicketDetail = EventTicketRow & {
   refundWindowOpen?: boolean;
   /** This site can make Google Wallet passes (switched on by the server's settings). */
   googleWalletAvailable?: boolean;
+  /** Whether the holder can pick another seat now; missing for a ticket without a seat map. */
+  seatChange?: { allowed: boolean; message: string | null; closesAt: string | null } | null;
   startTime: string | null;
   endTime: string | null;
   checkedInAt: string | null;
@@ -58,6 +60,7 @@ function hoursBetween(start: ReturnType<typeof clock>, end: ReturnType<typeof cl
 
 export default function EventTicketDetail() {
   const { ticketId } = useParams();
+  const seatChanged = (useLocation().state as { seatChanged?: boolean } | null)?.seatChanged === true;
   const [downloading, setDownloading] = useState(false);
   const [savingToWallet, setSavingToWallet] = useState(false);
   const [emailing, setEmailing] = useState(false);
@@ -137,6 +140,8 @@ export default function EventTicketDetail() {
   return <div className="min-h-screen bg-background"><Header /><main className="container mx-auto max-w-md py-8">
     <Link to="/my-tickets" className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground print:hidden md:mb-6 md:min-h-0"><ArrowLeft className="h-4 w-4" />Back to My tickets</Link>
 
+    {seatChanged && <p role="status" className="mb-4 flex items-start gap-2 rounded-xl border border-success/40 bg-success/10 p-4 text-sm print:hidden"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success-ink" aria-hidden="true" /><span><span className="font-medium">Your seat is changed.</span> Your QR code is the same. If you saved or printed this ticket before, download it again so it shows the new seat.</span></p>}
+
     {/* The pass: a coloured header, the details, a tear line with notches, then the QR code. */}
     <article className="overflow-hidden rounded-3xl border border-border bg-card shadow-md">
       <div className="gradient-hero relative overflow-hidden px-6 pb-12 pt-6 text-on-brand">
@@ -195,6 +200,7 @@ export default function EventTicketDetail() {
           {showsQr && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
           {showsQr && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
           {showsQr && t.googleWalletAvailable && <Button type="button" variant="outline" onClick={() => void saveToGoogleWallet()} disabled={savingToWallet}><Wallet className="mr-2 h-4 w-4" aria-hidden="true" />{savingToWallet ? "Opening Google Wallet…" : "Add to Google Wallet"}</Button>}
+          {t.seatChange?.allowed && <Button asChild variant="outline"><Link to={`/my-tickets/event/${t.id}/seat`}><Armchair className="mr-2 h-4 w-4" aria-hidden="true" />{t.seatLabel ? "Change my seat" : "Choose my seat"}</Link></Button>}
           {isActive && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}
           {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
           {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
@@ -212,6 +218,7 @@ export default function EventTicketDetail() {
       <div className="space-y-2 border-t border-border pt-5 text-sm print:hidden">
         <h2 className="font-semibold">Changes and refunds</h2>
         <p className="whitespace-pre-line text-muted-foreground">{t.refundPolicy?.trim() || "The organizer hasn't published a refund policy for this event. Contact us and we'll help you reach them."}</p>
+        {isActive && isUpcoming && t.seatChange && (t.seatChange.allowed ? t.seatChange.closesAt : t.seatChange.message) && <p className="text-muted-foreground" role="note">{t.seatChange.allowed ? `You can change your seat until ${formatDateTime(t.seatChange.closesAt)}.` : t.seatChange.message}</p>}
         {t.refundClosesAt && <p className="text-muted-foreground" role="note">{t.refundWindowOpen === false ? `Refund requests closed on ${formatDateTime(t.refundClosesAt)}.` : `Refund requests close on ${formatDateTime(t.refundClosesAt)}.`}</p>}
         {isActive && isUpcoming && !t.checkedInAt && Number(t.orderTotalAmount) > 0 && t.orderStatus === "PAID" && t.refundWindowOpen !== false && <RefundRequestAction eventTicketId={t.id} eventTitle={t.eventTitle} />}
         <div className="flex flex-wrap gap-x-4 gap-y-1">
