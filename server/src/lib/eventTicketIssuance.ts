@@ -12,7 +12,8 @@ function hashQrToken(token: string) {
 }
 
 function qrSigningSecret() {
-  const secret = process.env.TICKET_QR_SECRET ?? process.env.JWT_SECRET;
+  // || and not ??: Docker Compose hands over a setting that was left blank as an empty text.
+  const secret = process.env.TICKET_QR_SECRET || process.env.JWT_SECRET;
   if (!secret) throw new Error("TICKET_QR_SECRET or JWT_SECRET is required for QR ticket signing");
   return secret;
 }

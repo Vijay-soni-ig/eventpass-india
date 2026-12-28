@@ -41,6 +41,30 @@ docker compose --env-file .env.staging -f docker-compose.staging.yml up -d --bui
 
 The API container runs `prisma migrate deploy` before starting the application, matching the production container contract. Caddy persists certificates/configuration in named Docker volumes.
 
+## Test site on one server
+
+For trying the whole product with Razorpay **test** payments, on a phone, before launch. The real site can stay as it is.
+
+1. Take a server with Ubuntu, Docker and at least 4 GB of memory. Allow only ports 22, 80 and 443.
+2. Add two DNS A records that point to it, for example `test` and `test-api`. Leave every other record alone.
+3. `cp .env.staging.example .env.staging`, then fill in:
+   - the four `STAGING_*` host names and addresses, and `CORS_ORIGINS`;
+   - `POSTGRES_PASSWORD` (`openssl rand -hex 24`) and `DATABASE_URL=postgresql://exhibittix:THAT_PASSWORD@postgres:5432/exhibittix`;
+   - `JWT_SECRET`, `TICKET_QR_SECRET`, `TWO_FACTOR_ENCRYPTION_KEY` and `PAYMENT_CREDENTIALS_KEY`, each its own `openssl rand -base64 32`;
+   - `PAYMENT_PROVIDER=razorpay` and the three `RAZORPAY_*` values of a **test** key;
+   - the storage bucket, `RESEND_API_KEY` and `EMAIL_FROM`;
+   - `NOTIFICATION_DISPATCHER_ENABLED=true`, and in `NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS` the inboxes that may get email.
+4. Start it, with the database and the email worker:
+
+```bash
+docker compose --env-file .env.staging -f docker-compose.staging.yml --profile database --profile notifications up -d --build
+```
+
+5. In Razorpay's test mode add the webhook `https://<test-api host>/api/webhooks/payments/razorpay` with the same secret.
+6. Run the smoke verification below, then one full event from creating it to check-in.
+
+The test site tells search engines to stay away. For a managed database leave out `--profile database` and put its address in `DATABASE_URL`.
+
 ## Required environment values
 
 `DATABASE_URL`, `JWT_SECRET`, `STAGING_FRONTEND_HOST`, `STAGING_API_HOST`, `STAGING_FRONTEND_URL`, `STAGING_API_URL`, `STORAGE_S3_REGION`, `STORAGE_S3_BUCKET`, `STORAGE_S3_ACCESS_KEY_ID`, and `STORAGE_S3_SECRET_ACCESS_KEY` are mandatory.

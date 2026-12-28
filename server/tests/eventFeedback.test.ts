@@ -130,7 +130,12 @@ test("people who went are asked once; ticket holders who never came, refunds and
   await prisma.eventRegistration.create({ data: { eventId: event.id, userId: confirmed.id, fullName: "Guest", email: confirmed.email, status: "CONFIRMED" } });
   await prisma.eventRegistration.create({ data: { eventId: event.id, userId: pending.id, fullName: "Guest", email: pending.email, status: "PENDING" } });
 
-  assert.equal(await runFeedbackRequestTick(new Date("2027-03-12T04:00:00Z"), 500), 0, "not yet");
+  // Another event that ended a day earlier is due already: the count below is of all events, so only this event's requests are checked.
+  const earlier = await newEvent("earlier", { startDate: day("2027-03-09"), endDate: day("2027-03-10") });
+  await prisma.eventRegistration.create({ data: { eventId: earlier.id, userId: confirmed.id, fullName: "Guest", email: confirmed.email, status: "CONFIRMED" } });
+
+  assert.ok((await runFeedbackRequestTick(new Date("2027-03-12T04:00:00Z"), 500)) >= 1);
+  assert.deepEqual(await intentsFor(event.id), [], "not yet");
   assert.ok((await runFeedbackRequestTick(new Date("2027-03-12T05:00:00Z"), 500)) >= 1);
   const sent = await intentsFor(event.id);
   assert.deepEqual(sent.map((row) => row.payload.userId).sort(), [scanned.id, confirmed.id].sort());
