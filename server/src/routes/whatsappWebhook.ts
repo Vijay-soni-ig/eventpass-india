@@ -8,8 +8,10 @@ router.get("/", (req, res) => {
   const mode = typeof req.query["hub.mode"] === "string" ? req.query["hub.mode"] : undefined;
   const token = typeof req.query["hub.verify_token"] === "string" ? req.query["hub.verify_token"] : undefined;
   const challenge = typeof req.query["hub.challenge"] === "string" ? req.query["hub.challenge"] : undefined;
-  if (mode !== "subscribe" || token !== process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || !challenge) return res.sendStatus(403);
-  return res.status(200).send(challenge);
+  const expected = process.env.WHATSAPP_WEBHOOK_VERIFY_TOKEN;
+  // Without a token of our own nobody can be Meta. The challenge goes back as plain text, never as a page.
+  if (!expected || mode !== "subscribe" || token !== expected || !challenge) return res.sendStatus(403);
+  return res.status(200).type("text/plain").send(challenge);
 });
 
 router.post("/", async (req, res) => {

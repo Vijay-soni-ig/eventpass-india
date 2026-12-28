@@ -12,7 +12,7 @@ Domain and DNS stay at BigRock. Everything else (website, API, database, scanner
 | Hostinger **VPS** plan **KVM 2** (2 CPU, 8 GB RAM) | Not "Web hosting" or "Business hosting". 4 GB is the minimum; the virus scanner uses about 2 GB. Check the renewal price at checkout. |
 | Cloudflare account with an **R2** bucket (free tier) | Uploaded logos and floor plans. The API refuses to run in production without S3-style storage. |
 | Resend account, `exhibittix.com` verified | Every email. See checklist section 3. |
-| Razorpay keys | Test keys are fine for the first dry run. Swap to live keys at launch (checklist section 2). |
+| Razorpay keys | Live keys. Test payments are refused here on purpose; do the dry run on a test site first (`STAGING_DEPLOYMENT.md`, "Test site on one server"). |
 | A new read-only GitHub token | GitHub → Settings → Developer settings → Fine-grained tokens → only the `eventpass-india` repo → permission "Contents: Read-only". Never reuse a token that has been pasted into a chat. |
 | A password manager | You will create about eight secrets. Store each one. |
 
@@ -53,7 +53,7 @@ cp .env.production.example .env && nano .env
 
 | Setting | Value |
 |---|---|
-| `JWT_SECRET`, `TICKET_QR_SECRET`, `PAYMENT_CREDENTIALS_KEY` | three different random values. Keep a copy of `PAYMENT_CREDENTIALS_KEY` forever and never change it. |
+| `JWT_SECRET`, `TICKET_QR_SECRET`, `PAYMENT_CREDENTIALS_KEY`, `TWO_FACTOR_ENCRYPTION_KEY` | four different random values. Keep a copy of the last two forever and never change them. |
 | `POSTGRES_PASSWORD` (add this line) | a random password using only letters and numbers: `openssl rand -hex 24` |
 | `DATABASE_URL` | `postgresql://exhibittix:` + that same password + `@postgres:5432/exhibittix` (no `sslmode`; the database is inside the server). |
 | `FRONTEND_HOST`, `API_HOST` (add these lines) | `exhibittix.com` and `api.exhibittix.com` |

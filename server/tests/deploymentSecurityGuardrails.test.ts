@@ -72,3 +72,37 @@ test("the web server compresses the app's JavaScript and CSS", () => {
   assert.match(nginx, /gzip_types[^;]*application\/javascript/);
   assert.match(nginx, /gzip_types[^;]*text\/css/);
 });
+
+/** The settings one service of a Compose file hands to its container. */
+function settingsOf(file: string, service: string): Set<string> {
+  const compose = readLf(path.join(repoRoot, file));
+  const block = compose.split(new RegExp(`^ {2}${service}:\\n`, "m"))[1]?.split(/^(?: {2})?\S/m)[0] ?? "";
+  return new Set([...block.matchAll(/^ {6}([A-Z][A-Z0-9_]+):/gm)].map((match) => match[1]));
+}
+
+test("a setting named in the example file reaches the API: Compose passes only what it lists", () => {
+  // Used by Compose itself, the web build or the worker, never by the API.
+  const elsewhere = {
+    "docker-compose.production.yml": ["VITE_API_URL", "VITE_STATUS_PAGE_URL", "NOTIFICATION_DISPATCHER_ENABLED", "NOTIFICATION_DISPATCHER_INTERVAL_MS", "NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS"],
+    "docker-compose.staging.yml": ["STAGING_FRONTEND_HOST", "STAGING_API_HOST", "STAGING_FRONTEND_URL", "STAGING_API_URL", "POSTGRES_PASSWORD", "NOTIFICATION_DISPATCHER_ENABLED", "NOTIFICATION_DISPATCHER_INTERVAL_MS"],
+  };
+  for (const [file, example] of [["docker-compose.production.yml", ".env.production.example"], ["docker-compose.staging.yml", ".env.staging.example"]] as const) {
+    const passed = settingsOf(file, "api");
+    const named = [...readLf(path.join(repoRoot, example)).matchAll(/^([A-Z][A-Z0-9_]+)=/gm)].map((match) => match[1]);
+    assert.ok(named.length > 20, example);
+    assert.deepEqual(named.filter((name) => !passed.has(name) && !elsewhere[file].includes(name)), [], file);
+  }
+});
+
+test("staging can take Razorpay test payments, links its emails to itself and stays out of search results", () => {
+  const api = settingsOf("docker-compose.staging.yml", "api");
+  for (const name of ["PAYMENT_CREDENTIALS_KEY", "PUBLIC_API_BASE_URL", "RAZORPAY_WEBHOOK_SECRET"]) assert.ok(api.has(name), name);
+  assert.ok(settingsOf("docker-compose.staging.yml", "notification-worker").has("APP_BASE_URL"));
+  assert.equal(readLf(path.join(repoRoot, "Caddyfile.staging")).match(/X-Robots-Tag "noindex, nofollow"/g)?.length, 2);
+});
+
+test("production never offers to switch on test payments", () => {
+  const api = settingsOf("docker-compose.production.yml", "api");
+  assert.ok(api.has("REQUIRE_ADMIN_2FA") && api.has("TWO_FACTOR_ENCRYPTION_KEY"));
+  for (const name of ["ALLOW_TEST_MODE_PAYMENTS", "ALLOW_PLATFORM_COLLECTION"]) assert.equal(api.has(name), false, name);
+});

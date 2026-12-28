@@ -27,6 +27,20 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-exhibittix-staging}
       CORS_ORIGINS: ${STAGING_FRONTEND_URL:?STAGING_FRONTEND_URL is required}
       TRUST_PROXY: ${TRUST_PROXY:-true}
+      RATE_LIMIT_TOPOLOGY: ${RATE_LIMIT_TOPOLOGY:-single-instance}
+      TICKET_QR_SECRET: ${TICKET_QR_SECRET:-}
+      # Encrypts the two-factor secrets of administrators. Falls back to JWT_SECRET; set it before the first one signs up.
+      TWO_FACTOR_ENCRYPTION_KEY: ${TWO_FACTOR_ENCRYPTION_KEY:-}
+      # true refuses administrators who have not turned on two-factor sign-in.
+      REQUIRE_ADMIN_2FA: ${REQUIRE_ADMIN_2FA:-false}
+      # Encrypts each organizer's Razorpay test keys. Without it no organizer can connect Razorpay here.
+      PAYMENT_CREDENTIALS_KEY: ${PAYMENT_CREDENTIALS_KEY:-}
+      # Organizers paste <PUBLIC_API_BASE_URL>/api/webhooks/... into Razorpay.
+      PUBLIC_API_BASE_URL: ${STAGING_API_URL:?STAGING_API_URL is required}
+      SITE_URL: ${STAGING_FRONTEND_URL:?STAGING_FRONTEND_URL is required}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:notifications@exhibittix.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
       # Keep staging upload validation aligned with production; scanner outage fails uploads closed.
       UPLOAD_MALWARE_SCAN_ENABLED: "true"
       CLAMD_HOST: ${CLAMD_HOST:?CLAMD_HOST is required (reachable ClamAV daemon)}
@@ -55,6 +69,10 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS: ${NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
     expose:
       - "4000"
     healthcheck:
@@ -79,6 +97,10 @@ services:
       RESEND_API_KEY: ${RESEND_API_KEY:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
       NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS: ${NOTIFICATION_EMAIL_ALLOWED_RECIPIENTS:-}
+      APP_BASE_URL: ${APP_BASE_URL:-https://${STAGING_FRONTEND_HOST}}
+      VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:notifications@exhibittix.com}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
     depends_on:
       api:
         condition: service_healthy
@@ -88,6 +110,25 @@ services:
       timeout: 5s
       start_period: 10s
       retries: 3
+
+  # PostgreSQL on the staging server itself: add "--profile database". Leave it out when DATABASE_URL points elsewhere.
+  postgres:
+    profiles: ["database"]
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: exhibittix
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      POSTGRES_DB: exhibittix
+    volumes:
+      - staging_postgres_data:/var/lib/postgresql/data
+    expose:
+      - "5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U exhibittix -d exhibittix"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # ClamAV daemon for upload malware scanning. Internal-only (no published port).
   # First start downloads signatures and can take a few minutes; until clamd is
@@ -122,6 +163,7 @@ services:
         condition: service_started
 
 volumes:
+  staging_postgres_data:
   staging_clamav_db:
   staging_caddy_data:
   staging_caddy_config:

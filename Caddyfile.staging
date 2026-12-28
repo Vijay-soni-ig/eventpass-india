@@ -1,9 +1,13 @@
 {$STAGING_FRONTEND_HOST} {
+	# A test copy must not show up in search results next to the real site.
+	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
 	reverse_proxy frontend:80
 }
 
 {$STAGING_API_HOST} {
+	# A test copy must not show up in search results next to the real site.
+	header X-Robots-Tag "noindex, nofollow"
 	encode zstd gzip
 	reverse_proxy api:4000
 }
