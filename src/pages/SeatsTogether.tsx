@@ -137,14 +137,14 @@ export default function SeatsTogether() {
             const [seat] = unit;
             const price = unit.reduce((sum, one) => sum + one.price, 0);
             return (
-              <li key={seat.id} className={`flex flex-wrap items-center justify-between gap-3 p-4 ${seat.mine ? "bg-primary/5" : ""}`}>
+              <li key={seat.id} className={`flex flex-wrap items-center justify-between gap-3 p-4 min-[360px]:flex-nowrap ${seat.mine ? "bg-primary/5" : ""}`}>
                 <div className="min-w-0">
                   <p className="font-medium">{seat.section}, row {seat.row}, seat{unit.length > 1 ? "s" : ""} {unit.map((one) => one.number).join(" and ")}</p>
                   <p className="text-sm text-muted-foreground">{seat.ticketTypeName} · {ticketPrice(price, seat.currency)} · <span className={seat.state === "free" ? "font-medium text-success-ink" : ""}>{status(seat)}</span></p>
                   {unit.length > 1 && <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><Accessibility className="h-4 w-4" aria-hidden="true" />Wheelchair seat with its companion seat, bought together</p>}
                   {unit.some((one) => one.limitedView) && <p className="flex items-center gap-1.5 text-sm font-medium text-warning-ink"><EyeOff className="h-4 w-4" aria-hidden="true" />Limited view of the stage</p>}
                 </div>
-                {open && seat.state === "free" && <Button asChild variant={mine.length > 0 ? "outline" : "default"}><Link to={buy(unit)} aria-label={`Take ${unit.map(shortSeat).join(" and ")}`}>Take this seat</Link></Button>}
+                {open && seat.state === "free" && <Button asChild className="shrink-0" variant={mine.length > 0 ? "outline" : "default"}><Link to={buy(unit)} aria-label={`Take ${unit.map(shortSeat).join(" and ")}`}>Take this seat</Link></Button>}
               </li>
             );
           })}
