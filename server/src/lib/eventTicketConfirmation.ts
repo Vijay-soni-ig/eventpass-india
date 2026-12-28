@@ -23,7 +23,8 @@ export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, or
   const { userId, eventId, eventTitle, guest, hidden } = tickets[0];
   const many = tickets.length > 1;
   const seats = tickets.map((ticket) => ticket.seatLabel).filter((label): label is string => Boolean(label));
-  const seatText = seats.length > 0 ? ` Your ${seats.length === 1 ? "seat" : "seats"}: ${seats.join("; ")}.` : "";
+  // The same words go to the app, where whoever opened the account reads them. The seat is in the attached PDF.
+  const seatText = !hidden && seats.length > 0 ? ` Your ${seats.length === 1 ? "seat" : "seats"}: ${seats.join("; ")}.` : "";
   await enqueueNotificationIntent(
     {
       eventKey: `event-tickets-confirmed:${orderId}`,

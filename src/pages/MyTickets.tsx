@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { DirectPaymentOrders } from "@/components/tickets/DirectPaymentOrders";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Ticket, Calendar, MapPin, QrCode, Route } from "lucide-react";
+import { Ticket, Calendar, MailCheck, MapPin, QrCode, Route } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -12,6 +13,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { AccountPageHeading, VisitorAccountLayout } from "@/components/account/VisitorAccountLayout";
 import { api } from "@/lib/apiClient";
+import { startEmailConfirmation } from "@/lib/emailConfirmation";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
 import { MY_TICKET_BADGE, isForToday, sortMyTickets, ticketShowsQr, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
@@ -121,7 +123,7 @@ export default function MyTickets() {
   const [tab, setTab] = useState<MyTicketBucket>("upcoming");
   const eventTicketsQuery = useQuery({
     queryKey: ["event-tickets", "mine"],
-    queryFn: () => api.get<{ tickets: EventTicketRow[] }>("/api/event-tickets/mine").then((r) => r.tickets),
+    queryFn: () => api.get<{ tickets: EventTicketRow[]; hiddenUntilEmailConfirmed?: number }>("/api/event-tickets/mine"),
   });
 
   // Private page: must not be indexed.
@@ -137,10 +139,12 @@ export default function MyTickets() {
 
   const today = todayInIndia();
   const tickets = useMemo(
-    () => sortMyTickets(eventTicketsQuery.data ?? [], today),
+    () => sortMyTickets(eventTicketsQuery.data?.tickets ?? [], today),
     [eventTicketsQuery.data, today],
   );
   const { isLoading, isError } = eventTicketsQuery;
+  /** Sold at a counter or passed on by someone, so they wait until the address is confirmed. */
+  const hidden = eventTicketsQuery.data?.hiddenUntilEmailConfirmed ?? 0;
   // Saved "My route"s, so a ticket can link to the visitor's walk through the hall. Optional: a failure shows nothing.
   const routesQuery = useQuery({
     queryKey: ["exhibition-routes", "mine"],
@@ -165,6 +169,13 @@ export default function MyTickets() {
           />
         ) : isLoading ? (
           <div className="space-y-4">{Array.from({ length: 3 }).map((_, i) => <TicketRowSkeleton key={i} />)}</div>
+        ) : tickets.length === 0 && hidden > 0 ? (
+          <EmptyState
+            icon={MailCheck}
+            title={hidden === 1 ? "A ticket is waiting for you" : `${hidden} tickets are waiting for you`}
+            description={`Confirm your email address to see ${hidden === 1 ? "it" : "them"} here.`}
+            action={<Button onClick={startEmailConfirmation}>Confirm my email</Button>}
+          />
         ) : tickets.length === 0 ? (
           <EmptyState
             icon={Ticket}
@@ -173,6 +184,16 @@ export default function MyTickets() {
             action={<Button asChild><Link to="/events">Find events</Link></Button>}
           />
         ) : (
+          <>
+          {hidden > 0 && (
+            <Alert variant="info" className="mb-6">
+              <MailCheck className="h-4 w-4" aria-hidden="true" />
+              <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
+                <span>{hidden === 1 ? "One more ticket is" : `${hidden} more tickets are`} waiting for you. Confirm your email address to see {hidden === 1 ? "it" : "them"} here.</span>
+                <Button size="sm" variant="outline" onClick={startEmailConfirmation}>Confirm my email</Button>
+              </AlertDescription>
+            </Alert>
+          )}
           <Tabs value={tab} onValueChange={(value) => setTab(value as MyTicketBucket)}>
             <TabsList className="mb-6 flex h-auto w-full justify-start overflow-x-auto sm:w-auto">
               {TABS.map((t) => {
@@ -193,6 +214,7 @@ export default function MyTickets() {
               );
             })}
           </Tabs>
+          </>
         )}
     </VisitorAccountLayout>
   );

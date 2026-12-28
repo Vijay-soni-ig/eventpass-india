@@ -17,3 +17,9 @@ export const ownOrders = (user: Pick<User, "id" | "emailVerifiedAt">) =>
 /** The same for tickets. */
 export const ownTickets = (user: Pick<User, "id" | "emailVerifiedAt">) =>
   (emailProven(user) ? {} : { eventTicketOrder: { is: { userId: user.id, counterSale: { is: null } } } }) satisfies Prisma.EventTicketWhereInput;
+
+/** How many tickets of this account stay hidden until its address is confirmed. */
+export async function hiddenTicketCount(db: Pick<Prisma.TransactionClient, "eventTicket">, user: Pick<User, "id" | "emailVerifiedAt">, eventId?: string | null) {
+  if (emailProven(user)) return 0;
+  return db.eventTicket.count({ where: { userId: user.id, ...(eventId ? { eventId } : {}), NOT: ownTickets(user) } });
+}

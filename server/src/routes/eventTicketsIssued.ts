@@ -11,7 +11,7 @@ import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { ticketShowsQr } from "../lib/eventDays";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
 import { ticketSeat } from "../lib/ticketSeat";
-import { emailProven, ownTickets, UNPROVEN_EMAIL_TICKET } from "../lib/unprovenEmail";
+import { emailProven, hiddenTicketCount, ownTickets, UNPROVEN_EMAIL_TICKET } from "../lib/unprovenEmail";
 import { changeSeats, SEAT_CHANGE_REFUSALS, seatChangeHall, SeatChangeError, seatChangeOffer } from "../lib/ticketSeatChange";
 import { SeatMoveError } from "../lib/ticketSeatMoves";
 import { RESEND_MESSAGES, queueTicketResend } from "../lib/ticketResend";
@@ -55,7 +55,7 @@ router.get("/mine", async (req, res) => {
     eventId,
     emailProven(req.user!),
   );
-  res.json({ tickets });
+  res.json({ tickets, hiddenUntilEmailConfirmed: await hiddenTicketCount(prisma, req.user!, eventId) });
 });
 
 // An old exhibition ticket link (/my-tickets/<booking id>) still works: the booking was converted into an Event
@@ -231,9 +231,13 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
     select: { id: true, fullName: true, email: true, emailVerifiedAt: true },
   });
   const toName = recipient?.fullName?.trim() || recipient?.email.split("@")[0] || "";
-  if (!recipient) return res.status(404).json({ error: "There is no EventPass account with that email. Ask them to sign up with it first, then try again." });
+  const noAccount = { error: "There is no ExhibitTix account with that email. Ask them to sign up with it first, then try again." };
+  if (!recipient) return res.status(404).json(noAccount);
 
   const result = await prisma.$transaction(async (tx) => {
+    // An account that has changed its address since must not get a ticket meant for the old one.
+    const [there] = await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "users" WHERE "id" = ${recipient.id} AND "email" = ${recipient.email} FOR KEY SHARE`;
+    if (!there) return { kind: "recipient_gone" as const };
     const rows = await tx.$queryRaw<Array<{ id: string; status: string; attendee_name: string; event_id: string; event_title: string; event_status: string; archived_at: Date | null; end_date: Date | null }>>`
       SELECT t.id, t.status::text AS status, t.attendee_name, t.event_id, e.title AS event_title,
              e.status::text AS event_status, e."archivedAt" AS archived_at, e."endDate" AS end_date
@@ -260,6 +264,7 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
     return { kind: "ok" as const, ticketId: ticket.id, eventId: ticket.event_id, eventTitle: ticket.event_title };
   });
 
+  if (result.kind === "recipient_gone") return res.status(404).json(noAccount);
   if (result.kind === "not_found") return res.status(404).json({ error: "Ticket not found" });
   if (result.kind === "not_active") return res.status(409).json({ error: "Only a ticket that hasn't been used, cancelled or refunded can be given to someone else" });
   if (result.kind === "event_over") return res.status(409).json({ error: "This event is over or cancelled, so its tickets can't be changed" });

@@ -8,7 +8,7 @@ import { organizerIdsWithPermission } from "../lib/access";
 import { liveHall, liveHallSeat, liveHallState, refreshLiveHall } from "../lib/liveHall";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { requireAuth } from "../middleware/auth";
-import { badgePdfRateLimit, eventTicketCheckInRateLimit, hallSeatRateLimit } from "../middleware/rateLimit";
+import { badgePdfRateLimit, eventTicketCheckInRateLimit, hallSeatRateLimit, ticketLookupRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
 router.use(requireAuth);
@@ -60,7 +60,7 @@ async function eventZones(tx: ZoneClient, eventId: string): Promise<string[]> {
 const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${char}`);
 
 /** Find an event's tickets by ticket code, name or email, for checking someone in by hand. */
-router.get("/lookup", async (req, res) => {
+router.get("/lookup", ticketLookupRateLimit, async (req, res) => {
   const parsed = lookupSchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid search" });
   const { eventId, q } = parsed.data;

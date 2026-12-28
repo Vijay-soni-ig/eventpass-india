@@ -67,6 +67,37 @@ test.describe("My Tickets", () => {
     await expect.poll(() => ticketListRequests).toBe(failedRequests + 1);
   });
 
+  test("a ticket that waits for a confirmed email address says so, and shows once it is confirmed", async ({ page, request }) => {
+    const signup = await request.post("/api/auth/signup", {
+      data: { acceptedTerms: true, email: `e2e-my-tickets-waiting-${Date.now()}@example.com`, password: PASSWORD, fullName: "E2E Waiting Visitor", userType: "visitor" },
+    });
+    expect(signup.status(), await signup.text()).toBe(201);
+    const { token, user } = await signup.json();
+    await page.addInitScript((value) => {
+      localStorage.setItem("eventpass_token", value);
+      sessionStorage.setItem("exhibittix-email-reminder-dismissed", "1");
+    }, token);
+    let confirmed = false;
+    const answer = (body: unknown, status = 200) => ({ status, contentType: "application/json", body: JSON.stringify(body) });
+    await page.route("**/api/event-tickets/mine", (route) => route.fulfill(answer({ tickets: [], hiddenUntilEmailConfirmed: confirmed ? 0 : 1 })));
+    await page.route("**/api/event-tickets/11111111-1111-4111-8111-111111111111", (route) => route.fulfill(answer({ error: "Confirm your email address to see this ticket.", code: "EMAIL_NOT_CONFIRMED" }, 403)));
+    await page.route("**/api/auth/verify-email/send", (route) => route.fulfill(answer({ verified: false }, 202)));
+    await page.route("**/api/auth/verify-email", (route) => { confirmed = true; return route.fulfill(answer({ verified: true, user: { ...user, emailVerified: true } })); });
+
+    await page.goto("/my-tickets/event/11111111-1111-4111-8111-111111111111");
+    await expect(page.getByRole("heading", { name: "Confirm your email to see this ticket" })).toBeVisible({ timeout: 15_000 });
+
+    await page.goto("/my-tickets");
+    await expect(page.getByRole("heading", { name: "A ticket is waiting for you" })).toBeVisible();
+    // The bar at the top was dismissed; the button brings it back with the code already sent.
+    await expect(page.getByRole("region", { name: "Account reminder" })).toHaveCount(0);
+    await page.getByRole("button", { name: "Confirm my email" }).click();
+    await page.getByLabel("6-digit code").fill("123456");
+    await page.getByRole("button", { name: "Confirm email", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "No tickets yet" })).toBeVisible();
+    await expect(page.getByRole("region", { name: "Account reminder" })).toHaveCount(0);
+  });
+
   test("a visitor cannot access another visitor's ticket details or QR code", async ({ request }) => {
     const suffix = Date.now();
     const ownerEmail = `e2e-ticket-owner-${suffix}@example.com`;

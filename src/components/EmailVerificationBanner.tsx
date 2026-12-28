@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { MailCheck, X } from "lucide-react";
 import { toast } from "sonner";
@@ -6,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAuth, type AppUser } from "@/hooks/useAuth";
 import { api, ApiError } from "@/lib/apiClient";
+import { CONFIRM_EMAIL_EVENT } from "@/lib/emailConfirmation";
 
 const DISMISS_KEY = "exhibittix-email-reminder-dismissed";
 
@@ -13,12 +15,13 @@ const DISMISS_KEY = "exhibittix-email-reminder-dismissed";
  * Asks people who signed up with a password to confirm their email, so ticket, refund and event
  * notices reach a real inbox. It is only a reminder: nothing is blocked while it shows.
  *
- * It can be dismissed for the rest of the visit. It publishes its height as `--app-banner-h` so the
+ * It can be dismissed for the rest of the visit; My tickets brings it back when a ticket waits for it. It publishes its height as `--app-banner-h` so the
  * full-height dashboard can shrink by the same amount: without that the page was taller than the
  * window and a second scrollbar appeared beside the dashboard's own.
  */
 export function EmailVerificationBanner() {
   const { user, replaceUser } = useAuth();
+  const queryClient = useQueryClient();
   const { pathname } = useLocation();
   const [step, setStep] = useState<"idle" | "code">("idle");
   const [code, setCode] = useState("");
@@ -52,8 +55,6 @@ export function EmailVerificationBanner() {
     };
   }, [visible, step, error]);
 
-  if (dismissed || !user || user.emailVerified !== false || pathname.startsWith("/auth")) return null;
-
   const dismiss = () => {
     try {
       sessionStorage.setItem(DISMISS_KEY, "1");
@@ -77,6 +78,20 @@ export function EmailVerificationBanner() {
     }
   };
 
+  const asked = useRef(send);
+  asked.current = send;
+  useEffect(() => {
+    const open = () => {
+      setDismissed(false);
+      window.scrollTo({ top: 0 });
+      void asked.current();
+    };
+    window.addEventListener(CONFIRM_EMAIL_EVENT, open);
+    return () => window.removeEventListener(CONFIRM_EMAIL_EVENT, open);
+  }, []);
+
+  if (!visible) return null;
+
   const confirm = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -84,6 +99,9 @@ export function EmailVerificationBanner() {
     try {
       const res = await api.post<{ user: AppUser }>("/api/auth/verify-email", { code: code.trim() });
       replaceUser(res.user);
+      // Tickets that waited for this show now.
+      void queryClient.invalidateQueries({ queryKey: ["event-tickets"] });
+      void queryClient.invalidateQueries({ queryKey: ["event-ticket"] });
       toast.success("Email confirmed. Thank you.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "That didn't work. Please try again.");
@@ -109,6 +127,7 @@ export function EmailVerificationBanner() {
             <label htmlFor="email-verify-code" className="sr-only">6-digit code</label>
             <Input
               id="email-verify-code"
+              autoFocus
               inputMode="numeric"
               autoComplete="one-time-code"
               maxLength={6}

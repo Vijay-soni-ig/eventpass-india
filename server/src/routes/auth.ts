@@ -1,4 +1,5 @@
 import { recordTermsConsent } from "../lib/consent";
+import { hiddenTicketCount } from "../lib/unprovenEmail";
 import { Request, RequestHandler, Response, Router } from "express";
 import bcrypt from "bcrypt";
 import { z } from "zod";
@@ -114,12 +115,15 @@ const authRateLimit: RequestHandler = (req, res, next) => {
 const NAMES_ACCOUNT = new Set(["/login", "/email-code/verify"]);
 
 /**
- * Whose account an attempt is about. The others (a second factor, a reset link) share one budget per route for their
+ * Whose account an attempt is about: the one that is signed in, or the one the request names. The others (a second factor, a reset link) share one budget per route for their
  * address: an email in such a request is not looked at, so a new one each time must not open a new budget.
  */
 function attemptedAccount(req: Request): string {
-  const email: unknown = NAMES_ACCOUNT.has(req.path) ? req.body?.email : undefined;
-  return typeof email === "string" ? email.trim().toLowerCase().slice(0, 254) : req.path;
+  if (req.user) return req.user.id;
+  // Express takes "/Login" and "/login/" for the same route, so they share one budget.
+  const route = req.path.toLowerCase().replace(/\/+$/, "");
+  const email: unknown = NAMES_ACCOUNT.has(route) ? req.body?.email : undefined;
+  return typeof email === "string" ? email.trim().toLowerCase().slice(0, 254) : route;
 }
 
 /** The caller has just shown who they are, so this was not a failed attempt. Never call it before the check has passed. */
@@ -140,14 +144,15 @@ const signInCeiling = rateLimit({
 
 /**
  * New accounts and emails we send. Success is what gets abused here, so every request counts. It has its own budget:
- * people creating accounts must not lock out people signing in.
+ * people creating accounts must not lock out people signing in. Someone who is signed in only asks for mail to their own
+ * address and has a budget of their own, so a whole venue can confirm its addresses.
  */
 const accountRequestRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
   limit: resolveAuthAttemptLimit(),
   standardHeaders: true,
   legacyHeaders: false,
-  keyGenerator: authRateLimitKey,
+  keyGenerator: (req) => (req.user ? `user:${req.user.id}` : authRateLimitKey(req)),
   message: TOO_MANY_ATTEMPTS,
 });
 
@@ -503,6 +508,10 @@ router.post("/google", signInCeiling, authRateLimit, async (req, res) => {
       identityProven(res);
       return res.status(404).json(GOOGLE_NO_ACCOUNT);
     }
+    if (firstVisit && input.userType && input.userType !== "visitor") {
+      identityProven(res);
+      return res.status(409).json({ error: "This email address already holds event tickets as a visitor. Choose Visitor, or use another email address for your business.", code: "GUEST_ACCOUNT" });
+    }
     const emailVerifiedAt = await claimUnverifiedAccount(user);
     user = await prisma.user.update({ where: { id: user.id }, data: { googleSubject: profile.subject, emailVerifiedAt } });
     if (firstVisit) user = await openGuestAccount(user.id);
@@ -752,7 +761,10 @@ router.post("/verify-email", requireAuth, authRateLimit, async (req, res) => {
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   const user = await prisma.user.findUnique({ where: { id: req.user!.id } });
   if (!user) return res.status(401).json({ error: "Please sign in again." });
-  if (user.emailVerifiedAt) return res.json({ verified: true, user: await withRoles(user) });
+  if (user.emailVerifiedAt) {
+    identityProven(res);
+    return res.json({ verified: true, user: await withRoles(user) });
+  }
 
   const verified = await verifyEmailLoginCode(user.email, parsed.data.code);
   if (!verified.ok) {
@@ -763,6 +775,7 @@ router.post("/verify-email", requireAuth, authRateLimit, async (req, res) => {
         : "That code isn't right. Check the email and try again.";
     return res.status(400).json({ error: message, code: `EMAIL_CODE_${verified.reason.toUpperCase()}` });
   }
+  identityProven(res);
   const updated = await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
   await logAudit({ actorUserId: user.id, action: "auth.email_verified", entityType: "User", entityId: user.id, metadata: { ip: requestIp(req) } });
   res.json({ verified: true, user: await withRoles(updated) });
@@ -775,6 +788,11 @@ const changeEmailSendSchema = z.object({
   password: z.string().min(1, "Enter your current password").max(128),
 });
 const changeEmailSchema = changeEmailSendSchema.extend({ code: z.string().trim().regex(/^\d{6}$/, "Enter the 6-digit code from the email") });
+
+/**
+ * Confirming a new address would open the tickets that were sent to the old one, which nobody has confirmed (lib/unprovenEmail.ts).
+ */
+const CONFIRM_OLD_EMAIL = { error: "A ticket was sent to the email address you have now. Confirm that address first, then change it.", code: "EMAIL_NOT_CONFIRMED" };
 
 async function checkEmailChange(userId: string, newEmail: string, password: string) {
   const user = await prisma.user.findUnique({ where: { id: userId } });
@@ -790,6 +808,7 @@ async function checkEmailChange(userId: string, newEmail: string, password: stri
   }
   const taken = await prisma.user.findFirst({ where: { email: { equals: newEmail, mode: "insensitive" }, id: { not: user.id } }, select: { id: true } });
   if (taken) return { ok: false, status: 409, body: { error: "That email address is already used by another account.", code: "EMAIL_IN_USE" } } as const;
+  if ((await hiddenTicketCount(prisma, user)) > 0) return { ok: false, status: 409, body: CONFIRM_OLD_EMAIL } as const;
   return { ok: true, user } as const;
 }
 
@@ -827,7 +846,13 @@ router.post("/change-email", requireAuth, authRateLimit, async (req, res) => {
   const oldEmail = checked.user.email;
   let updated;
   try {
-    updated = await prisma.user.update({ where: { id: checked.user.id }, data: { email: parsed.data.newEmail, emailVerifiedAt: new Date() } });
+    updated = await prisma.$transaction(async (tx) => {
+      // A ticket on its way to the old address waits for this lock, or is counted here.
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${checked.user.id} FOR UPDATE`;
+      const user = await tx.user.findUniqueOrThrow({ where: { id: checked.user.id } });
+      if ((await hiddenTicketCount(tx, user)) > 0) return null;
+      return tx.user.update({ where: { id: user.id }, data: { email: parsed.data.newEmail, emailVerifiedAt: new Date() } });
+    });
   } catch (error) {
     // The unique email index is the final guard if someone took the address a moment ago.
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -835,6 +860,8 @@ router.post("/change-email", requireAuth, authRateLimit, async (req, res) => {
     }
     throw error;
   }
+  if (!updated) return res.status(409).json(CONFIRM_OLD_EMAIL);
+  identityProven(res);
   // Anyone else signed in to this account (a stolen session, an old device) must not outlive an email change.
   // The session making the change stays signed in.
   let activeJti: string | null = null;
@@ -908,6 +935,7 @@ router.post("/reset-password", authRateLimit, async (req, res) => {
     return true;
   });
   if (!consumed) return invalid();
+  identityProven(res);
   if (firstTerms) await recordTermsConsent(record.userId, "guest_account_opened");
 
   await logAudit({ actorUserId: record.userId, action: "auth.password_reset_completed", entityType: "User", entityId: record.userId, metadata: { ip: requestIp(req) } });

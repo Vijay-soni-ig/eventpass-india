@@ -75,6 +75,16 @@ export const followRateLimit = rateLimit({
   message: { error: "Too many follow/unfollow requests. Please try again shortly." },
 });
 
+/** Finding people by name at the door. The search runs while they type, so there is room for a few searches a person. */
+export const ticketLookupRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 900,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many searches. Please wait a few minutes." },
+});
+
 /** Badge PDFs: one per check-in at a busy door, plus the odd batch; each batch can be a hundred pages. */
 export const badgePdfRateLimit = rateLimit({
   windowMs: 60 * 1000,

@@ -120,6 +120,8 @@ export interface CounterSaleInput {
  */
 const COUNTER_EMAILS_PER_ADDRESS_A_DAY = 20;
 const FREE_COUNTER_EMAILS_A_DAY = 1000;
+/** Sales too: what a seller says was paid in cash proves nothing. */
+const COUNTER_EMAILS_A_DAY = 3000;
 
 /** The organizer is locked, so two sales at once are counted one after the other. */
 async function assertMayEmail(tx: Prisma.TransactionClient, organizerId: string, email: string, free: boolean, now: Date) {
@@ -127,9 +129,10 @@ async function assertMayEmail(tx: Prisma.TransactionClient, organizerId: string,
   const sales = { createdAt: { gt: since }, event: { organizerId } };
   const toThisAddress = await tx.eventCounterSale.count({ where: { ...sales, order: { reservations: { some: { attendeeEmail: { equals: email, mode: "insensitive" } } } } } });
   if (toThisAddress >= COUNTER_EMAILS_PER_ADDRESS_A_DAY) throw new CounterSaleError(409, "TOO_MANY_FOR_ADDRESS", "This email address already got many tickets today. Leave the email empty, or use another address.");
-  if (!free) return;
-  const sent = await tx.eventCounterSale.count({ where: { ...sales, order: { totalAmount: 0, reservations: { some: { attendeeEmail: { not: "" } } } } } });
-  if (sent >= FREE_COUNTER_EMAILS_A_DAY) throw new CounterSaleError(409, "TOO_MANY_FREE_TICKETS", `You can email ${FREE_COUNTER_EMAILS_A_DAY} free tickets a day. Leave the email empty and show the QR code, or go on tomorrow.`);
+  const emailed = (order: Prisma.EventTicketOrderWhereInput = {}) => tx.eventCounterSale.count({ where: { ...sales, order: { ...order, reservations: { some: { attendeeEmail: { not: "" } } } } } });
+  if ((await emailed()) >= COUNTER_EMAILS_A_DAY || (free && (await emailed({ totalAmount: 0 })) >= FREE_COUNTER_EMAILS_A_DAY)) {
+    throw new CounterSaleError(409, "TOO_MANY_EMAILS", "You've reached the number of tickets the counter can email in a day. Leave the email empty and let the buyer photograph the QR code.");
+  }
 }
 
 export function counterRequestHash(input: CounterSaleInput): string {

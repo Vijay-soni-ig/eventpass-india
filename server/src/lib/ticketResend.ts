@@ -11,10 +11,13 @@ export type ResendResult = { ok: true } | { ok: false; reason: "not_found" | "no
  * Uses the same email as the purchase confirmation, so the PDF is rendered fresh at send time.
  */
 export async function queueTicketResend(ticketId: string, scope: { holderUserId?: string; organizerIds?: string[] }, now = Date.now()): Promise<ResendResult> {
-  const rows = await prisma.$queryRaw<Array<{ id: string; user_id: string; status: string; event_id: string; title: string; event_status: string; archived_at: Date | null; end_date: Date | null; organizer_id: string; email: string }>>`
+  const rows = await prisma.$queryRaw<Array<{ id: string; user_id: string; status: string; event_id: string; title: string; event_status: string; archived_at: Date | null; end_date: Date | null; organizer_id: string; email: string; hidden: boolean }>>`
     SELECT t.id, t.user_id, t.status::text AS status, t.event_id, e.title, e.status::text AS event_status,
-           e."archivedAt" AS archived_at, e."endDate" AS end_date, e."organizerId" AS organizer_id, u.email
+           e."archivedAt" AS archived_at, e."endDate" AS end_date, e."organizerId" AS organizer_id, u.email,
+           u."emailVerifiedAt" IS NULL AND u."guestSince" IS NULL
+             AND (o."userId" <> t.user_id OR EXISTS (SELECT 1 FROM event_counter_sales s WHERE s."orderId" = o.id)) AS hidden
       FROM event_tickets t JOIN events e ON e.id = t.event_id JOIN users u ON u.id = t.user_id
+      JOIN event_ticket_orders o ON o.id = t.event_ticket_order_id
      WHERE t.id = ${ticketId}
   `;
   const ticket = rows[0];
@@ -41,8 +44,8 @@ export async function queueTicketResend(ticketId: string, scope: { holderUserId?
       eventTitle: ticket.title,
       ticketIds: [ticket.id],
       title: `Your ticket for ${ticket.title}, again`,
-      message: `Here is your ticket for ${ticket.title} again. The PDF ticket is attached to this email. Show the QR code at the entrance. You can also open it any time in My tickets.`,
-      actionUrl: `/my-tickets/event/${ticket.id}`,
+      message: `Here is your ticket for ${ticket.title} again. The PDF ticket is attached to this email. Show the QR code at the entrance. ${ticket.hidden ? "To also see it in My tickets, sign in to ExhibitTix and confirm this email address." : "You can also open it any time in My tickets."}`,
+      actionUrl: ticket.hidden ? "/my-tickets" : `/my-tickets/event/${ticket.id}`,
     },
   });
   return queued.created ? { ok: true } : { ok: false, reason: "throttled" };

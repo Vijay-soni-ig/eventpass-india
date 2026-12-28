@@ -1,6 +1,8 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { startTestServer } from "./helpers/testServer";
+import { prisma } from "../src/lib/prisma";
+import { hashEmailCode } from "../src/lib/emailLoginCode";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -41,6 +43,26 @@ test("trying many accounts from one address stops at a hundred", async () => {
   for (let round = 0; round < 6; round += 1) statuses.push(...await Promise.all(Array.from({ length: 20 }, (_, i) => wrong(key, `nobody-${round}-${i}-${key}@example.com`))));
   assert.equal(statuses.filter((status) => status === 401).length, 100);
   assert.equal(statuses.filter((status) => status === 429).length, 20);
+});
+
+test("spelling the address of the page differently gives no new tries", async () => {
+  const key = `a1-case-${Date.now()}`;
+  const email = `nobody-${key}@example.com`;
+  const statuses: number[] = [];
+  for (let i = 0; i < 21; i += 1) statuses.push((await post(["login", "Login", "LOGIN/"][i % 3], key, { email, password: PASSWORD })).status);
+  assert.equal(statuses.indexOf(429), 20);
+});
+
+test("a whole venue can confirm its email addresses", async () => {
+  const key = `a1-confirm-${Date.now()}`;
+  for (let i = 0; i < 25; i += 1) {
+    const email = `${i}-${key}@example.com`;
+    const { token } = await (await signUp(`${key}-${i}`, email)).json() as { token: string };
+    const signedIn = (path: string, body: unknown) => fetch(`${baseUrl}/api/auth/${path}`, { method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}`, "X-Test-Rate-Limit-Key": key }, body: JSON.stringify(body) });
+    assert.equal((await signedIn("verify-email/send", {})).status, 202, `person ${i + 1}`);
+    await prisma.emailLoginCode.updateMany({ where: { email }, data: { codeHash: hashEmailCode(email, "123456") } });
+    assert.equal((await signedIn("verify-email", { code: "123456" })).status, 200, `person ${i + 1}`);
+  }
 });
 
 test("a second factor is guessed twenty times at most, whatever email the request carries", async () => {

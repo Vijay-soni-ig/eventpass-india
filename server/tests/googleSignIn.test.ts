@@ -214,6 +214,8 @@ test("an account made at a ticket counter opens with Google only after the terms
   assert.equal(first.status, 404);
   assert.equal((await first.json()).code, "GOOGLE_NO_ACCOUNT");
   assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: guest.id } })).googleSubject, null);
+  const business = await post({ credential: credential(), userType: "organizer", acceptedTerms: true });
+  assert.equal(business.status, 409, "it holds a visitor's tickets, so it doesn't silently open as something else");
   const opened = await post({ credential: credential(), userType: "visitor", acceptedTerms: true });
   assert.equal(opened.status, 200, await opened.clone().text());
   const row = await prisma.user.findUniqueOrThrow({ where: { id: guest.id } });

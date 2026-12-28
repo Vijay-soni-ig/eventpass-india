@@ -19,15 +19,17 @@ export const unusablePasswordHash = () => bcrypt.hash(randomBytes(32).toString("
  */
 export async function counterTicketHolder(tx: Tx, input: { organizerId: string; email: string | null; name: string; phone: string | null; passwordHash: string }): Promise<{ id: string; guest: boolean }> {
   const email = input.email ?? `counter-${input.organizerId}@${NO_EMAIL_DOMAIN}`;
-  const select = { id: true, guestSince: true } as const;
-  let holder = await tx.user.findUnique({ where: { email }, select });
+  // Locked: an account that is just changing its address must not take this person's tickets with it.
+  const find = async () => (await tx.$queryRaw<Array<{ id: string; guestSince: Date | null }>>`SELECT "id", "guestSince" FROM "users" WHERE "email" = ${email} FOR KEY SHARE`)[0];
+  let holder = await find();
   if (!holder) {
     // Two counters can meet the same new buyer at the same moment: the second one waits here and then finds the account.
     await tx.user.createMany({
       data: [{ email, passwordHash: input.passwordHash, fullName: input.email ? input.name : "Counter guests", phone: input.email ? input.phone : null, userType: "visitor", guestSince: new Date() }],
       skipDuplicates: true,
     });
-    holder = await tx.user.findUniqueOrThrow({ where: { email }, select });
+    holder = await find();
+    if (!holder) throw new Error("COUNTER_HOLDER_MISSING");
   }
   if (!input.email && !holder.guestSince) throw new Error("COUNTER_HOLDER_CLAIMED");
   return { id: holder.id, guest: holder.guestSince !== null };
