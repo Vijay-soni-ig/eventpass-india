@@ -1,5 +1,5 @@
 # Only for the server start-up check (.github/workflows/server-start.yml): a storage bucket next to the app, and no way
-# out to the email service. Everything else is exactly what a real server runs.
+# out to the email service. Only this machine can reach it. Everything else is exactly what a real server runs.
 services:
   api:
     extra_hosts:
@@ -11,6 +11,13 @@ services:
   notification-worker:
     extra_hosts:
       - "api.resend.com:127.0.0.1"
+
+  caddy:
+    # Some GitHub machines run a proxy of their own on 127.0.0.2:443, so the ports of every address are not free there.
+    ports: !override
+      - "127.0.0.1:80:80"
+      - "127.0.0.1:443:443"
+      - "127.0.0.1:443:443/udp"
 
   bucket:
     # An S3 server that checks signatures as the real ones do. A folder in its data directory is a bucket.
