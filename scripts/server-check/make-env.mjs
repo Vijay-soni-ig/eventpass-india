@@ -32,7 +32,7 @@ const values = {
   STORAGE_S3_BUCKET: "server-check",
   STORAGE_S3_ACCESS_KEY_ID: word(10),
   STORAGE_S3_SECRET_ACCESS_KEY: word(20),
-  STORAGE_S3_ENDPOINT: "http://minio:9000",
+  STORAGE_S3_ENDPOINT: "http://bucket:9000",
   // Not a real key, and compose.extra.yml keeps the containers from reaching the email service at all.
   RESEND_API_KEY: word(),
   EMAIL_FROM: "ExhibitTix <notifications@example.com>",
