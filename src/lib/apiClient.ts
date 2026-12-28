@@ -1,4 +1,8 @@
 const API_URL = import.meta.env.VITE_API_URL || "";
+
+/** The full address of something the API serves, for a picture or link that does not go through `api`: on a server the API has its own address. */
+export const apiUrl = (path: string) => `${API_URL}${path}`;
+
 const TOKEN_KEY = "eventpass_token";
 export const ACTIVE_EXHIBITOR_BUSINESS_KEY = "exhibittix_active_exhibitor_business_id";
 

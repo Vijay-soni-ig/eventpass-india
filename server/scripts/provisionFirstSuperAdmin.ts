@@ -1,5 +1,5 @@
 /**
- * Controlled first production Super Admin provisioning.
+ * Controlled first Super Admin provisioning for a deployed server (production or the staging/test site).
  *
  * This script is intentionally one-time: it refuses to run unless the database
  * has zero existing Super Admins, the target ID/email match, and explicit
@@ -16,8 +16,8 @@ function required(name: string): string {
 }
 
 async function main() {
-  if (process.env.NODE_ENV !== "production") {
-    throw new Error("Refusing to run unless NODE_ENV=production is explicitly set.");
+  if (process.env.NODE_ENV !== "production" && process.env.NODE_ENV !== "staging") {
+    throw new Error("Refusing to run unless NODE_ENV is production or staging.");
   }
 
   const targetUserId = required("ADMIN_GRANT_TARGET_USER_ID");

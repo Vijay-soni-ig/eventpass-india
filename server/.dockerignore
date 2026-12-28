@@ -1,0 +1,8 @@
+# Never part of an image: secrets, installed packages, uploaded files.
+.env
+.env.*
+node_modules
+dist
+uploads
+tests
+.dev-webhook-secret

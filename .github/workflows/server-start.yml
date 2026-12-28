@@ -1,0 +1,92 @@
+name: Server start-up
+
+# Builds and starts the whole app the way docs/ops says to start it on a server (website, API, database, virus scanner,
+# background worker, HTTPS), then uses it. See scripts/server-check/README.md.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-start-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  server-start:
+    strategy:
+      fail-fast: false
+      matrix:
+        setup: [staging, production]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      SETUP: ${{ matrix.setup }}
+      COMPOSE: >-
+        docker compose --env-file .env.server-check
+        ${{ matrix.setup == 'staging' && '-f docker-compose.staging.yml --profile database' || '-f docker-compose.production.yml -f docker-compose.vps.yml' }}
+        --profile notifications -f scripts/server-check/compose.extra.yml
+      E2E_API_URL: https://api.localhost
+      E2E_SITE_URL: https://app.localhost
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Write the settings file
+        run: |
+          node scripts/server-check/make-env.mjs "$SETUP" .env.server-check
+          echo '127.0.0.1 app.localhost api.localhost' | sudo tee -a /etc/hosts
+
+      - name: Build the images
+        run: $COMPOSE build
+
+      - name: No secrets or leftovers in the images
+        run: |
+          $COMPOSE run --rm --no-deps -T --entrypoint sh api -c 'ls -a /app && ! ls /app/.env* 2>/dev/null'
+          $COMPOSE run --rm --no-deps -T --entrypoint sh frontend -c '! ls -a /usr/share/nginx/html | grep -E "^\.env" && nginx -v'
+
+      - name: Start everything
+        run: $COMPOSE up -d --wait --wait-timeout 600
+
+      - name: Install the browser
+        run: |
+          echo 'DPkg::Lock::Timeout "300";' | sudo tee /etc/apt/apt.conf.d/99-lock-timeout
+          for attempt in 1 2 3; do
+            if npm install --no-save --ignore-scripts @playwright/test@1.55.1 && timeout 300 npx playwright install --with-deps chromium; then exit 0; fi
+            sudo pkill -x apt-get || true
+            sleep 20
+          done
+          echo "::error::The browser could not be installed"; exit 1
+
+      - name: Use it in a browser
+        run: npx playwright test --config playwright.server.config.ts --reporter=line,github
+
+      - name: Check the server itself
+        run: bash scripts/server-check/check.sh "$SETUP"
+
+      - name: Show what is running and the logs
+        if: failure()
+        run: |
+          $COMPOSE ps -a
+          $COMPOSE logs --no-color --tail 80
+
+      - name: Keep the browser traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: server-start-${{ matrix.setup }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7

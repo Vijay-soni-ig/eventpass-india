@@ -32,6 +32,7 @@ import { StallDetailsCard } from "@/components/floorplan/StallDetailsCard";
 import { BESIDE_MAP_ON_SHORT_SCREENS, bringMapUp, keepMapClear, showMap, tooSmallToTap } from "@/components/floorplan/mapClear";
 import { answerOnce, type FocusRequest } from "@/components/floorplan/focusRequest";
 import { hallNameOf } from "@/components/floorplan/hallPlaces";
+import { apiUrl } from "@/lib/apiClient";
 import { getStallPath } from "@/lib/publicUrls";
 import { usePlanViewMode } from "@/components/floorplan/planViewMode";
 
@@ -602,7 +603,7 @@ export default function FloorPlanStallPicker({
             when: `${event.name} · ${formatDateRange(event.startDate, event.endDate)}`,
           }}
           link={linkEventId ? `${window.location.origin}${getStallPath(linkEventId, myStall.id)}` : null}
-          qrUrl={linkEventId ? `/api/public/events/${encodeURIComponent(linkEventId)}/qr.png?stall=${encodeURIComponent(myStall.id)}&source=postcard` : null}
+          qrUrl={linkEventId ? apiUrl(`/api/public/events/${encodeURIComponent(linkEventId)}/qr.png?stall=${encodeURIComponent(myStall.id)}&source=postcard`) : null}
           logoUrl={brand.logoUrl ? resolveAssetUrl(brand.logoUrl) : null}
           accent={brand.primaryColor && /^#[0-9a-f]{6}$/i.test(brand.primaryColor) ? brand.primaryColor : null}
           fileName={`${(brand.name ?? "stall").replace(/[^\w-]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "stall"}-${(myStall.code ?? "stall").toLowerCase()}.png`}
