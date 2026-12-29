@@ -63,7 +63,7 @@ test("managed payouts: access, bank account safety, request and cancel", async (
   // Off: the organizer sees that payouts are not available and cannot switch to them.
   const view = await (await api(a.token, "")).json();
   assert.equal(view.managedPaymentsEnabled, false);
-  assert.equal(view.organizers[0].mode, "OWN_GATEWAY");
+  assert.equal(view.organizers[0].mode, "PLATFORM_MANAGED");
   assert.equal(view.organizers[0].canManage, true);
   const refused = await api(a.token, `/${a.organizerId}/mode`, { method: "PUT", body: JSON.stringify({ mode: "PLATFORM_MANAGED" }) });
   assert.equal(refused.status, 409);

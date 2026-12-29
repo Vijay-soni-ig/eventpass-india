@@ -33,7 +33,7 @@ New tables (all amounts `Decimal(12,2)`, INR):
 - **`organizer_ledger_entries`** (append-only). Columns: `id`, `organizerId`, `type` (`SALE`, `REFUND`, `PAYOUT`, `PAYOUT_REVERSAL`, `ADJUSTMENT`), `amount` (signed), `availableAt`, `paymentId?`, `refundId?`, `payoutId?`, `eventId?`, `note?`, `idempotencyKey` (unique), `createdAt`. Rows are never updated or deleted.
 - **`organizer_payouts`**. Columns: `id`, `organizerId`, `amount`, `status` (`REQUESTED`, `PAID`, `REJECTED`, `CANCELLED`), `destination` (JSON snapshot of the bank account at request time, masked), `requestedByUserId`, `requestedAt`, `processedByUserId?`, `processedAt?`, `bankReference?`, `rejectionReason?`.
 - **`organizer_payout_accounts`**. One per organizer: account holder name, bank account number (encrypted with the existing `encryptSecret`), IFSC, bank name, optional UPI id, `status`, timestamps. The full number is never returned by any API, only the last four digits.
-- **`Organizer.paymentCollectionMode`**: `OWN_GATEWAY` (default) or `PLATFORM_MANAGED`.
+- **`Organizer.paymentCollectionMode`**: `PLATFORM_MANAGED` (default for new organizers since 29 December 2026) or `OWN_GATEWAY`. It only takes effect while the master switch is on. Connecting an own Razorpay account sets `OWN_GATEWAY`.
 - **`PlatformSettings`**: `managedPaymentsEnabled` (master switch, default off), `payoutHoldDays` (default 3), `minimumPayoutAmount` (default 500).
 
 Balances are derived:
@@ -96,7 +96,7 @@ GST/TDS invoices and reports, automatic bank payouts, organizer bank-account ver
 **Before turning it on**
 - The platform's own Razorpay keys (`RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`) must be live. Managed sales are charged to that account, so the money lands in the company bank account, not the organizer's.
 - Decide the hold (default 3 days after the event ends) and the smallest payout (default ₹500) in Platform > Payouts > Payout rules.
-- Turn on "Let organizers choose ExhibitTix collects and pays me" on the same page. Until then nothing changes for anyone.
+- Turn on "Collect payments for organizers and pay them after the event" on the same page. From then on every organizer on `PLATFORM_MANAGED` (all new ones) is collected for. Until then nothing changes for anyone.
 
 **Each payout, as the platform admin** (Platform > Payouts)
 1. Open "Payout requests". Each row shows the organizer, the amount and the masked account.
@@ -109,6 +109,7 @@ GST/TDS invoices and reports, automatic bank payouts, organizer bank-account ver
 "What we owe organizers" on the same page is the total the platform owes: ready to pay out, held until events end, and requested. It should equal the part of the company bank balance that belongs to organizers. Every number comes from the ledger (`organizer_ledger_entries`), and each organizer can download their own statement.
 
 **Rules worth knowing**
+- An organizer cannot mark a payment ExhibitTix collects as paid (409 `COLLECTED_BY_EXHIBITTIX`). Only the verified gateway result adds to their balance.
 - A refund takes the organizer's share back out of their balance. If the money was already paid out, the balance goes below zero and later sales settle it.
 - Turning an organizer back to their own gateway only affects new sales. Money already owed stays owed and can still be paid out.
 - A lost card dispute takes the organizer's share of the disputed amount out of their balance (ledger type ADJUSTMENT, note "Card dispute lost"), once per dispute and never more than their share after refunds. While a dispute is open or under review, the organizer's share of it is held back from their available balance (shown as a note on their Payouts page); a won dispute releases it, a lost one turns it into the debit.

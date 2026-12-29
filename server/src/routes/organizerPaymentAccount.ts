@@ -144,9 +144,19 @@ router.put("/:organizerId", financialMutationRateLimit, async (req, res) => {
     }
   }
 
-  const account = existing
-    ? await prisma.organizerPaymentAccount.update({ where: { organizerId }, data: { ...data, connectedAt: existing.status === "connected" ? undefined : now } })
-    : await prisma.organizerPaymentAccount.create({ data: { ...data, organizerId, connectedAt: now, createdByUserId: req.user!.id } });
+  // Connecting an account is choosing to be paid on it, so ExhibitTix stops collecting for them. Saving new keys for an
+  // account that is already connected is not that choice, and leaves how they are paid alone.
+  const connecting = existing?.status !== "connected";
+  const { account, previousMode } = await prisma.$transaction(async (tx) => {
+    const account = existing
+      ? await tx.organizerPaymentAccount.update({ where: { organizerId }, data: { ...data, connectedAt: connecting ? now : undefined } })
+      : await tx.organizerPaymentAccount.create({ data: { ...data, organizerId, connectedAt: now, createdByUserId: req.user!.id } });
+    if (!connecting) return { account, previousMode: null };
+    const before = await tx.organizer.findUniqueOrThrow({ where: { id: organizerId }, select: { paymentCollectionMode: true } });
+    if (before.paymentCollectionMode === "OWN_GATEWAY") return { account, previousMode: null };
+    await tx.organizer.update({ where: { id: organizerId }, data: { paymentCollectionMode: "OWN_GATEWAY" } });
+    return { account, previousMode: before.paymentCollectionMode };
+  });
 
   await logAudit({
     actorUserId: req.user!.id,
@@ -155,6 +165,15 @@ router.put("/:organizerId", financialMutationRateLimit, async (req, res) => {
     entityId: account.id,
     metadata: { organizerId, provider: account.provider, keyId, mode, previousKeyId: existing?.keyId ?? null },
   });
+  if (previousMode) {
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "payout.collection_mode_changed",
+      entityType: "Organizer",
+      entityId: organizerId,
+      metadata: { from: previousMode, to: "OWN_GATEWAY", reason: "own_account_connected" },
+    });
+  }
   res.status(existing ? 200 : 201).json({ account: publicAccountView(account, webhookBaseUrl(req)) });
 });
 

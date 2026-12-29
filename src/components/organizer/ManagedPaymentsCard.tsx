@@ -21,7 +21,7 @@ const errorMessage = (err: unknown, fallback: string) => (err instanceof Error &
 
 /**
  * Settings card for managed payments: "No Razorpay account? ExhibitTix collects the money and pays you."
- * Shown only once the platform has switched managed payments on. The owner chooses it and adds the bank account
+ * Shown only once the platform has switched managed payments on. New organizers start on it; the owner can turn it off, and adds the bank account
  * the payouts go to; selling needs no bank details, requesting a payout does.
  */
 export function ManagedPaymentsCard() {
@@ -70,7 +70,7 @@ function ManagedPaymentsForm({ row, data, showName }: { row: OrganizerPayoutStat
     setMode.mutate(
       { organizerId: row.organizer.id, mode: next ? "PLATFORM_MANAGED" : "OWN_GATEWAY" },
       {
-        onSuccess: () => toast.success(next ? "ExhibitTix will now collect your payments." : "Back to collecting payments yourself."),
+        onSuccess: () => toast.success(next ? "ExhibitTix will now collect your payments." : "ExhibitTix has stopped collecting for you. Connect your own Razorpay account or UPI below to keep selling."),
         onError: (err) => toast.error(errorMessage(err, "Couldn't change how you are paid.")),
       },
     );

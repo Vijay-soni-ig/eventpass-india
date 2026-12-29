@@ -2,7 +2,7 @@ import { test, expect, type APIRequestContext, type Page } from "@playwright/tes
 
 /**
  * Managed payments: ExhibitTix collects for an organizer who has no payment account, keeps what it owes them, and
- * the platform pays them out. One test follows the organizer (choose the option, add a bank account, a sale shows
+ * the platform pays them out. One test follows the organizer (starts on the option, adds a bank account, a sale shows
  * up as money coming up); one follows the platform admin paying a waiting request.
  * The seeded payout comes from e2e/seed-managed-payments.cjs.
  */
@@ -60,10 +60,13 @@ test("an organizer without a payment account lets ExhibitTix collect, adds a ban
     const organizer = await signup(request, "organizer", "organizer");
     await signIn(page, organizer.token);
 
-    // --- Settings: choose the option, add the bank account ------------------------------------------------------
+    // --- Settings: the option is already on; add the bank account ------------------------------------------------------
     await page.goto("/organizer/settings");
     await expect(page.getByText("Let ExhibitTix collect and pay you")).toBeVisible();
-    await page.getByRole("switch", { name: /Collect payments through ExhibitTix/ }).click();
+    // A new organizer starts with ExhibitTix collecting, and is not asked for a Razorpay account.
+    await expect(page.getByRole("switch", { name: /Collect payments through ExhibitTix/ })).toBeChecked();
+    await expect(page.getByText("Use your own Razorpay account (optional)")).toBeVisible();
+    await expect(page.getByLabel("Key ID")).toHaveCount(0);
     await expect(page.getByText("Where we pay you")).toBeVisible();
 
     await page.getByLabel("Name on the bank account").fill("Asha Rao");
