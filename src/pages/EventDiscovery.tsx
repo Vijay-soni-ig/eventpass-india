@@ -4,6 +4,7 @@ import { Calendar, Search, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Input } from "@/components/ui/input";
+import { AssistantLink } from "@/components/AssistantLink";
 import { SearchableSelect } from "@/components/ui/searchable-select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -212,6 +213,7 @@ export default function EventDiscovery() {
           Search
         </Button>
       </form>
+      <AssistantLink question={search.trim()} />
 
       <Button
         type="button"
