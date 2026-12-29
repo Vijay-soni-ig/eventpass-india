@@ -317,6 +317,9 @@ const createSchema = z.object({
   seoImageUrl: eventImageAddress.optional().or(z.literal("")),
   ticketTypes: z.array(ticketInput).default([]),
   stalls: z.array(stallInput).default([]),
+  // What a brochure usually has too, saved with the exhibition so a draft from one arrives complete or not at all.
+  halls: z.array(z.string().trim().min(1).max(80)).max(20).default([]),
+  faqs: z.array(z.object({ question: z.string().trim().min(1).max(200), answer: z.string().trim().min(1).max(2000) })).max(20).default([]),
 });
 
 router.post("/", exhibitionMutationRateLimit, async (req, res) => {
@@ -330,7 +333,8 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
   if (await isOrganizerOnboardingIncomplete(req.user!)) return res.status(403).json(ONBOARDING_REQUIRED_RESPONSE);
   const badWindow = parsed.data.ticketTypes.map((t) => saleWindowError(t.saleStartsAt, t.saleEndsAt)).find(Boolean);
   if (badWindow) return res.status(400).json({ error: badWindow });
-  const { ticketTypes, stalls, startDate, endDate, venueId, seoTitle, seoDescription, seoImageUrl, ...rest } = parsed.data;
+  const { ticketTypes, stalls, halls, faqs, startDate, endDate, venueId, seoTitle, seoDescription, seoImageUrl, ...rest } = parsed.data;
+  const hallNames = [...new Set(halls)];
   const resolvedStartDate = startDate ? new Date(startDate) : null;
   const resolvedEndDate = endDate ? new Date(endDate) : null;
   try {
@@ -378,6 +382,8 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
           endDate: resolvedEndDate ?? undefined,
           ticketTypes: { create: ticketTypes },
           stalls: { create: assignDefaultStallCodes(stalls) },
+          halls: { create: hallNames.map((name, sortOrder) => ({ name, sortOrder })) },
+          faqs: { create: faqs.map((faq, sortOrder) => ({ ...faq, sortOrder })) },
         },
       });
 

@@ -1244,6 +1244,8 @@ export interface PlatformSettingsData {
   allowExhibitionCreation: boolean;
   /** A new organizer's first event needs a super admin's approval before it can go live. */
   requireEventReview: boolean;
+  /** What AI help may cost in a month, in rupees. Null or 0 = AI help is off. */
+  aiMonthlyLimitInr: number | null;
   maintenanceMode: boolean;
   maintenanceMessage: string | null;
   updatedAt: string;
@@ -1254,6 +1256,14 @@ export function usePlatformSettings() {
   return useQuery({
     queryKey: ["platform-settings"],
     queryFn: () => api.get<{ settings: PlatformSettingsData }>("/api/platform/settings").then((r) => r.settings),
+  });
+}
+
+/** Whether AI help can work on this server, and what it has cost since the first of the month. */
+export function useAiSpending() {
+  return useQuery({
+    queryKey: ["platform-settings", "ai"],
+    queryFn: () => api.get<{ ai: { keyReady: boolean; spentThisMonthInr: number } }>("/api/platform/settings").then((r) => r.ai),
   });
 }
 

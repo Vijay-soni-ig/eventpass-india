@@ -120,6 +120,7 @@ model User {
   createdWhatsAppCampaigns           WhatsAppCampaign[]
   planPurchases                      PlanPurchase[]                    @relation("PlanPurchaseBuyer")
   addOnPurchases                     AddOnPurchase[]                   @relation("AddOnPurchaseBuyer")
+  aiUsage                            AiUsage[]
 
   @@map("users")
 }
@@ -233,6 +234,7 @@ model Organizer {
   collectedPayments     Payment[]                       @relation("PaymentCollectedFor")
   /// Host names of the organizer's own websites that may show their events in a frame (see lib/websiteEmbed.ts).
   embedDomains          String[]                        @default([])
+  aiUsage               AiUsage[]
 
   @@index([publicProfileEnabled, suspended])
   @@map("organizers")
@@ -2449,10 +2451,33 @@ model PlatformSettings {
   payoutHoldDays             Int      @default(3)
   /// Smallest payout an organizer can request, in rupees.
   minimumPayoutAmount        Decimal  @default(500) @db.Decimal(12, 2)
+  /// What AI help may cost in a month, in rupees. Null or 0 = AI help is off.
+  aiMonthlyLimitInr          Int?
   updatedAt                  DateTime @updatedAt
   updatedByUserId            String?
 
   @@map("platform_settings")
+}
+
+/// One row for each request to the AI service: what it cost, never what was sent or answered.
+model AiUsage {
+  id           String     @id @default(uuid())
+  feature      String     @db.VarChar(40)
+  organizerId  String?
+  organizer    Organizer? @relation(fields: [organizerId], references: [id], onDelete: SetNull)
+  userId       String?
+  user         User?      @relation(fields: [userId], references: [id], onDelete: SetNull)
+  model        String     @db.VarChar(60)
+  /// started, done or failed. A started row holds the most the request can cost, so requests at the same time cannot pass the limit.
+  status       String     @default("started") @db.VarChar(20)
+  costPaise    Int        @default(0)
+  inputTokens  Int        @default(0)
+  outputTokens Int        @default(0)
+  createdAt    DateTime   @default(now())
+
+  @@index([createdAt])
+  @@index([organizerId, feature, createdAt])
+  @@map("ai_usage")
 }
 
 // ======================================================================}

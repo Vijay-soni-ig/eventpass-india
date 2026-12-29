@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { PageHeader } from "@/components/ui/page-header";
-import { Settings2, ShieldAlert, ShieldCheck, SlidersHorizontal, Wrench } from "lucide-react";
+import { Settings2, ShieldAlert, ShieldCheck, SlidersHorizontal, Sparkles, Wrench } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -20,7 +20,7 @@ import {
 import { AdminTwoFactorCard } from "@/components/platform/AdminTwoFactorCard";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { usePlatformSettings, useUpdatePlatformSettings, type PlatformSettingsData } from "@/hooks/platform/usePlatformAdmin";
+import { useAiSpending, usePlatformSettings, useUpdatePlatformSettings, type PlatformSettingsData } from "@/hooks/platform/usePlatformAdmin";
 import { ApiError } from "@/lib/apiClient";
 
 type FormState = Omit<PlatformSettingsData, "id" | "updatedAt" | "updatedByUserId">;
@@ -28,9 +28,36 @@ type FormState = Omit<PlatformSettingsData, "id" | "updatedAt" | "updatedByUserI
 const SECTIONS = [
   { key: "general", label: "General", icon: SlidersHorizontal },
   { key: "platform", label: "Platform", icon: Settings2 },
+  { key: "ai", label: "AI help", icon: Sparkles },
   { key: "maintenance", label: "Maintenance", icon: Wrench },
   { key: "security", label: "Sign-in security", icon: ShieldCheck },
 ] as const;
+
+/** The monthly limit is the switch: without one, AI help is off everywhere. */
+function AiHelpSettings({ limit, onLimit }: { limit: number | null; onLimit: (limit: number | null) => void }) {
+  const { data: ai } = useAiSpending();
+  return (
+    <div className="space-y-4 rounded-xl border border-border bg-card p-5">
+      <div className="space-y-1">
+        <Label htmlFor="platform-ai-limit">Most to spend on AI help in a month (₹)</Label>
+        <Input
+          id="platform-ai-limit"
+          inputMode="numeric"
+          className="max-w-xs"
+          placeholder="e.g. 2000"
+          value={limit === null ? "" : String(limit)}
+          onChange={(e) => {
+            const digits = e.target.value.replace(/\D/g, "").slice(0, 7);
+            onLimit(digits === "" ? null : Math.min(1_000_000, Number(digits)));
+          }}
+        />
+        <p className="text-xs text-muted-foreground">Leave it empty to keep AI help off. When the limit is reached, AI help stops until the 1st of next month and every form still works.</p>
+      </div>
+      {ai && <p className="text-sm">Spent this month: ₹{ai.spentThisMonthInr.toLocaleString("en-IN")}{limit ? ` of ₹${limit.toLocaleString("en-IN")}` : ""}</p>}
+      {ai && !ai.keyReady && <p className="text-sm text-warning-ink">AI help also needs an Anthropic API key on the server (ANTHROPIC_API_KEY). Until then it stays off.</p>}
+    </div>
+  );
+}
 
 export default function PlatformSettings() {
   const { data: settings, isLoading, isError, refetch } = usePlatformSettings();
@@ -229,6 +256,8 @@ export default function PlatformSettings() {
               </div>
             </div>
           )}
+
+          {section === "ai" && <AiHelpSettings limit={form.aiMonthlyLimitInr} onLimit={(v) => set("aiMonthlyLimitInr", v)} />}
 
           {section === "security" && <AdminTwoFactorCard />}
 

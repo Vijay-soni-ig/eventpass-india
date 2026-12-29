@@ -1,5 +1,5 @@
 import EventCategorySelector from "@/components/events/EventCategorySelector";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useDefaultCity } from "@/hooks/organizer/useDefaultCity";
 import { CityPicker } from "@/components/ui/city-picker";
 import { EventImageField } from "@/components/events/EventImageField";
@@ -7,7 +7,7 @@ import { EventSeoSection } from "@/components/events/EventSeoSection";
 import { VenuePicker } from "@/components/venue/VenuePicker";
 import { PageHeader } from "@/components/ui/page-header";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Check, Calendar, MapPin, Ticket, Store } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Calendar, CircleHelp, MapPin, Ticket, Store, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -16,13 +16,25 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useCreateExhibition } from "@/hooks/exhibitor/useExhibitions";
-import { cities } from "@/data/exhibitions";
+import { PlanFullNotice } from "@/components/organizer/PlanFullNotice";
+import { BrochureStart } from "@/components/organizer/exhibitions/BrochureStart";
+import { DraftNoteLine, DraftReview } from "@/components/organizer/exhibitions/DraftReview";
+import { applyDraft, notesAfterRemoving, type DraftNote, type ExpoDraft } from "@/lib/brochure";
 
-const steps = [
+const STEPS = [
   { id: 1, title: "Basic Info", icon: Calendar },
   { id: 2, title: "Venue", icon: MapPin },
   { id: 3, title: "Tickets", icon: Ticket },
   { id: 4, title: "Stalls", icon: Store },
+];
+/** Only when a brochure had halls or questions; otherwise both are added later from the exhibition's own page. */
+const EXTRAS_STEP = { id: 5, title: "Halls and questions", icon: CircleHelp };
+
+const STALL_SIZES = [
+  { value: "3x3m", label: "3x3m (Basic)" },
+  { value: "4x4m", label: "4x4m (Standard)" },
+  { value: "6x6m", label: "6x6m (Premium)" },
+  { value: "9x9m", label: "9x9m (Extra Large)" },
 ];
 
 interface FieldErrors {
@@ -56,7 +68,66 @@ export default function CreateExhibition() {
     endDate: "",
     tickets: [{ name: "General Entry", price: "", quantity: "", tax: "0" }],
     stallTypes: [{ name: "standard", size: "4x4m", price: "", quantity: "" }],
+    halls: [] as string[],
+    faqs: [] as { question: string; answer: string }[],
   });
+  // What a brochure left for the organizer to check or fill in; null when no brochure was read.
+  const [review, setReview] = useState<{ found: number; notes: DraftNote[] } | null>(null);
+  const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const steps = formData.halls.length + formData.faqs.length > 0 ? [...STEPS, EXTRAS_STEP] : STEPS;
+  const notes = review?.notes ?? [];
+  const noteFor = (key: string) => notes.find((n) => n.key === key);
+  const setNotes = (change: (notes: DraftNote[]) => DraftNote[]) => setReview((r) => r && { ...r, notes: change(r.notes) });
+  const settle = (key: string) => {
+    setNotes((all) => all.filter((n) => n.key !== key));
+    setRowErrors(({ [key]: _done, ...rest }) => rest);
+  };
+  const noteLine = (key: string) => <DraftNoteLine note={noteFor(key)} onRight={settle} />;
+
+  const cellNote = (key: string) => (
+    <>
+      {rowErrors[key] && <p className="text-xs text-destructive">{rowErrors[key]}</p>}
+      {!rowErrors[key] && noteLine(key)}
+    </>
+  );
+
+  const takeDraft = (draft: ExpoDraft) => {
+    const result = applyDraft(formData, draft);
+    setFormData(result.form);
+    if (draft.venue.value) setVenueId(null);
+    setErrors({});
+    setRowErrors({});
+    setReview({ found: result.found, notes: result.notes });
+    setCurrentStep(1);
+    requestAnimationFrame(() => reviewRef.current?.scrollIntoView({ block: "start" }));
+  };
+
+  const openField = (key: string, step: number) => {
+    setCurrentStep(step);
+    // The step's fields are drawn first; a saved venue has its own box.
+    setTimeout(() => {
+      const field = document.getElementById(key) ?? document.getElementById("exhibition-saved-venue");
+      field?.scrollIntoView({ block: "center" });
+      field?.focus({ preventScroll: true });
+    }, 50);
+  };
+
+  const setTicket = (index: number, field: "name" | "price" | "quantity" | "tax", value: string) => {
+    setFormData((f) => ({ ...f, tickets: f.tickets.map((t, i) => (i === index ? { ...t, [field]: value } : t)) }));
+    settle(`ticket-${field}-${index}`);
+  };
+  const setStall = (index: number, field: "name" | "size" | "price" | "quantity", value: string) => {
+    setFormData((f) => ({ ...f, stallTypes: f.stallTypes.map((t, i) => (i === index ? { ...t, [field]: value } : t)) }));
+    settle(`stall-${field === "name" ? "type" : field}-${index}`);
+  };
+  const removeRow = (list: "tickets" | "stallTypes" | "halls" | "faqs", index: number) => {
+    setFormData((f) => ({ ...f, [list]: (f[list] as unknown[]).filter((_, i) => i !== index) }));
+    setRowErrors({});
+    setNotes((all) => notesAfterRemoving(all, { tickets: "ticket", stallTypes: "stall", halls: "hall", faqs: "faq" }[list], index));
+    if (currentStep === EXTRAS_STEP.id && formData.halls.length + formData.faqs.length === 1) setCurrentStep(4);
+  };
+
   useDefaultCity(formData.city, (city) => setFormData((f) => (f.city ? f : { ...f, city })));
 
   const validateStep = (step: number): boolean => {
@@ -74,8 +145,26 @@ export default function CreateExhibition() {
         next.endDate = "End date must be after the start date";
       }
     }
+    // A row someone started and left without a price used to be dropped without a word.
+    const rows: Record<string, string> = {};
+    if (step === 3) {
+      formData.tickets.forEach((t, i) => {
+        if (t.price === "" && t.quantity !== "") rows[`ticket-price-${i}`] = "Add the price, or 0 if it is free.";
+        if (t.price !== "" && !t.name.trim()) rows[`ticket-name-${i}`] = "Give the ticket a name.";
+      });
+    }
+    if (step === 4) {
+      formData.stallTypes.forEach((t, i) => {
+        if (t.price === "" && (t.quantity !== "" || noteFor(`stall-price-${i}`))) rows[`stall-price-${i}`] = "Add the price, or 0 if it is free.";
+      });
+    }
+    if (step === 5) {
+      formData.halls.forEach((h, i) => { if (!h.trim()) rows[`hall-name-${i}`] = "Give the hall a name, or remove it."; });
+      formData.faqs.forEach((f, i) => { if (!f.question.trim() || !f.answer.trim()) rows[`faq-answer-${i}`] = "Fill in both, or remove this question."; });
+    }
+    setRowErrors(rows);
     setErrors(next);
-    return Object.keys(next).length === 0;
+    return Object.keys(next).length + Object.keys(rows).length === 0;
   };
 
   const buildPayload = (status: "draft" | "live") => ({
@@ -106,16 +195,26 @@ export default function CreateExhibition() {
       .flatMap((s) =>
         Array.from({ length: Math.max(1, Number(s.quantity) || 1) }, () => ({
           stallType: s.name,
-          size: s.size,
+          size: s.size || undefined,
           price: Number(s.price) || 0,
         }))
       ),
+    halls: formData.halls.map((h) => h.trim()).filter(Boolean),
+    faqs: formData.faqs.map((f) => ({ question: f.question.trim(), answer: f.answer.trim() })),
   });
 
   const handleCreate = () => {
-    if (!validateStep(1) || !validateStep(2)) {
-      toast.error("Please fix the highlighted fields before continuing");
-      setCurrentStep(!formData.name.trim() || !formData.category ? 1 : 2);
+    // Stops at the first step with something wrong, and leaves its messages showing.
+    const wrong = steps.find((step) => !validateStep(step.id));
+    if (wrong) {
+      setCurrentStep(wrong.id);
+      return;
+    }
+    const unchecked = notes.find((n) => n.status === "check");
+    if (unchecked) {
+      // At the top: at the bottom of a phone it would cover the Next button.
+      toast.error("Check the details from your brochure first. This is the next one.", { position: "top-center" });
+      openField(unchecked.key, unchecked.step);
       return;
     }
     createExhibition.mutate(buildPayload("draft"), {
@@ -159,6 +258,21 @@ export default function CreateExhibition() {
         </Button>
         <PageHeader title="Create exhibition" description="Set up your exhibition in a few simple steps" />
       </div>
+
+      <PlanFullNotice />
+
+      {review ? (
+        <div ref={reviewRef} className="scroll-mt-20">
+          <DraftReview
+            found={review.found}
+            notes={notes}
+            onOpen={(note) => openField(note.key, note.step)}
+            onAllRight={() => setNotes((all) => all.filter((n) => n.status !== "check"))}
+          />
+        </div>
+      ) : (
+        <BrochureStart onDraft={takeDraft} />
+      )}
 
       {/* Progress Steps */}
       <div className="flex items-center justify-between bg-card border border-border rounded-xl p-4 overflow-x-auto">
@@ -205,10 +319,11 @@ export default function CreateExhibition() {
                   id="exhibition-name"
                   placeholder="e.g., TechConnect 2026"
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  onChange={(e) => { setFormData({ ...formData, name: e.target.value }); settle("exhibition-name"); }}
                   aria-invalid={!!errors.name}
                 />
                 {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+                {noteLine("exhibition-name")}
               </div>
 
               <div className="space-y-2">
@@ -218,10 +333,11 @@ export default function CreateExhibition() {
                   valueBy="name"
                   allowNone={false}
                   value={formData.category}
-                  onChange={(category) => setFormData({ ...formData, category })}
+                  onChange={(category) => { setFormData({ ...formData, category }); settle("exhibition-category"); }}
                   invalid={!!errors.category}
                 />
                 {errors.category && <p className="text-xs text-destructive">{errors.category}</p>}
+                {noteLine("exhibition-category")}
               </div>
 
               <div className="space-y-2 md:col-span-2">
@@ -231,8 +347,9 @@ export default function CreateExhibition() {
                   placeholder="Tell visitors and exhibitors about your exhibition..."
                   rows={4}
                   value={formData.description}
-                  onChange={(e) => setFormData({ ...formData, description: e.target.value })}
+                  onChange={(e) => { setFormData({ ...formData, description: e.target.value }); settle("exhibition-description"); }}
                 />
+                {noteLine("exhibition-description")}
               </div>
 
               <div className="md:col-span-2">
@@ -263,17 +380,19 @@ export default function CreateExhibition() {
             <h3 className="font-semibold text-lg">Venue</h3>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              <CityPicker
-                className="md:col-span-2"
-                idPrefix="exhibition"
-                required
-                value={formData.city}
-                onChange={(city) => setFormData({ ...formData, city })}
-                error={errors.city}
-              />
+              <div className="space-y-2 md:col-span-2">
+                <CityPicker
+                  idPrefix="exhibition"
+                  required
+                  value={formData.city}
+                  onChange={(city) => { setFormData({ ...formData, city }); settle("exhibition-city"); }}
+                  error={errors.city}
+                />
+                {noteLine("exhibition-city")}
+              </div>
 
+              <div className="space-y-2 md:col-span-2">
               <VenuePicker
-                className="md:col-span-2"
                 idPrefix="exhibition"
                 required
                 venueId={venueId}
@@ -283,8 +402,11 @@ export default function CreateExhibition() {
                   setVenueId(choice.venueId);
                   if (choice.venueId) setErrors((e) => ({ ...e, venue: undefined, city: undefined }));
                   setFormData((f) => ({ ...f, venue: choice.venue, city: choice.city ?? f.city }));
+                  settle("exhibition-venue");
                 }}
               />
+                {noteLine("exhibition-venue")}
+              </div>
 
               <div className="space-y-2">
                 <Label htmlFor="exhibition-start-date">Start Date *</Label>
@@ -292,10 +414,11 @@ export default function CreateExhibition() {
                   id="exhibition-start-date"
                   type="date"
                   value={formData.startDate}
-                  onChange={(e) => setFormData({ ...formData, startDate: e.target.value })}
+                  onChange={(e) => { setFormData({ ...formData, startDate: e.target.value }); settle("exhibition-start-date"); }}
                   aria-invalid={!!errors.startDate}
                 />
                 {errors.startDate && <p className="text-xs text-destructive">{errors.startDate}</p>}
+                {noteLine("exhibition-start-date")}
               </div>
 
               <div className="space-y-2">
@@ -304,10 +427,11 @@ export default function CreateExhibition() {
                   id="exhibition-end-date"
                   type="date"
                   value={formData.endDate}
-                  onChange={(e) => setFormData({ ...formData, endDate: e.target.value })}
+                  onChange={(e) => { setFormData({ ...formData, endDate: e.target.value }); settle("exhibition-end-date"); }}
                   aria-invalid={!!errors.endDate}
                 />
                 {errors.endDate && <p className="text-xs text-destructive">{errors.endDate}</p>}
+                {noteLine("exhibition-end-date")}
               </div>
 
               <div className="space-y-2 md:col-span-2">
@@ -338,12 +462,9 @@ export default function CreateExhibition() {
                         id={`ticket-name-${index}`}
                         placeholder="e.g., VIP Pass"
                         value={ticket.name}
-                        onChange={(e) => {
-                          const updated = [...formData.tickets];
-                          updated[index].name = e.target.value;
-                          setFormData({ ...formData, tickets: updated });
-                        }}
+                        onChange={(e) => setTicket(index, "name", e.target.value)}
                       />
+                      {cellNote(`ticket-name-${index}`)}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`ticket-price-${index}`}>Price (₹)</Label>
@@ -352,12 +473,9 @@ export default function CreateExhibition() {
                         type="number"
                         placeholder="0"
                         value={ticket.price}
-                        onChange={(e) => {
-                          const updated = [...formData.tickets];
-                          updated[index].price = e.target.value;
-                          setFormData({ ...formData, tickets: updated });
-                        }}
+                        onChange={(e) => setTicket(index, "price", e.target.value)}
                       />
+                      {cellNote(`ticket-price-${index}`)}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`ticket-quantity-${index}`}>Quantity</Label>
@@ -366,22 +484,15 @@ export default function CreateExhibition() {
                         placeholder="0"
                         id={`ticket-quantity-${index}`}
                         value={ticket.quantity}
-                        onChange={(e) => {
-                          const updated = [...formData.tickets];
-                          updated[index].quantity = e.target.value;
-                          setFormData({ ...formData, tickets: updated });
-                        }}
+                        onChange={(e) => setTicket(index, "quantity", e.target.value)}
                       />
+                      {cellNote(`ticket-quantity-${index}`)}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`ticket-tax-${index}`}>Tax %</Label>
                       <Select
                         value={ticket.tax}
-                        onValueChange={(v) => {
-                          const updated = [...formData.tickets];
-                          updated[index].tax = v;
-                          setFormData({ ...formData, tickets: updated });
-                        }}
+                        onValueChange={(v) => setTicket(index, "tax", v)}
                       >
                         <SelectTrigger id={`ticket-tax-${index}`}>
                           <SelectValue />
@@ -395,6 +506,11 @@ export default function CreateExhibition() {
                       </Select>
                     </div>
                   </div>
+                  {formData.tickets.length > 1 && (
+                    <Button variant="ghost" size="sm" onClick={() => removeRow("tickets", index)} aria-label={`Remove this ticket type, number ${index + 1}`}>
+                      <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Remove
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
@@ -420,11 +536,7 @@ export default function CreateExhibition() {
                           organizers type values (e.g. "Standard") the server rejects with a 400. */}
                       <Select
                         value={stall.name}
-                        onValueChange={(v) => {
-                          const updated = [...formData.stallTypes];
-                          updated[index].name = v;
-                          setFormData({ ...formData, stallTypes: updated });
-                        }}
+                        onValueChange={(v) => setStall(index, "name", v)}
                       >
                         <SelectTrigger id={`stall-type-${index}`}>
                           <SelectValue placeholder="Select type" />
@@ -433,31 +545,28 @@ export default function CreateExhibition() {
                           <SelectItem value="premium">Premium</SelectItem>
                           <SelectItem value="standard">Standard</SelectItem>
                           <SelectItem value="basic">Basic</SelectItem>
-                  <SelectItem value="corner">Corner</SelectItem>
-                  <SelectItem value="island">Island</SelectItem>
+                          <SelectItem value="corner">Corner</SelectItem>
+                          <SelectItem value="island">Island</SelectItem>
                         </SelectContent>
                       </Select>
+                      {cellNote(`stall-type-${index}`)}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`stall-size-${index}`}>Size</Label>
                       <Select
                         value={stall.size}
-                        onValueChange={(v) => {
-                          const updated = [...formData.stallTypes];
-                          updated[index].size = v;
-                          setFormData({ ...formData, stallTypes: updated });
-                        }}
+                        onValueChange={(v) => setStall(index, "size", v)}
                       >
                         <SelectTrigger id={`stall-size-${index}`}>
-                          <SelectValue />
+                          <SelectValue placeholder="Select size" />
                         </SelectTrigger>
                         <SelectContent>
-                          <SelectItem value="3x3m">3x3m (Basic)</SelectItem>
-                          <SelectItem value="4x4m">4x4m (Standard)</SelectItem>
-                          <SelectItem value="6x6m">6x6m (Premium)</SelectItem>
-                          <SelectItem value="9x9m">9x9m (Extra Large)</SelectItem>
+                          {[...STALL_SIZES, ...(stall.size && !STALL_SIZES.some((o) => o.value === stall.size) ? [{ value: stall.size, label: stall.size }] : [])].map((o) => (
+                            <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>
+                          ))}
                         </SelectContent>
                       </Select>
+                      {cellNote(`stall-size-${index}`)}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`stall-price-${index}`}>Price (₹)</Label>
@@ -466,12 +575,9 @@ export default function CreateExhibition() {
                         placeholder="0"
                         id={`stall-price-${index}`}
                         value={stall.price}
-                        onChange={(e) => {
-                          const updated = [...formData.stallTypes];
-                          updated[index].price = e.target.value;
-                          setFormData({ ...formData, stallTypes: updated });
-                        }}
+                        onChange={(e) => setStall(index, "price", e.target.value)}
                       />
+                      {cellNote(`stall-price-${index}`)}
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor={`stall-quantity-${index}`}>Quantity</Label>
@@ -480,14 +586,16 @@ export default function CreateExhibition() {
                         placeholder="0"
                         id={`stall-quantity-${index}`}
                         value={stall.quantity}
-                        onChange={(e) => {
-                          const updated = [...formData.stallTypes];
-                          updated[index].quantity = e.target.value;
-                          setFormData({ ...formData, stallTypes: updated });
-                        }}
+                        onChange={(e) => setStall(index, "quantity", e.target.value)}
                       />
+                      {cellNote(`stall-quantity-${index}`)}
                     </div>
                   </div>
+                  {formData.stallTypes.length > 1 && (
+                    <Button variant="ghost" size="sm" onClick={() => removeRow("stallTypes", index)} aria-label={`Remove this stall type, number ${index + 1}`}>
+                      <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Remove
+                    </Button>
+                  )}
                 </div>
               ))}
             </div>
@@ -496,6 +604,53 @@ export default function CreateExhibition() {
               Individual stall positions can be arranged afterwards in the Stall Layout Editor, from the exhibition's
               page. Booking add-ons for exhibitors are set up under Stalls once it is created.
             </p>
+          </div>
+        )}
+
+        {currentStep === EXTRAS_STEP.id && (
+          <div className="space-y-6">
+            <h3 className="font-semibold text-lg">Halls and questions</h3>
+            {formData.halls.length > 0 && (
+              <div className="space-y-3">
+                <p className="text-sm font-medium">Halls</p>
+                {formData.halls.map((hall, index) => (
+                  <div key={index}>
+                    <div className="flex gap-2">
+                      <Input
+                        id={`hall-name-${index}`}
+                        aria-label={`Hall ${index + 1}`}
+                        maxLength={80}
+                        value={hall}
+                        onChange={(e) => { setFormData((f) => ({ ...f, halls: f.halls.map((h, i) => (i === index ? e.target.value : h)) })); settle(`hall-name-${index}`); }}
+                      />
+                      <Button variant="ghost" size="icon" aria-label={`Remove hall ${index + 1}`} onClick={() => removeRow("halls", index)}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                    </div>
+                    {cellNote(`hall-name-${index}`)}
+                  </div>
+                ))}
+              </div>
+            )}
+            {formData.faqs.length > 0 && (
+              <div className="space-y-3">
+                <p className="text-sm font-medium">Questions visitors and exhibitors ask</p>
+                {formData.faqs.map((faq, index) => {
+                  const change = (field: "question" | "answer", value: string) => {
+                    setFormData((f) => ({ ...f, faqs: f.faqs.map((q, i) => (i === index ? { ...q, [field]: value } : q)) }));
+                    settle(`faq-answer-${index}`);
+                  };
+                  return (
+                    <div key={index} className="space-y-2 rounded-lg bg-secondary/50 p-4">
+                      <div className="flex gap-2">
+                        <Input aria-label={`Question ${index + 1}`} maxLength={200} value={faq.question} onChange={(e) => change("question", e.target.value)} />
+                        <Button variant="ghost" size="icon" aria-label={`Remove question ${index + 1}`} onClick={() => removeRow("faqs", index)}><Trash2 className="h-4 w-4" aria-hidden /></Button>
+                      </div>
+                      <Textarea id={`faq-answer-${index}`} aria-label={`Answer ${index + 1}`} rows={2} maxLength={2000} value={faq.answer} onChange={(e) => change("answer", e.target.value)} />
+                      {cellNote(`faq-answer-${index}`)}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         )}
       </div>

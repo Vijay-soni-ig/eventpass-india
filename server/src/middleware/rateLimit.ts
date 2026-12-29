@@ -55,6 +55,16 @@ export const hallSeatRateLimit = rateLimit({
   message: { error: "You looked up a lot of seats. Please wait a few minutes and try again." },
 });
 
+/** Asking AI help to read a brochure: each one costs money, and the monthly limit is checked separately. */
+export const aiDraftRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 8,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "You have asked AI help several times. Please wait a few minutes and try again." },
+});
+
 /** Image uploads — more expensive per-request (disk I/O, 5MB body) than a plain JSON PUT. */
 export const uploadRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,
