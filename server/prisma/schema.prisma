@@ -126,6 +126,8 @@ model User {
   planPurchases                      PlanPurchase[]                    @relation("PlanPurchaseBuyer")
   addOnPurchases                     AddOnPurchase[]                   @relation("AddOnPurchaseBuyer")
   aiUsage                            AiUsage[]
+  stallOrders                        StallOrder[]                      @relation("StallOrderVisitor")
+  stallOrdersPaid                    StallOrder[]                      @relation("StallOrderPaidBy")
 
   @@map("users")
 }
@@ -1133,6 +1135,7 @@ model ExhibitorBusiness {
   expoPassSigns       ExpoPassSign[]
   expoPassStamps      ExpoPassStamp[]
   expoPassOffers      ExpoPassOffer[]
+  stallShops          StallShop[]
   eventLeads          EventLead[]
   featuredListings    FeaturedListing[]
   documents           Document[]
@@ -3067,6 +3070,7 @@ model Event {
   expoListing      ExpoListing?
   expoPass         ExpoPass?
   badgeDesks       EventBadgeDesk[]
+  stallShops       StallShop[]
   saleLinePlaces   SaleLinePlace[]
 
   @@index([organizerId])
@@ -5316,4 +5320,82 @@ model EventBadgePrint {
 
   @@index([deskId])
   @@map("event_badge_prints")
+}
+
+/// What one exhibitor sells at its stall during one event. Visitors pay the stall's own UPI ID; ExhibitTix never holds the money.
+model StallShop {
+  id                  String            @id @default(uuid())
+  eventId             String
+  event               Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  exhibitorBusinessId String
+  business            ExhibitorBusiness @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  /// The secret in the QR sign of the stall.
+  token               String            @unique
+  open                Boolean           @default(false)
+  upiId               String?           @db.VarChar(100)
+  payeeName           String?           @db.VarChar(100)
+  /// The number of the last order. Every order takes the next one.
+  lastNumber          Int               @default(0)
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  items               StallShopItem[]
+  orders              StallOrder[]
+
+  @@unique([eventId, exhibitorBusinessId])
+  @@index([exhibitorBusinessId])
+  @@map("stall_shops")
+}
+
+model StallShopItem {
+  id        String    @id @default(uuid())
+  shopId    String
+  shop      StallShop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  name      String    @db.VarChar(80)
+  price     Decimal   @db.Decimal(10, 2)
+  soldOut   Boolean   @default(false)
+  createdAt DateTime  @default(now())
+
+  @@index([shopId, createdAt])
+  @@map("stall_shop_items")
+}
+
+enum StallOrderStatus {
+  NEW
+  PAID
+  HANDED_OVER
+  CANCELLED
+}
+
+/// One order at a stall. PAID is set only by the stall, after it saw the money in its own UPI app.
+model StallOrder {
+  id           String           @id @default(uuid())
+  shopId       String
+  shop         StallShop        @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  number       Int
+  /// Made by the visitor's phone, so that sending the same order twice gives one order.
+  requestKey   String
+  userId       String?
+  user         User?            @relation("StallOrderVisitor", fields: [userId], references: [id], onDelete: SetNull)
+  customerName String           @db.VarChar(40)
+  /// What was ordered at the price of that moment: [{ name, price, quantity }].
+  lines        Json
+  total        Decimal          @db.Decimal(10, 2)
+  /// Where the visitor was told to pay. Changing the stall's UPI ID later does not change this order.
+  upiId        String           @db.VarChar(100)
+  payeeName    String           @db.VarChar(100)
+  status       StallOrderStatus @default(NEW)
+  saidPaidAt   DateTime?
+  paidAt       DateTime?
+  paidById     String?
+  paidBy       User?            @relation("StallOrderPaidBy", fields: [paidById], references: [id], onDelete: SetNull)
+  handedOverAt DateTime?
+  cancelledAt  DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  @@unique([shopId, number])
+  @@unique([shopId, requestKey])
+  @@index([shopId, status, createdAt])
+  @@index([userId])
+  @@map("stall_orders")
 }

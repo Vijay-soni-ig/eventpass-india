@@ -62,6 +62,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     routes: ["POST /api/auth/login/2fa"],
   },
   {
+    reason: "Stall orders: the secret on the stall's QR sign opens one price list, an order's own random id opens that order; a visitor can never mark it paid (rate limited)",
+    routes: ["GET /api/stall-shop/:token", "POST /api/stall-shop/:token/orders", "GET /api/stall-shop/order/:orderId", "POST /api/stall-shop/order/:orderId/said-paid", "POST /api/stall-shop/order/:orderId/cancel"],
+  },
+  {
     reason: "Self-service badge desk: the secret in the desk's link is the credential (stored hashed, removable), and a valid ticket QR code gives one badge of that event (rate limited)",
     routes: ["POST /api/badge-desk/open", "POST /api/badge-desk/print"],
   },

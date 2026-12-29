@@ -27,7 +27,7 @@ export const DIRECT_PAYMENT_SUBMIT_MINUTES = 15;
 export const DIRECT_PAYMENT_CONFIRM_HOURS = 48;
 
 /** A UPI ID is handle@provider, for example name@okhdfcbank. */
-const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
+export const UPI_ID_PATTERN = /^[a-zA-Z0-9._-]{2,256}@[a-zA-Z][a-zA-Z0-9.-]{1,63}$/;
 
 export const directPaymentSettingsSchema = z.object({
   enabled: z.boolean(),
@@ -83,7 +83,8 @@ export function upiPaymentUri(settings: Pick<OrganizerDirectPaymentSettings, "up
     cu: "INR",
     tn: note.slice(0, 50),
   });
-  return `upi://pay?${params.toString()}`;
+  // Some UPI apps show a plus sign where a space was meant.
+  return `upi://pay?${params.toString().replace(/\+/g, "%20")}`;
 }
 
 /** What the buyer needs to pay the organizer, with a QR any UPI app can scan. Never includes anything secret. */

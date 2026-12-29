@@ -668,3 +668,31 @@ export const badgeDeskSettingsRateLimit = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many changes. Please wait a few minutes and try again." },
 });
+
+/** Stall orders: reading a price list or an order. A hall shares one connection and an order page looks every few seconds. */
+export const stallShopViewRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 600,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: "Too many visitors at once. Please wait a moment and try again." },
+});
+
+export const stallOrderRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many orders at once. Please wait a minute and try again." },
+});
+
+/** Stall staff working through their orders on a busy day. */
+export const stallShopWriteRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many changes. Please wait a minute and try again." },
+});
