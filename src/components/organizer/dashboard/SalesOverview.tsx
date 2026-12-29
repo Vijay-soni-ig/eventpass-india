@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { TrendChart } from "@/components/ui/trend-chart";
 import { TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -8,8 +8,6 @@ import { useOrganizerTrends } from "@/hooks/organizer/useAnalytics";
 import { formatCurrency, formatCurrencyCompact } from "@/lib/utils";
 
 const RANGES = [7, 30, 90] as const;
-const PRIMARY = "hsl(var(--primary))";
-const MUTED = "hsl(var(--muted-foreground))";
 const shortDate = (d: string | number) => new Date(String(d)).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
 /** Money (or tickets, for someone who may not see money) per day, with the busiest events beside it. */
@@ -54,35 +52,18 @@ export function SalesOverview() {
           {isLoading ? <Skeleton className="h-56 w-full" /> : !hasAnything ? (
             <EmptyState icon={TrendingUp} title="No sales in this period" description="Ticket and stall sales will appear here as they come in." />
           ) : (
-            <ResponsiveContainer width="100%" height={224}>
-              {showsMoney ? (
-                <AreaChart data={data!.days} margin={{ left: -8, right: 8, top: 4 }}>
-                  <defs>
-                    <linearGradient id="salesFill" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor={PRIMARY} stopOpacity={0.28} />
-                      <stop offset="95%" stopColor={PRIMARY} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={shortDate} minTickGap={28} />
-                  <YAxis tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} width={64} tickFormatter={(v) => formatCurrencyCompact(Number(v))} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12, background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))" }}
-                    labelFormatter={shortDate}
-                    formatter={(value, _name, item) => [`${formatCurrency(Number(value))} · ${(item.payload as { tickets: number }).tickets} tickets`, "Sales"]}
-                  />
-                  <Area type="monotone" dataKey="revenue" stroke={PRIMARY} strokeWidth={2} fill="url(#salesFill)" />
-                </AreaChart>
-              ) : (
-                <BarChart data={data!.days} margin={{ left: -16, right: 8, top: 4 }}>
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
-                  <XAxis dataKey="date" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={shortDate} minTickGap={28} />
-                  <YAxis tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} allowDecimals={false} width={40} />
-                  <Tooltip contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12, background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))" }} labelFormatter={shortDate} />
-                  <Bar dataKey="tickets" fill={PRIMARY} radius={[3, 3, 0, 0]} name="Tickets" />
-                </BarChart>
-              )}
-            </ResponsiveContainer>
+            <TrendChart
+              key={showsMoney ? "money" : "tickets"}
+              caption={`${showsMoney ? "Sales" : "Tickets issued"} by day, last ${days} days`}
+              kind={showsMoney ? "area" : "columns"}
+              height={224}
+              labels={data!.days.map((day) => shortDate(day.date))}
+              series={[showsMoney
+                ? { name: "Sales", values: data!.days.map((day) => day.revenue ?? 0), format: formatCurrency }
+                : { name: "Tickets", values: data!.days.map((day) => day.tickets) }]}
+              also={showsMoney ? [{ name: "Tickets", values: data!.days.map((day) => day.tickets) }] : []}
+              axisFormat={showsMoney ? formatCurrencyCompact : undefined}
+            />
           )}
         </div>
       </section>

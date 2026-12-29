@@ -46,7 +46,7 @@ test("How it changed shows the average by day, ticket type and each date of the 
   const byDay = card.getByRole("table", { name: "Average rating by the day answers came in" });
   await expect(byDay.getByRole("row")).toHaveCount(3);
   await expect(byDay.getByRole("row").nth(1)).toContainText("4.5");
-  await expect(card.locator(".recharts-line")).toHaveCount(1);
+  await expect(card.locator("[data-line]")).toHaveCount(1);
 
   const types = card.getByRole("region", { name: "By ticket type" });
   await expect(types.getByRole("listitem")).toHaveCount(2);

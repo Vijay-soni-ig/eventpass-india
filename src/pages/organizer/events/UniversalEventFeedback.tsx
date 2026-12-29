@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { TrendChart } from "@/components/ui/trend-chart";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Download, Flag, MessageSquare, Star } from "lucide-react";
 import { toast } from "sonner";
@@ -18,7 +18,7 @@ import { useEvent } from "@/hooks/useEvents";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { api, ApiError } from "@/lib/apiClient";
-import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
+import { formatDateTime, formatDayShort, formatShortDate } from "@/lib/dateFormat";
 
 type FeedbackOverview = {
   enabled: boolean;
@@ -70,9 +70,6 @@ async function downloadFeedback(eventId: string) {
   URL.revokeObjectURL(url);
 }
 
-const PRIMARY = "hsl(var(--primary))";
-const MUTED = "hsl(var(--muted-foreground))";
-const dayLabel = (day: string | number) => new Date(`${day}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 const answersLabel = (count: number) => `${count} ${count === 1 ? "answer" : "answers"}`;
 
 /** One labelled row: the label and "4.5 · 12" on a line, a bar out of 5 under it. Bars use the ratings-spread style. */
@@ -115,26 +112,14 @@ function FeedbackTrendCard({ trend }: { trend: FeedbackTrend }) {
         {showDays && (
           <section aria-labelledby="trend-days-heading" className="space-y-2">
             <h4 id="trend-days-heading" className="text-sm font-medium">By the day answers came in</h4>
-            <div aria-hidden="true">
-              <ResponsiveContainer width="100%" height={160}>
-                <LineChart data={trend.overTime} margin={{ left: -24, right: 8, top: 8 }}>
-                  <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.6} />
-                  <XAxis dataKey="day" tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} tickFormatter={dayLabel} minTickGap={24} interval="preserveStartEnd" />
-                  <YAxis domain={[1, 5]} ticks={[1, 2, 3, 4, 5]} tick={{ fontSize: 11 }} stroke={MUTED} axisLine={false} tickLine={false} width={40} />
-                  <Tooltip
-                    contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12, background: "hsl(var(--popover))", color: "hsl(var(--popover-foreground))" }}
-                    labelFormatter={dayLabel}
-                    formatter={(value, _name, item) => [`${Number(value).toFixed(1)} out of 5 · ${answersLabel((item.payload as { count: number }).count)}`, "Average"]}
-                  />
-                  <Line isAnimationActive={false} type="monotone" dataKey="average" stroke={PRIMARY} strokeWidth={2} dot={{ r: 4, fill: PRIMARY, stroke: "hsl(var(--card))", strokeWidth: 2 }} activeDot={{ r: 5 }} />
-                </LineChart>
-              </ResponsiveContainer>
-            </div>
-            <table className="sr-only">
-              <caption>Average rating by the day answers came in</caption>
-              <thead><tr><th scope="col">Day</th><th scope="col">Average out of 5</th><th scope="col">Answers</th></tr></thead>
-              <tbody>{trend.overTime.map((point) => <tr key={point.day}><td>{dayLabel(point.day)}</td><td>{point.average.toFixed(1)}</td><td>{point.count}</td></tr>)}</tbody>
-            </table>
+            <TrendChart
+              caption="Average rating by the day answers came in"
+              height={170}
+              ticks={[1, 2, 3, 4, 5]}
+              labels={trend.overTime.map((point) => formatDayShort(point.day))}
+              series={[{ name: "Average out of 5", values: trend.overTime.map((point) => point.average), format: (value) => value.toFixed(1) }]}
+              also={[{ name: "Answers", values: trend.overTime.map((point) => point.count) }]}
+            />
           </section>
         )}
         {showTypes && (

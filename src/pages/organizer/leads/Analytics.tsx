@@ -5,24 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { visitorEventFromParams } from "@/lib/visitorList";
 import { PageHeader } from "@/components/ui/page-header";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, ResponsiveContainer, Tooltip, Line, LineChart } from "recharts";
+import { RankBars } from "@/components/ui/rank-bars";
+import { TrendChart } from "@/components/ui/trend-chart";
 import { StatCard } from "@/components/ui/stat-card";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { useLeadAnalytics } from "@/hooks/organizer/useLeadAnalytics";
-
-const CHART_COLOR = "hsl(var(--primary))";
-
-function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: { value: number }[]; label?: string }) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="bg-card border border-border rounded-md px-3 py-2 shadow-md text-sm">
-      <p className="font-medium">{label}</p>
-      <p className="text-muted-foreground">{payload[0].value} leads</p>
-    </div>
-  );
-}
 
 export default function OrganizerLeadAnalytics() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -42,8 +31,6 @@ export default function OrganizerLeadAnalytics() {
 
   const convertedCount = data.byStatus["converted"] ?? 0;
   const lostCount = data.byStatus["lost"] ?? 0;
-  const byExhibitorChart = data.byExhibitor.slice(0, 8).map((e) => ({ name: e.name, count: e.count }));
-  const byDayChart = data.byDay.map((d) => ({ date: new Date(d.date).toLocaleDateString("en-IN", { month: "short", day: "numeric" }), count: d.count }));
 
   return (
     <div className="space-y-6">
@@ -87,55 +74,30 @@ export default function OrganizerLeadAnalytics() {
       <div className="grid lg:grid-cols-2 gap-6">
         <div className="bg-card border border-border rounded-xl p-6">
           <h3 className="font-semibold mb-4">Leads by exhibitor</h3>
-          {byExhibitorChart.length === 0 ? (
+          {data.byExhibitor.length === 0 ? (
             <EmptyState icon={Target} title="No leads captured yet" />
           ) : (
-            <>
-              <ResponsiveContainer width="100%" height={280}>
-                <BarChart data={byExhibitorChart} layout="vertical" margin={{ left: 8, right: 16 }}>
-                  <CartesianGrid horizontal={false} stroke="hsl(var(--border))" strokeOpacity={0.5} />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" axisLine={false} tickLine={false} />
-                  <YAxis
-                    type="category"
-                    dataKey="name"
-                    width={110}
-                    tick={{ fontSize: 12 }}
-                    stroke="hsl(var(--muted-foreground))"
-                    axisLine={false}
-                    tickLine={false}
-                  />
-                  <Tooltip content={<ChartTooltip />} cursor={{ fill: "hsl(var(--muted))", opacity: 0.4 }} />
-                  <Bar dataKey="count" fill={CHART_COLOR} radius={[0, 4, 4, 0]} maxBarSize={18} />
-                </BarChart>
-              </ResponsiveContainer>
-              <div className="mt-4 space-y-1.5 text-sm">
-                {data.byExhibitor.slice(0, 5).map((e) => (
-                  <div key={e.exhibitorBusinessId} className="flex justify-between text-muted-foreground">
-                    <span className="truncate">{e.name}</span>
-                    <span>
-                      {e.count} lead{e.count === 1 ? "" : "s"} · {e.converted} converted
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </>
+            <RankBars
+              rows={data.byExhibitor.slice(0, 8).map((e) => ({
+                key: e.exhibitorBusinessId,
+                name: e.name,
+                value: e.count,
+                text: `${e.count} lead${e.count === 1 ? "" : "s"}, ${e.converted} converted`,
+              }))}
+            />
           )}
         </div>
 
         <div className="bg-card border border-border rounded-xl p-6">
           <h3 className="font-semibold mb-4">Leads by day</h3>
-          {byDayChart.length === 0 ? (
+          {data.byDay.length === 0 ? (
             <EmptyState icon={Target} title="No leads captured yet" />
           ) : (
-            <ResponsiveContainer width="100%" height={280}>
-              <LineChart data={byDayChart} margin={{ left: -16, right: 16 }}>
-                <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.5} />
-                <XAxis dataKey="date" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" axisLine={false} tickLine={false} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" axisLine={false} tickLine={false} />
-                <Tooltip content={<ChartTooltip />} cursor={{ stroke: "hsl(var(--border))" }} />
-                <Line type="monotone" dataKey="count" stroke={CHART_COLOR} strokeWidth={2} dot={{ r: 3, fill: CHART_COLOR }} activeDot={{ r: 5 }} />
-              </LineChart>
-            </ResponsiveContainer>
+            <TrendChart
+              caption="Leads by day"
+              labels={data.byDay.map((d) => new Date(d.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}
+              series={[{ name: "Leads", values: data.byDay.map((d) => d.count) }]}
+            />
           )}
         </div>
       </div>
