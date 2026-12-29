@@ -5,6 +5,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Banknote, ChevronLeft, ChevronRight, CreditCard, Download, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ReportLimitsNote } from "@/components/organizer/ReportLimitsNote";
+import { withReportLimits } from "@/lib/reportPeriod";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -18,7 +20,7 @@ import { formatDateTime } from "@/lib/dateFormat";
 import { cn, formatCurrency } from "@/lib/utils";
 import { pageBounds, visitorEventFromParams } from "@/lib/visitorList";
 import { PAYMENT_TYPE_LABEL, PAYMENT_VIEWS, canOfferRefund, paymentQuery, paymentStatusMeta, type PaymentView } from "@/lib/paymentList";
-import { useOrganizerPaymentsOverview } from "@/hooks/organizer/useOrganizerPayments";
+import { PAYMENT_LIMITS, useOrganizerPaymentsOverview } from "@/hooks/organizer/useOrganizerPayments";
 import { RefundDialog } from "@/components/organizer/payments/RefundDialog";
 import { DirectPaymentsAwaiting } from "@/components/organizer/payments/DirectPaymentsAwaiting";
 import { PaymentDisputesAwaiting } from "@/components/organizer/payments/PaymentDisputesAwaiting";
@@ -46,9 +48,9 @@ export default function OrganizerPayments() {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
-  useEffect(() => setPage(1), [search, event, view]);
+  useEffect(() => setPage(1), [search, event, view, searchParams]);
 
-  const { data, isLoading, isError, refetch } = useOrganizerPaymentsOverview({ event, view, search, page });
+  const { data, isLoading, isError, refetch } = useOrganizerPaymentsOverview({ event, view, search, page }, searchParams);
 
   const setEvent = (value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -66,7 +68,7 @@ export default function OrganizerPayments() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const blob = await api.download(`/api/organizer/payments/overview/export${paymentQuery({ event, view, search })}`);
+      const blob = await api.download(`/api/organizer/payments/overview/export${withReportLimits(paymentQuery({ event, view, search }), searchParams, PAYMENT_LIMITS)}`);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -125,6 +127,8 @@ export default function OrganizerPayments() {
           </SelectContent>
         </Select>
       </div>
+
+      <ReportLimitsNote what={searchParams.get("type") === "stall" ? "stall payments" : searchParams.get("type") === "order" ? "ticket payments" : "payments"} />
 
       {isLoading ? (
         <LoadingState label="Loading payments..." />

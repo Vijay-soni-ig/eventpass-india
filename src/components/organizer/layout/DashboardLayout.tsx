@@ -47,7 +47,7 @@ export const organizerNavItems: NavItem[] = [
   { label: "Marketing", icon: Megaphone, path: "/organizer/marketing", permission: "whatsappCampaign:view", section: "Promote" },
   { label: "Feature your event", icon: Star, path: "/organizer/promotions", permission: "event:update", section: "Promote" },
   { label: "Payments", icon: CreditCard, path: "/organizer/payments", permission: "payment:view", section: "Business" },
-  { label: "Event analytics", icon: BarChart3, path: "/organizer/event-analytics", permission: "event:view", section: "Business" },
+  { label: "Event analytics", icon: BarChart3, path: "/organizer/event-analytics", permission: "event:view", alsoActivePrefixes: ["/organizer/ask"], section: "Business" },
   { label: "Team", icon: UsersRound, path: "/organizer/team", permission: "organizerMember:view", section: "Workspace" },
   { label: "Public profile", icon: Globe2, path: "/organizer/profile", permission: "organizerProfile:manage", section: "Workspace" },
   { label: "Gallery", icon: Images, path: "/organizer/gallery", permission: "organizerGallery:manage", section: "Workspace" },

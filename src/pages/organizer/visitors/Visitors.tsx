@@ -7,6 +7,8 @@ import { Users, Search, Download, ChevronLeft, ChevronRight, Loader2, MoreHorizo
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { ReportLimitsNote } from "@/components/organizer/ReportLimitsNote";
+import { withReportLimits } from "@/lib/reportPeriod";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -15,7 +17,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { useOrganizerVisitors } from "@/hooks/organizer/useVisitors";
+import { useOrganizerVisitors, VISITOR_LIMITS } from "@/hooks/organizer/useVisitors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useAuth } from "@/hooks/useAuth";
@@ -64,9 +66,9 @@ export default function OrganizerVisitors() {
     const timer = window.setTimeout(() => setSearch(searchInput.trim()), 300);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
-  useEffect(() => setPage(1), [event, search, view]);
+  useEffect(() => setPage(1), [event, search, view, searchParams]);
 
-  const { data, isLoading, isError, isFetching, refetch } = useOrganizerVisitors({ event, view, search, page });
+  const { data, isLoading, isError, isFetching, refetch } = useOrganizerVisitors({ event, view, search, page }, searchParams);
 
   const setEvent = (value: string) => {
     const next = new URLSearchParams(searchParams);
@@ -134,7 +136,7 @@ export default function OrganizerVisitors() {
   const handleExport = async () => {
     setExporting(true);
     try {
-      const blob = await api.download(`/api/bookings/visitors/export${visitorQuery({ event, view, search })}`);
+      const blob = await api.download(`/api/bookings/visitors/export${withReportLimits(visitorQuery({ event, view, search }), searchParams, VISITOR_LIMITS)}`);
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
@@ -199,6 +201,8 @@ export default function OrganizerVisitors() {
           </SelectContent>
         </Select>
       </div>
+
+      <ReportLimitsNote what={searchParams.get("dates") === "arrived" ? "people who arrived" : "tickets bought"} />
 
       {isLoading ? (
         <LoadingState label="Loading visitors..." />

@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import { withReportLimits } from "@/lib/reportPeriod";
 import type { VisitorEventOption } from "@/lib/visitorList";
 
 export interface LeadAnalytics {
@@ -13,9 +14,10 @@ export interface LeadAnalytics {
 }
 
 /** Lead analytics over the same leads as the Leads list (exhibition and event leads), for all events or one. */
-export function useLeadAnalytics(event: string = "all") {
+export function useLeadAnalytics(event: string = "all", limits: URLSearchParams = new URLSearchParams()) {
+  const query = withReportLimits(event !== "all" ? `?event=${encodeURIComponent(event)}` : "", limits, ["from", "to"]);
   return useQuery({
-    queryKey: ["lead-analytics", event],
-    queryFn: () => api.get<LeadAnalytics>(`/api/organizer/leads/analytics${event !== "all" ? `?event=${encodeURIComponent(event)}` : ""}`),
+    queryKey: ["lead-analytics", query],
+    queryFn: () => api.get<LeadAnalytics>(`/api/organizer/leads/analytics${query}`),
   });
 }

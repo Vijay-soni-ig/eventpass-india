@@ -12,6 +12,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvents } from "@/hooks/useEvents";
+import { AskEventLink } from "@/components/organizer/AskEventLink";
 import { PlanUsageCard } from "@/components/organizer/PlanUsageCard";
 import { SalesOverview } from "@/components/organizer/dashboard/SalesOverview";
 import { ConfigurableDashboard } from "@/components/dashboard/ConfigurableDashboard";
@@ -72,6 +73,7 @@ export default function OrganizerDashboard() {
         title="Organizer dashboard" description={`Welcome back${user?.fullName ? `, ${user.fullName.split(" ")[0]}` : ""}. Here is how your events are doing.`}
         actions={
           <>
+            {!showGuide && <AskEventLink />}
             {canCreate && (
           <Button asChild>
             <Link to="/organizer/events/new">

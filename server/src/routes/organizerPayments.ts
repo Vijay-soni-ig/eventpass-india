@@ -1,4 +1,6 @@
 import { Router } from "express";
+import { lockAndCheckOrganizerPaymentPermission, withAuthorizedPaymentOrganizers, type PaymentPermission } from "../lib/organizerPaymentAccess";
+import { periodOf, periodQuery } from "../lib/reportPeriod";
 import { z } from "zod";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "../lib/prisma";
@@ -12,7 +14,7 @@ import { getPaymentProvider, MockPaymentProvider } from "../lib/payments";
 import { requestRefund, finalizeRefundSuccess, finalizeRefundFailure, getRefundTotals, RefundError } from "../lib/refundService";
 import { logAudit } from "../lib/audit";
 import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
-import { MAX_PAYMENT_EXPORT_ROWS, PAYMENT_PAGE_SIZE, PAYMENT_VIEWS, buildPaymentsCsv, countPayments, listPayments, paymentSummary, type PaymentFilters } from "../lib/organizerPaymentList";
+import { MAX_PAYMENT_EXPORT_ROWS, PAYMENT_PAGE_SIZE, PAYMENT_TYPES, PAYMENT_VIEWS, buildPaymentsCsv, countPayments, listPayments, paymentSummary, type PaymentFilters } from "../lib/organizerPaymentList";
 import { listOrganizerDisputes } from "../lib/paymentDisputes";
 import { RefundRequestError, claimApproval, decideRefundRequestSchema, claimDecline, listOrganizerRefundRequests, loadDecidableRequest, recordDecision, releaseApproval } from "../lib/refundRequests";
 import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER, DirectPaymentError } from "../lib/directPayments";
@@ -20,44 +22,11 @@ import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER
 const router = Router();
 router.use(requireAuth, requireOrganizerAccess);
 
-type PaymentPermission = Extract<Permission, "payment:view" | "payment:manage">;
-
 class OrganizerPaymentAccessError extends Error {
   constructor() {
     super("Payment not found");
     this.name = "OrganizerPaymentAccessError";
   }
-}
-
-/**
- * Serialize organizer payment reads and mutations with membership revocation,
- * role changes and organizer suspension. The caller's permission is re-read
- * only after acquiring the same organizer row lock used by those mutations.
- */
-async function lockAndCheckOrganizerPaymentPermission(
-  tx: Prisma.TransactionClient,
-  organizerId: string,
-  user: User,
-  permission: PaymentPermission,
-): Promise<boolean> {
-  await lockOrganizerForEntitlement(tx, organizerId);
-  const organizer = await tx.organizer.findUnique({
-    where: { id: organizerId },
-    select: { id: true },
-  });
-  if (!organizer) return false;
-  if (isPlatformAdmin(user)) return true;
-
-  const membership = await tx.organizerMembership.findFirst({
-    where: {
-      organizerId,
-      userId: user.id,
-      status: "active",
-      organizer: { suspended: false },
-    },
-    select: { role: true, customPermissions: true },
-  });
-  return Boolean(membership && organizerCan(membership, permission));
 }
 
 async function withLockedOrganizerPaymentPermission<T>(
@@ -245,21 +214,11 @@ router.get("/", async (req, res) => {
 const overviewQuery = z.object({
   event: z.string().max(80).optional(),
   view: z.enum(PAYMENT_VIEWS).default("all"),
+  type: z.enum(PAYMENT_TYPES).optional(),
+  ...periodQuery,
   search: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
-
-/** The caller's organizers with payment:view, each re-checked under its lock, then `work` in the same transaction. */
-async function withAuthorizedPaymentOrganizers<T>(user: User, work: (tx: Prisma.TransactionClient, organizerIds: string[]) => Promise<T>) {
-  const organizerIds = await organizerIdsWithPermission(user, "payment:view");
-  return prisma.$transaction(async (tx) => {
-    const authorized: string[] = [];
-    for (const organizerId of [...organizerIds].sort()) {
-      if (await lockAndCheckOrganizerPaymentPermission(tx, organizerId, user, "payment:view")) authorized.push(organizerId);
-    }
-    return work(tx, authorized);
-  });
-}
 
 router.get("/overview", async (req, res) => {
   const parsed = overviewQuery.safeParse(req.query);
@@ -268,7 +227,7 @@ router.get("/overview", async (req, res) => {
   if (scope === "invalid") return res.status(400).json({ error: "Unknown event" });
   const result = await withAuthorizedPaymentOrganizers(req.user!, async (tx, organizerIds) => {
     if (organizerIds.length === 0) return null;
-    const filters: PaymentFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view };
+    const filters: PaymentFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view, type: parsed.data.type, period: periodOf(parsed.data) };
     const [summary, total] = await Promise.all([paymentSummary(tx, filters), countPayments(tx, filters)]);
     const page = Math.min(parsed.data.page, Math.max(1, Math.ceil(total / PAYMENT_PAGE_SIZE)));
     const payments = await listPayments(tx, filters, { skip: (page - 1) * PAYMENT_PAGE_SIZE, take: PAYMENT_PAGE_SIZE });
@@ -286,7 +245,7 @@ router.get("/overview/export", async (req, res) => {
   if (scope === "invalid") return res.status(400).json({ error: "Unknown event" });
   const result = await withAuthorizedPaymentOrganizers(req.user!, async (tx, organizerIds) => {
     if (organizerIds.length === 0) return { kind: "forbidden" as const };
-    const filters: PaymentFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view };
+    const filters: PaymentFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view, type: parsed.data.type, period: periodOf(parsed.data) };
     if ((await countPayments(tx, filters)) > MAX_PAYMENT_EXPORT_ROWS) return { kind: "too_many" as const };
     return { kind: "ok" as const, ...(await buildPaymentsCsv(tx, filters)) };
   });

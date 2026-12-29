@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { escapeCsvCell } from "./csv";
+import { indiaDay, periodCondition, type ReportGroup, type ReportPeriod } from "./reportPeriod";
 
 /**
  * The organizer's Visitors list: every ticket holder across their events.
@@ -25,6 +26,9 @@ export type VisitorFilters = {
   scope: VisitorScope;
   search?: string;
   view: VisitorView;
+  period?: ReportPeriod | null;
+  /** What the period is about: when the ticket was issued (the default) or when its holder arrived. */
+  periodOn?: "issued" | "arrived";
 };
 
 export type VisitorRow = {
@@ -131,6 +135,7 @@ function filteredVisitors(filters: VisitorFilters, withView: boolean) {
     SELECT v.* FROM (${visitorsSource(filters.organizerIds)}) v
      WHERE ${scopeCondition(filters.scope)}
        AND ${searchCondition(filters.search)}
+       AND ${periodCondition(filters.periodOn === "arrived" ? Prisma.sql`v."checkedInAt"` : Prisma.sql`v."issuedAt"`, filters.period)}
        AND ${withView ? viewCondition(filters.view) : Prisma.sql`TRUE`}
   `;
 }
@@ -147,6 +152,20 @@ export async function countVisitors(filters: VisitorFilters): Promise<VisitorCou
   const notCheckedIn = by("active");
   const cancelled = by("cancelled") + by("refunded");
   return { all: checkedIn + notCheckedIn + cancelled, checked_in: checkedIn, not_checked_in: notCheckedIn, cancelled };
+}
+
+/** The tickets of the chosen view, counted by day, event or ticket type, over the same rows as the list. */
+export async function groupVisitors(filters: VisitorFilters, by: "day" | "event" | "ticket_type" | "arrival_day"): Promise<ReportGroup[]> {
+  const columns = {
+    day: [indiaDay(Prisma.sql`f."issuedAt"`), indiaDay(Prisma.sql`f."issuedAt"`)],
+    arrival_day: [indiaDay(Prisma.sql`f."checkedInAt"`), indiaDay(Prisma.sql`f."checkedInAt"`)],
+    event: [Prisma.sql`f."eventId"`, Prisma.sql`f."eventName"`],
+    ticket_type: [Prisma.sql`f."ticketTypeName"`, Prisma.sql`f."ticketTypeName"`],
+  }[by];
+  const rows = await prisma.$queryRaw<Array<{ key: string; label: string; value: bigint }>>`
+    SELECT ${columns[0]} AS key, ${columns[1]} AS label, count(*) AS value FROM (${filteredVisitors(filters, true)}) f GROUP BY 1, 2
+  `;
+  return rows.filter((row) => row.key).map((row) => ({ ...row, value: Number(row.value) }));
 }
 
 type RawVisitorRow = Omit<VisitorRow, "quantity"> & { quantity: number | bigint };

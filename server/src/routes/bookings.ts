@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { periodOf, periodQuery } from "../lib/reportPeriod";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
@@ -83,6 +84,8 @@ router.get("/stalls/pass/:token", requireOrganizerAccess, async (req, res) => {
 const visitorsQuery = z.object({
   event: z.string().max(80).optional(),
   view: z.enum(VISITOR_VIEWS).default("all"),
+  ...periodQuery,
+  dates: z.enum(["issued", "arrived"]).default("issued"),
   search: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
@@ -94,7 +97,7 @@ async function visitorFilters(req: import("express").Request) {
   if (scope === "invalid") return { error: "Unknown event" } as const;
   const organizerIds = await organizerIdsWithPermission(req.user!, "booking:view");
   return {
-    filters: { organizerIds, scope, search: parsed.data.search, view: parsed.data.view },
+    filters: { organizerIds, scope, search: parsed.data.search, view: parsed.data.view, period: periodOf(parsed.data), periodOn: parsed.data.dates },
     page: parsed.data.page,
   } as const;
 }

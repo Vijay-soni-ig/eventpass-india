@@ -1,5 +1,6 @@
 import { keepPreviousData, useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import { withReportLimits } from "@/lib/reportPeriod";
 import { paymentQuery, type PaymentsPage, type PaymentView } from "@/lib/paymentList";
 
 export type PaymentStatus = "created" | "pending" | "paid" | "failed" | "cancelled" | "refunded" | "partially_refunded";
@@ -23,13 +24,16 @@ export interface OrganizerPayment {
   collectedForOrganizerId?: string | null;
 }
 
+/** What a link to Payments can limit it to. */
+export const PAYMENT_LIMITS = ["from", "to", "type"] as const;
+
 /**
  * One page of the organizer's payments — ticket orders, exhibition tickets and
  * stalls together — filtered, counted and totalled on the server. The previous
  * page stays on screen while the next one loads.
  */
-export function useOrganizerPaymentsOverview(filters: { event: string; view: PaymentView; search: string; page: number }) {
-  const query = paymentQuery(filters);
+export function useOrganizerPaymentsOverview(filters: { event: string; view: PaymentView; search: string; page: number }, limits: URLSearchParams = new URLSearchParams()) {
+  const query = withReportLimits(paymentQuery(filters), limits, PAYMENT_LIMITS);
   return useQuery({
     queryKey: ["organizer-payments", "overview", query],
     queryFn: () => api.get<PaymentsPage>(`/api/organizer/payments/overview${query}`),

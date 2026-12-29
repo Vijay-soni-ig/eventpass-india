@@ -13,6 +13,8 @@ import { Link, useSearchParams } from "react-router-dom";
 import { Progress } from "@/components/ui/progress";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatCurrency } from "@/lib/utils";
+import { ColumnBars } from "@/components/organizer/ColumnBars";
+import { AskEventLink } from "@/components/organizer/AskEventLink";
 import { useAllEvents } from "@/hooks/useEvents";
 import { sourceLabel } from "@/lib/trafficSource";
 
@@ -39,7 +41,6 @@ const money = (value: number | string | null | undefined) => (value === null || 
 /** Thirty small bars of tickets sold per day, with the numbers available to screen readers. */
 function SalesTrend({ trend }: { trend: NonNullable<Analytics["salesTrend"]> }) {
   const total = trend.reduce((sum, day) => sum + day.tickets, 0);
-  const max = Math.max(1, ...trend.map((day) => day.tickets));
   const best = trend.reduce((top, day) => (day.tickets > top.tickets ? day : top), trend[0]);
   const label = (date: string) => new Date(`${date}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
   return (
@@ -48,14 +49,7 @@ function SalesTrend({ trend }: { trend: NonNullable<Analytics["salesTrend"]> }) 
       <p className="text-sm text-muted-foreground">
         {total === 0 ? "No paid tickets in the last 30 days." : `${total} ticket${total === 1 ? "" : "s"} sold · best day ${label(best.date)} (${best.tickets})`}
       </p>
-      <div className="mt-4 flex h-28 items-end gap-1" role="img" aria-label={`Tickets sold per day over the last 30 days, ${total} in total`}>
-        {trend.map((day) => (
-          <div key={day.date} className="flex h-full flex-1 flex-col justify-end" title={`${label(day.date)}: ${day.tickets} ticket${day.tickets === 1 ? "" : "s"}`}>
-            <div className="rounded-t bg-primary/70" style={{ height: day.tickets ? `${Math.max(6, (day.tickets / max) * 100)}%` : "2px" }} />
-          </div>
-        ))}
-      </div>
-      <div className="mt-2 flex justify-between text-xs text-muted-foreground"><span>{label(trend[0].date)}</span><span>{label(trend[trend.length - 1].date)}</span></div>
+      <ColumnBars label={`Tickets sold per day over the last 30 days, ${total} in total`} rows={trend.map((day) => ({ name: label(day.date), value: day.tickets, text: `${day.tickets} ticket${day.tickets === 1 ? "" : "s"}` }))} />
     </div>
   );
 }
@@ -104,6 +98,7 @@ export default function EventAnalytics() {
         title="Event analytics" description="Registration, ticket, check-in and ticket-revenue performance for your events."
         actions={
           <>
+            <AskEventLink />
             <Select value={eventId} onValueChange={setEventId}>
           <SelectTrigger aria-label="Event" className="w-full sm:w-72"><SelectValue placeholder="Select event" /></SelectTrigger>
           <SelectContent>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>

@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { periodOf, periodQuery } from "../lib/reportPeriod";
 import { z } from "zod";
 import type { User } from "@prisma/client";
 import { prisma } from "../lib/prisma";
@@ -32,7 +33,9 @@ router.get("/analytics", async (req, res) => {
     : typeof req.query.exhibitionId === "string" ? `exhibition:${req.query.exhibitionId}` : undefined;
   const scope = parseVisitorScope(rawEvent);
   if (scope === "invalid") return res.status(400).json({ error: "Unknown event" });
-  const [analytics, events] = await Promise.all([leadAnalytics({ organizerIds, scope }), visitorEventOptions(organizerIds)]);
+  const dates = z.object(periodQuery).safeParse(req.query);
+  if (!dates.success) return res.status(400).json({ error: dates.error.issues[0].message });
+  const [analytics, events] = await Promise.all([leadAnalytics({ organizerIds, scope, period: periodOf(dates.data) }), visitorEventOptions(organizerIds)]);
   return res.json({ ...analytics, events });
 });
 
@@ -44,6 +47,7 @@ router.get("/analytics", async (req, res) => {
 const overviewQuery = z.object({
   event: z.string().max(80).optional(),
   view: z.enum(LEAD_VIEWS).default("all"),
+  ...periodQuery,
   search: z.string().trim().max(120).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),
 });
@@ -54,7 +58,7 @@ async function overviewFilters(user: User, permission: "lead:view" | "lead:expor
   const scope = parseVisitorScope(parsed.data.event);
   if (scope === "invalid") return { error: "Unknown event" } as const;
   const organizerIds = await organizerIdsWithPermission(user, permission);
-  const filters: LeadFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view };
+  const filters: LeadFilters = { organizerIds, scope, search: parsed.data.search, view: parsed.data.view, period: periodOf(parsed.data) };
   return { filters, page: parsed.data.page } as const;
 }
 
