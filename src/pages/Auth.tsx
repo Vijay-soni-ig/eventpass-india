@@ -64,7 +64,7 @@ const Auth = () => {
           <CardHeader className="text-center">
             <h1 className="text-2xl font-display font-bold leading-none tracking-tight text-foreground">Welcome to ExhibitTix</h1>
             <CardDescription className="text-muted-foreground">
-              Sign in to book stalls, buy tickets and manage your events.
+              Log in to book stalls, buy tickets and manage your events.
             </CardDescription>
           </CardHeader>
           <CardContent>

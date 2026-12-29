@@ -36,7 +36,7 @@ export function TicketTransferDialog({ ticketId, eventTitle }: { ticketId: strin
   return (
     <Dialog open={open} onOpenChange={(next) => { setOpen(next); if (next) { setEmail(""); setError(""); } }}>
       <DialogTrigger asChild>
-        <Button type="button" variant="outline" className="print:hidden"><Send className="mr-2 h-4 w-4" aria-hidden="true" />Send to someone else</Button>
+        <Button type="button" variant="outline" className="print:hidden"><Send className="mr-2 h-4 w-4" aria-hidden="true" />Send to someone</Button>
       </DialogTrigger>
       <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>

@@ -420,7 +420,7 @@ test.describe("Universal public Event", () => {
 
     await popup.getByLabel("Email", { exact: true }).fill(visitor.email);
     await popup.getByLabel("Password", { exact: true }).fill(E2E_PASSWORD);
-    await popup.getByRole("button", { name: "Sign In" }).click();
+    await popup.getByRole("button", { name: "Log in" }).click();
 
     // No redirect: the booking page appears in place, with the registration context kept.
     await expect(page.getByRole("heading", { name: "Get your tickets" })).toBeVisible();

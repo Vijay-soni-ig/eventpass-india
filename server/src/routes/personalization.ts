@@ -320,21 +320,22 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
 
   const reasonText = (reasonCodes: RecommendationReasonCode[], event: (typeof candidates)[number]) => {
     if (reasonCodes.includes("CATEGORY_AFFINITY")) {
-      return "based on your interests in " + (event.category?.name ?? "this category");
+      return event.category?.name ? "Based on your interest in " + event.category.name + "." : "Based on what you look at.";
     }
     if (reasonCodes.includes("CITY_AFFINITY")) {
-      return "events in " + (event.city ?? city ?? preferredCity);
+      return "Events in " + (event.city ?? city ?? preferredCity) + ".";
     }
     if (reasonCodes.includes("POPULAR_NEARBY")) {
-      return "popular with visitors nearby";
+      return "Popular with visitors near you.";
     }
     if (reasonCodes.includes("ORGANIZER_AFFINITY")) {
-      return "from an organizer you have engaged with";
+      return "From an organizer you know.";
     }
     if (reasonCodes.includes("UPCOMING_SOON")) {
-      return "happening soon";
+      return "Happening soon.";
     }
-    return "a fresh event discovery";
+    // Nothing to explain: the event is simply new to this visitor.
+    return null;
   };
 
   const items = selected.map(({ event, reasonCodes }) => ({

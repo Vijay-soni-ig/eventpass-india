@@ -102,7 +102,7 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   await expect(page.getByRole("dialog", { name: "Log in to buy tickets" })).toBeVisible();
   await page.locator("#login-email").fill(visitorEmail);
   await page.locator("#login-password").fill(PASSWORD);
-  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
   await expect(page).toHaveURL(new RegExp(`/event/${eventId}/tickets`));
 
   const ticketOption = page.getByRole("button", { name: /E2E Linked Visitor Pass/ });
@@ -110,8 +110,8 @@ test("real linked Exhibition purchase → Event ticket → organizer check-in �
   await ticketOption.click();
 
   const visitDate = new Date(exhibition.startDate).toISOString().slice(0, 10);
-  await page.locator("#visit-date").fill(visitDate);
-  await expect(page.locator("#visit-date")).toHaveValue(visitDate);
+  // A short event offers its days as buttons.
+  await page.locator(`input[name="visit-date"][value="${visitDate}"]`).check({ force: true });
   const continueToDetails = page.getByRole("button", { name: "Continue", exact: true });
   await expect(continueToDetails).toBeEnabled();
   await continueToDetails.click();

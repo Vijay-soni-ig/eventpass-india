@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, Search, Ticket, QrCode, Building2, CalendarClock, Megaphone, Flame, Gift } from "lucide-react";
+import { Calendar, Search, Ticket, QrCode, CalendarClock, Flame, Gift } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,7 +20,6 @@ import { usePublicCities } from "@/hooks/usePublicCities";
 import { mergeCityTiles } from "@/lib/cityMatch";
 import { NearbyEventsSection } from "@/components/home/NearbyEventsSection";
 import { RecommendedEventsSection } from "@/components/home/RecommendedEventsSection";
-import { VisitorPersonalizationPreferences } from "@/components/home/VisitorPersonalizationPreferences";
 import { HeroBannerSlider, type HeroSlide } from "@/components/home/HeroBannerSlider";
 import { PopularOrganizersSection } from "@/components/home/PopularOrganizersSection";
 import { PerformersSection } from "@/components/home/PerformersSection";
@@ -29,15 +28,14 @@ import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { useCity } from "@/hooks/useCityContext";
 import { deriveExhibitionCities, deriveExhibitionCategories } from "@/lib/discovery";
 import { localDateString, presetRange } from "@/lib/eventDateFilters";
-import heroBanner from "@/assets/hero-banner-1920.webp";
 
 type UpcomingFilter = "all" | "weekend" | "week" | "month";
 
 const UPCOMING_FILTERS: { key: UpcomingFilter; label: string }[] = [
   { key: "all", label: "All" },
   { key: "weekend", label: "This weekend" },
-  { key: "week", label: "This Week" },
-  { key: "month", label: "This Month" },
+  { key: "week", label: "This week" },
+  { key: "month", label: "This month" },
 ];
 
 // One short "how it works" for visitors. Everything it says maps to something that ships: search and filters
@@ -79,9 +77,6 @@ const Index = () => {
   const { data: catalog = [] } = usePublicCities();
   const cityTiles = useMemo(() => mergeCityTiles(cities, catalog), [cities, catalog]);
 
-  // "Featured" = the API's own default ordering (most recently published live/public events first), not a made-up popularity signal.
-  const featured = useMemo(() => exhibitions.slice(0, 4), [exhibitions]);
-
   // The slider shows approved banners. Until an organizer has one live, it falls back to the covers of the first
   // featured events, and only if there are none to the plain brand picture, so the top of the page is never empty.
   const slides = useMemo<HeroSlide[]>(() => {
@@ -91,7 +86,7 @@ const Index = () => {
       .slice(0, 3)
       .map((ex): HeroSlide => ({ id: ex.id, imageUrl: ex.coverImageUrl as string, alt: ex.name, ...(ex.eventId ? { eventId: ex.eventId } : { href: `/exhibition/${encodeURIComponent(ex.id)}` }) }));
     if (fromEvents.length > 0) return fromEvents;
-    return [{ id: "brand", imageUrl: heroBanner, alt: "ExhibitTix: exhibitions, trade fairs and conferences across India", href: "/events" }];
+    return [{ id: "brand", imageUrl: eventCoverPhotoSources("exhibition").src, alt: "A busy trade show hall. Browse all events", href: "/events" }];
   }, [banners, exhibitions]);
 
   const upcomingAll = useMemo(() => {
@@ -130,11 +125,11 @@ const Index = () => {
       />
       <Header />
       <main>
-        {/* =================== BANNER SLIDER =================== */}
-        {/* Pictures only. Organizers request a spot from their dashboard and a platform admin approves it. */}
+        {/* =================== SEARCH, THEN THE BANNER SLIDER =================== */}
+        {/* The search comes first: it is what most visitors came for. The banner is pictures only. Organizers request a spot from their dashboard and a platform admin approves it. */}
         <h1 className="sr-only">ExhibitTix: find your next event in India</h1>
-        <HeroBannerSlider slides={slides} />
         <HomeSearch />
+        <HeroBannerSlider slides={slides} />
 
         {/* =================== DATA-DRIVEN DISCOVERY SECTIONS =================== */}
         {/* One shared loading/error boundary: every section below reads from the same usePublicExhibitions() fetch. */}
@@ -159,66 +154,13 @@ const Index = () => {
               description="Check back soon, or browse all events."
               action={
                 <Button asChild variant="outline">
-                  <Link to="/events">Browse Events</Link>
+                  <Link to="/events">Browse events</Link>
                 </Button>
               }
             />
           </div>
         ) : (
           <>
-            {/* Browse by category: big tappable tiles, the quickest way to a kind of event. */}
-            {categories.length > 0 && (
-              <Rail id="home-categories" title="Browse by category" subtitle="Find events based on what interests you." seeAllTo="/events">
-                {categories.slice(0, 12).map((c) => {
-                  const { src, srcSet } = eventCoverPhotoSources(pickEventCoverPhoto(c.label, null));
-                  return (
-                    <li key={c.value} className="shrink-0 snap-start">
-                      <Link
-                        to={`/events?category=${encodeURIComponent(c.value)}`}
-                        onClick={() => {
-                          void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } });
-                        }}
-                        className="group relative flex h-28 w-44 flex-col justify-end overflow-hidden rounded-xl bg-muted p-3 transition-[transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-32 sm:w-56"
-                      >
-                        <img src={src} srcSet={srcSet} sizes="224px" alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-105 motion-reduce:transform-none" />
-                        <span className="absolute inset-0 bg-gradient-to-t from-foreground/80 via-foreground/30 to-transparent" aria-hidden="true" />
-                        <span className="relative text-on-brand">
-                          <span className="line-clamp-1 block text-sm font-semibold">{c.label}</span>
-                          <span className="block text-xs opacity-90">
-                            {c.count} event{c.count === 1 ? "" : "s"}
-                          </span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </Rail>
-            )}
-
-            <RecommendedEventsSection />
-
-            {/* Featured events */}
-            <Rail
-              id="home-featured"
-              title="Featured events"
-              subtitle="Discover events worth checking out."
-              seeAllTo="/events"
-              actions={<VisitorPersonalizationPreferences />}
-            >
-              {featured.map((ex) => (
-                <EventPosterCard key={ex.id} exhibition={ex} tag="Featured" />
-              ))}
-            </Rail>
-
-            {/* Most popular: saves, tickets and registrations, the same order as the "Most popular" sort. */}
-            <EventsQueryRail
-              id="home-popular"
-              title={<span className="flex items-center gap-2"><Flame className="h-5 w-5 text-primary" aria-hidden="true" />Most popular</span>}
-              subtitle="Events people are saving and booking."
-              params={{ sort: "popular" }}
-              seeAllTo="/events?sort=popular"
-            />
-
             {/* Upcoming events */}
             {upcomingAll.length > 0 && (
               <Rail
@@ -229,7 +171,6 @@ const Index = () => {
                     Upcoming events
                   </span>
                 }
-                subtitle="Discover what's coming up next."
                 seeAllTo="/events"
                 actions={
                   <div className="flex gap-1.5" role="group" aria-label="Filter upcoming events by date">
@@ -239,7 +180,7 @@ const Index = () => {
                         type="button"
                         aria-pressed={upcomingFilter === f.key}
                         onClick={() => setUpcomingFilter(f.key)}
-                        className={`min-h-9 rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
+                        className={`min-h-9 shrink-0 whitespace-nowrap rounded-full px-3.5 py-1.5 text-sm font-medium transition-colors ${
                           upcomingFilter === f.key ? "bg-primary text-on-brand" : "border border-border bg-card text-foreground/70 hover:bg-muted hover:text-foreground"
                         }`}
                       >
@@ -268,19 +209,58 @@ const Index = () => {
               </Rail>
             )}
 
+            <RecommendedEventsSection />
+
+            {/* Most popular: saves, tickets and registrations, the same order as the "Most popular" sort. */}
+            <EventsQueryRail
+              id="home-popular"
+              title={<span className="flex items-center gap-2"><Flame className="h-5 w-5 text-primary" aria-hidden="true" />Most popular</span>}
+              subtitle="What people are saving and booking."
+              params={{ sort: "popular" }}
+              seeAllTo="/events?sort=popular"
+            />
+
             {/* Free events: at least one free ticket type, the same filter as the "Free" link under the header. */}
             <EventsQueryRail
               id="home-free"
               title={<span className="flex items-center gap-2"><Gift className="h-5 w-5 text-primary" aria-hidden="true" />Free events</span>}
-              subtitle="Free to attend, no payment needed."
               params={{ price: "free" }}
               seeAllTo="/events?price=free"
               tag="Free"
             />
 
+            {/* Browse by category: big tappable tiles. With one category there is nothing to choose between. */}
+            {categories.length > 1 && (
+              <Rail id="home-categories" title="Browse by category" seeAllTo="/events">
+                {categories.slice(0, 12).map((c) => {
+                  const { src, srcSet } = eventCoverPhotoSources(pickEventCoverPhoto(c.label, null));
+                  return (
+                    <li key={c.value} className="shrink-0 snap-start">
+                      <Link
+                        to={`/events?category=${encodeURIComponent(c.value)}`}
+                        onClick={() => {
+                          void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } });
+                        }}
+                        className="group relative flex h-28 w-44 flex-col justify-end overflow-hidden rounded-xl bg-muted p-3 transition-[transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-32 sm:w-56"
+                      >
+                        <img src={src} srcSet={srcSet} sizes="224px" alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-105 motion-reduce:transform-none" />
+                        <span className="absolute inset-0 bg-gradient-to-t from-foreground/80 via-foreground/30 to-transparent" aria-hidden="true" />
+                        <span className="relative text-on-brand">
+                          <span className="line-clamp-1 block text-sm font-semibold">{c.label}</span>
+                          <span className="block text-xs opacity-90">
+                            {c.count} event{c.count === 1 ? "" : "s"}
+                          </span>
+                        </span>
+                      </Link>
+                    </li>
+                  );
+                })}
+              </Rail>
+            )}
+
             {/* Popular cities */}
             {cities.length > 0 && (
-              <Rail id="home-cities" title="Popular event cities" subtitle="Explore events across India." seeAllTo="/events">
+              <Rail id="home-cities" title="Popular event cities" seeAllTo="/events">
                 {cityTiles.map((c) => (
                   <li key={c.value} className="w-36 shrink-0 snap-start sm:w-44">
                     <CityCard city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
@@ -318,24 +298,15 @@ const Index = () => {
 
         {/* =================== ORGANIZER CTA =================== */}
         <Reveal as="section" className="container mx-auto px-4 pb-14">
-          <div className="gradient-hero rounded-2xl p-8 md:p-12 text-center">
-            <Building2 className="w-10 h-10 text-on-brand mx-auto mb-4" aria-hidden="true" />
-            <h2 className="font-display text-2xl md:text-3xl font-semibold text-on-brand mb-3">Run an event?</h2>
-            <p className="text-on-brand max-w-xl mx-auto mb-6">
-              Create events, manage stalls and exhibitors, sell tickets and check in visitors from one platform. Want more eyes on it? Request a spot in the banner at the top of this page.
-            </p>
-            <div className="flex flex-wrap justify-center gap-3">
+          <div className="gradient-hero rounded-2xl p-6 md:p-10 text-center">
+            <h2 className="font-display text-2xl md:text-3xl font-semibold text-on-brand mb-2">Run an event?</h2>
+            <p className="text-on-brand max-w-xl mx-auto mb-5">Sell tickets and stalls, and check visitors in, from one place.</p>
+            <div className="flex flex-wrap items-center justify-center gap-3">
               <Button asChild size="lg" variant="secondary">
-                <Link to="/organizers">Explore for Organizers</Link>
+                <Link to="/organizers">Explore for organizers</Link>
               </Button>
               <Button asChild size="lg" variant="ghost" className="text-on-brand hover:bg-primary-foreground/10 hover:text-on-brand">
-                <Link to="/how-exhibitions-work">Learn How It Works</Link>
-              </Button>
-              <Button asChild size="lg" variant="ghost" className="text-on-brand hover:bg-primary-foreground/10 hover:text-on-brand">
-                <Link to="/organizer/promotions" className="inline-flex items-center gap-2">
-                  <Megaphone className="h-4 w-4" aria-hidden="true" />
-                  Feature your event
-                </Link>
+                <Link to="/how-exhibitions-work">Learn how it works</Link>
               </Button>
             </div>
           </div>

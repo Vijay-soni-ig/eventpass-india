@@ -97,12 +97,12 @@ test("enabled linked Exhibition checkout stays on Event reservations and require
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();
   // The order total in the summary; the phone-only total line above Continue repeats it.
   await expect(page.locator("aside").getByText("₹275")).toBeVisible();
-  const visitDate = page.getByLabel("Visit date");
-  await expect(visitDate).toBeVisible();
+  const visitDate = page.getByRole("radio", { name: "Tue, 1 Jun" });
+  await expect(page.getByRole("group", { name: "Which day will you visit?" })).toBeVisible();
   const continueButton = page.getByRole("button", { name: "Continue", exact: true });
   await expect(continueButton).toBeDisabled();
 
-  await visitDate.fill("2027-06-01");
+  await visitDate.check({ force: true });
   await expect(continueButton).toBeEnabled();
   await continueButton.click();
 
@@ -129,7 +129,7 @@ test("a sold-out preselected Exhibition ticket is not silently replaced", async 
   await expect(continueButton).toBeDisabled();
   await page.getByRole("button", { name: /Alternate Pass/ }).click();
   await expect(continueButton).toBeDisabled();
-  await page.getByLabel("Visit date").fill("2027-06-01");
+  await page.getByRole("radio", { name: "Tue, 1 Jun" }).check({ force: true });
   await expect(continueButton).toBeEnabled();
 });
 
@@ -163,5 +163,5 @@ test("old /book/ links redirect to the one Event ticket checkout", async ({ page
   expect(redirected.searchParams.has("remaining")).toBe(false);
 
   await expect(page.getByText("Linked Exhibition Showcase")).toBeVisible();
-  await expect(page.getByLabel("Visit date")).toHaveValue("2027-06-02");
+  await expect(page.getByRole("radio", { name: "Wed, 2 Jun" })).toBeChecked();
 });

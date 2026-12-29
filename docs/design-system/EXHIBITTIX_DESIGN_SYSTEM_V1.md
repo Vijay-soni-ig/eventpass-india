@@ -187,3 +187,6 @@ Every screen is for someone in a hurry. Check a new or changed screen against th
 6. Dates read as words ("8 Mar 2027", "13–16 Feb 2027"), in date boxes too: always use `Input type="date"`.
 7. Say an error once, where it happened, with the way out next to it.
 8. Number boxes start empty with an example, not with a made-up value.
+9. Public pages: one way to search and one way to buy on a screen. The event page has one booking card (a bar at the bottom on a phone); it has no button when there is nothing to buy.
+10. A choice of a few things (a visit day, a number of seats) is a row of buttons, not a field to fill in.
+11. "Log in", "Sign up" and "Log out", never "Sign in" or "Login" for the same thing.

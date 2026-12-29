@@ -134,9 +134,9 @@ export default function SeatPicker({ eventId, tickets, selected, single = false,
       {!hall && !single && largest > 1 && (
         <div role="group" aria-label="How many seats?" className="space-y-1.5">
           <p className="text-sm font-medium">How many seats?</p>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="grid grid-cols-6 gap-1.5 sm:flex sm:flex-wrap">
             {Array.from({ length: Math.min(largest, MAX_QUICK_COUNT) }, (_, index) => index + 1).map((count) => (
-              <Button key={count} type="button" size="sm" variant={want === count ? "default" : "outline"} aria-pressed={want === count} aria-label={`${count} seat${count === 1 ? "" : "s"}`} onClick={() => chooseCount(count)} className="h-11 min-w-11 px-3 md:h-9 md:min-w-9">
+              <Button key={count} type="button" size="sm" variant={want === count ? "default" : "outline"} aria-pressed={want === count} aria-label={`${count} seat${count === 1 ? "" : "s"}`} onClick={() => chooseCount(count)} className="h-11 min-w-0 px-3 sm:min-w-11 md:h-9 md:min-w-9">
                 {count}
               </Button>
             ))}

@@ -38,7 +38,8 @@ export default function SeatPrices({ tickets, tiers, free, onSale, only, onOnly,
           <span className="flex w-full items-start gap-2.5 text-left">
             <span className={`mt-0.5 h-4 w-4 shrink-0 rounded border-2 ${canBuy && left > 0 ? tiers.get(ticket.id)?.dot : "border-transparent bg-muted-foreground/25"}`} aria-hidden="true" />
             <span className="min-w-0">
-              <span className="block text-sm font-medium">{ticket.name} <span className="whitespace-nowrap">· {ticketPrice(Number(ticket.price), ticket.currency)}</span></span>
+              <span className="block text-sm font-medium">{ticket.name}</span>
+              <span className="block text-sm font-semibold">{ticketPrice(Number(ticket.price), ticket.currency)}</span>
               <span className="block text-xs font-normal text-muted-foreground">
                 {!onSale(ticket) ? "Paid tickets aren't on sale yet" : ticket.soldOut ? "Sold out" : left === 0 ? "No free seats right now" : `${left} free seat${left === 1 ? "" : "s"}`}
                 {ticket.lowStock && canBuy && left > 0 && <span className="ml-2 whitespace-nowrap rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}

@@ -250,7 +250,7 @@ test.describe("Universal Event ticket management", () => {
 
       // Confirmation is a server-backed paid checkout result, not a client-only
       // dialog state; the ticket must be visible to the visitor afterwards.
-      await expect(visitorPage.getByText("Payment received and verified.", { exact: false })).toBeVisible();
+      await expect(visitorPage.getByText("Payment received.", { exact: false })).toBeVisible();
       await visitorPage.goto("/my-tickets");
       await expect(visitorPage.getByRole("heading", { name: "My tickets" })).toBeVisible();
       // All four of this visitor's tickets (1 earlier, 3 from the mixed order) are in one Upcoming list.

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 
 export interface EventSection { id: string; label: string }
@@ -32,7 +32,7 @@ const prefersReducedMotion = () => typeof window.matchMedia === "function" && wi
  * The event page's section tabs: they stay under the site header while the page scrolls, list only
  * the sections the page shows, and mark the one being read. Each tab is an ordinary #link.
  */
-export function EventSectionNav({ sections, action }: { sections: EventSection[]; action?: ReactNode }) {
+export function EventSectionNav({ sections, beside = false }: { sections: EventSection[]; /** The booking card stands at the right on wide screens, so the tabs keep to the left of it. */ beside?: boolean }) {
   const headerHeight = useStickyHeaderHeight();
   const navRef = useRef<HTMLElement | null>(null);
   const [shown, setShown] = useState<EventSection[]>([]);
@@ -105,8 +105,8 @@ export function EventSectionNav({ sections, action }: { sections: EventSection[]
 
   return (
     <nav ref={navRef} aria-label="Event sections" className="sticky z-30 short:static border-b border-border bg-card/95 backdrop-blur-md" style={{ top: headerHeight }} data-testid="event-section-nav">
-      <div className="container mx-auto flex items-center justify-between gap-4 px-4">
-        <ul className="flex min-w-0 items-center gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="container mx-auto px-4">
+        <ul className={cn("flex min-w-0 items-center gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", beside && "lg:w-2/3 lg:pr-4")}>
           {shown.map((section) => (
             <li key={section.id} className="shrink-0">
               <a
@@ -124,7 +124,6 @@ export function EventSectionNav({ sections, action }: { sections: EventSection[]
             </li>
           ))}
         </ul>
-        {action && <div className="hidden shrink-0 lg:block">{action}</div>}
       </div>
     </nav>
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { visitDateRange } from "./eventDates";
+import { daysToVisit, formatVisitDay, visitDateRange } from "./eventDates";
 
 describe("visitDateRange", () => {
   it("starts on the first event day for a future event, not today", () => {
@@ -13,4 +13,19 @@ describe("visitDateRange", () => {
     expect(range.max).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(range.min).toBe("2026-12-04");
   });
+});
+
+describe("daysToVisit", () => {
+  it("lists every day of a short event, and only those still to come once it has begun", () => {
+    expect(daysToVisit("2027-02-10T00:00:00.000Z", "2027-02-12T00:00:00.000Z", "2026-12-04")).toEqual(["2027-02-10", "2027-02-11", "2027-02-12"]);
+    expect(daysToVisit("2027-02-10", "2027-02-12", "2027-02-11")).toEqual(["2027-02-11", "2027-02-12"]);
+    expect(daysToVisit("2027-02-10", null, "2026-12-04")).toEqual(["2027-02-10"]);
+  });
+  it("offers no buttons for an undated, a finished or a long event", () => {
+    expect(daysToVisit(null, null)).toEqual([]);
+    expect(daysToVisit("2027-02-10", "2027-02-12", "2027-02-13")).toEqual([]);
+    expect(daysToVisit("2027-02-01", "2027-02-11", "2026-12-04")).toEqual([]);
+    expect(daysToVisit("2027-02-01", "2027-02-10", "2026-12-04")).toHaveLength(10);
+  });
+  it("names the day", () => expect(formatVisitDay("2027-02-13")).toMatch(/^Sat, 13 Feb$/));
 });

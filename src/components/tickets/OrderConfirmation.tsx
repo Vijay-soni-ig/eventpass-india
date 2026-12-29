@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { CalendarPlus, Check, MapPin, Calendar, Navigation } from "lucide-react";
+import { Check, MapPin, Calendar, Navigation } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/apiClient";
-import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
+import { AddToCalendarMenu } from "@/components/tickets/AddToCalendarMenu";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import type { EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
@@ -46,7 +46,7 @@ function TicketCode({ ticket, eventTitle, position, count }: { ticket: EventTick
       ) : (
         <p className="py-10 text-center text-sm text-muted-foreground">Your QR code will be in My tickets in a moment.</p>
       )}
-      {/* The ticket's own page has its PDF and "Send to someone else". One ticket has the main button for this. */}
+      {/* The ticket's own page has its PDF and "Send to someone". One ticket has the main button for this. */}
       {count > 1 && (
         <Button asChild variant="link" size="sm">
           <Link to={`/my-tickets/event/${ticket.id}`} aria-label={`Open ticket ${position} of ${count}`}>Open ticket</Link>
@@ -97,7 +97,6 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
     endDate: end,
     url: `${window.location.origin}/event/${event.id}`,
   };
-  const googleUrl = googleCalendarUrl(calendarEvent);
   const stillIssuing = tickets.length === 0 && polls.current < MAX_POLLS;
 
   return (
@@ -109,7 +108,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
         {tickets.length > 1 ? `${tickets.length} tickets confirmed` : "Ticket confirmed"}
       </h2>
       <p className="mt-2 text-muted-foreground">
-        {isFree ? "You're on the list." : "Payment received and verified."} {active.length > 1 ? "Each person needs their own QR code at the entrance." : "Show the QR code at the entrance."}
+        {isFree ? "You're on the list." : "Payment received."} {active.length > 1 ? "Each person needs their own QR code at the entrance." : "Show the QR code at the entrance."}
       </p>
 
       <div className="mx-auto mt-6 max-w-md rounded-xl border border-border p-5 text-left">
@@ -140,9 +139,8 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {/* Until the ticket is there the button opens the list, and says so. */}
         <Button asChild>{active.length === 1 ? <Link to={`/my-tickets/event/${active[0].id}`}>View my ticket</Link> : <Link to="/my-tickets">Go to My tickets</Link>}</Button>
-        {start && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
-        {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
-        {location && <Button asChild variant="ghost"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Directions</a></Button>}
+        <AddToCalendarMenu event={calendarEvent} />
+        {location && <Button asChild variant="outline"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Directions</a></Button>}
       </div>
       <p className="mt-4 text-xs text-muted-foreground">Order reference <span className="font-mono">{orderId.slice(0, 8).toUpperCase()}</span></p>
     </div>

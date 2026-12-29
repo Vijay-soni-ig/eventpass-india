@@ -9,12 +9,12 @@ import Footer from "@/components/layout/Footer";
 import { useAuth } from "@/hooks/useAuth";
 import { cn } from "@/lib/utils";
 
-const NAV: Array<{ to: string; label: string; icon: LucideIcon }> = [
-  { to: "/my-tickets", label: "My tickets", icon: Ticket },
-  { to: "/saved-events", label: "Saved events", icon: Bookmark },
-  { to: "/interested", label: "Interested", icon: Star },
-  { to: "/following", label: "Following", icon: Heart },
-  { to: "/account/support", label: "Support", icon: HelpCircle },
+const NAV: Array<{ to: string; label: string; short: string; icon: LucideIcon }> = [
+  { to: "/my-tickets", label: "My tickets", short: "Tickets", icon: Ticket },
+  { to: "/saved-events", label: "Saved events", short: "Saved", icon: Bookmark },
+  { to: "/interested", label: "Interested", short: "Interested", icon: Star },
+  { to: "/following", label: "Following", short: "Following", icon: Heart },
+  { to: "/account/support", label: "Support", short: "Support", icon: HelpCircle },
 ];
 
 /**
@@ -59,16 +59,18 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
                 </Button>
               </CardContent>
             </Card>
-            <nav aria-label="Your account" className="-mx-4 overflow-x-auto px-4 pb-1 lg:hidden">
-              <ul className="flex w-max gap-2">
+            {/* A phone shows all five at once, picture over a short word, so none hides off the edge. */}
+            <nav aria-label="Your account" className="lg:hidden">
+              <ul className="grid grid-cols-5 rounded-xl border border-border bg-card p-1">
                 {NAV.map((item) => (
                   <li key={item.to}>
                     <NavLink
                       to={item.to}
-                      className={({ isActive }) => cn("inline-flex min-h-11 items-center gap-2 rounded-full border px-4 text-sm font-medium transition-colors", isActive ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted")}
+                      aria-label={item.label}
+                      className={({ isActive }) => cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-lg text-xs font-medium transition-colors", isActive ? "bg-primary/10 text-primary dark:text-info-ink" : "text-muted-foreground hover:bg-muted hover:text-foreground")}
                     >
-                      <item.icon className="h-4 w-4" aria-hidden="true" />
-                      {item.label}
+                      <item.icon className="h-5 w-5" aria-hidden="true" />
+                      {item.short}
                     </NavLink>
                   </li>
                 ))}

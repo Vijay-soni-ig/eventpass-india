@@ -36,3 +36,21 @@ export function visitDateRange(
   const first = start ? start.slice(0, 10) : today;
   return { min: first > today ? first : today, max: end ? end.slice(0, 10) : undefined };
 }
+
+/** At most this many days are offered as buttons; a longer event asks with a date field. */
+const MAX_DAY_BUTTONS = 10;
+
+/** The days still open to visit, as YYYY-MM-DD, or none when the event is undated, long or over. */
+export function daysToVisit(start: string | null | undefined, end: string | null | undefined, today: string = new Date().toISOString().slice(0, 10)): string[] {
+  if (!start) return [];
+  const { min, max } = visitDateRange(start, end ?? start, today);
+  const days: string[] = [];
+  for (let day = asDate(min); day.toISOString().slice(0, 10) <= max!; day = new Date(day.getTime() + 86_400_000)) {
+    if (days.length === MAX_DAY_BUTTONS) return [];
+    days.push(day.toISOString().slice(0, 10));
+  }
+  return days;
+}
+
+/** "Sat, 13 Feb" */
+export const formatVisitDay = (day: string): string => shortDayFormat.format(asDate(day));

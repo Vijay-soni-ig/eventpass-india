@@ -101,7 +101,11 @@ test.describe("Visitor registration and ticket checkout keyboard journeys", () =
     const visitDate = new Date((await eventResponse.json()).event.startDate).toISOString().slice(0, 10);
     const continueButton = page.getByRole("button", { name: "Continue", exact: true });
     await expect(continueButton).toBeDisabled();
-    await page.locator("#visit-date").fill(visitDate);
+    // A short event offers its days as buttons, chosen with the space bar.
+    const day = page.locator(`input[name="visit-date"][value="${visitDate}"]`);
+    await day.focus();
+    await page.keyboard.press("Space");
+    await expect(day).toBeChecked();
     await expect(continueButton).toBeEnabled();
     await continueButton.focus();
     await page.keyboard.press("Enter");
