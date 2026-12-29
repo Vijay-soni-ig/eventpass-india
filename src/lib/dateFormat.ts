@@ -31,3 +31,8 @@ export function formatDateTime(value: string | number | Date | null | undefined,
   if (Number.isNaN(date.getTime())) return fallback;
   return date.toLocaleString("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" });
 }
+
+/** "4 Jan", for a chart where the year is clear from the page. Takes a plain day ("2026-01-04") without moving it to another time zone. */
+export function formatDayShort(day: string): string {
+  return new Date(`${day.slice(0, 10)}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
+}

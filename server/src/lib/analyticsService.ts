@@ -278,7 +278,7 @@ interface DaySeriesRow {
 
 async function linkedEventOrderDaySeries(eventId: string, exhibitionId: string, range?: DateRange) {
   const rows = await prisma.$queryRaw<DaySeriesRow[]>`
-    SELECT date_trunc('day', o."createdAt")::date AS day, COUNT(DISTINCT o.id)::int AS count
+    SELECT ((o."createdAt" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::date AS day, COUNT(DISTINCT o.id)::int AS count
     FROM event_ticket_orders o
     JOIN event_ticket_reservations r ON r."orderId" = o.id AND r."eventId" = o."eventId"
     JOIN event_ticket_types ett ON ett.id = r."eventTicketTypeId" AND ett."eventId" = o."eventId"
@@ -293,7 +293,7 @@ async function linkedEventOrderDaySeries(eventId: string, exhibitionId: string, 
 
 async function linkedEventCheckInDaySeries(eventId: string, exhibitionId: string, range?: DateRange) {
   const rows = await prisma.$queryRaw<DaySeriesRow[]>`
-    SELECT date_trunc('day', ci."scanned_at")::date AS day, COUNT(*)::int AS count
+    SELECT ((ci."scanned_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::date AS day, COUNT(*)::int AS count
     FROM event_ticket_check_ins ci
     JOIN event_tickets t ON t.id = ci."event_ticket_id" AND t."event_id" = ci."event_id"
     JOIN event_ticket_orders o ON o.id = t."event_ticket_order_id" AND o."eventId" = t."event_id" AND o.status = 'PAID'
@@ -307,9 +307,10 @@ async function linkedEventCheckInDaySeries(eventId: string, exhibitionId: string
   return rows.map((r) => ({ date: r.day.toISOString().slice(0, 10), count: Number(r.count) }));
 }
 
+/** Hours on the clock at the gate (India time), as staff are planned by them. */
 async function linkedEventPeakEntryHours(eventId: string, exhibitionId: string, range?: DateRange) {
   const rows = await prisma.$queryRaw<{ hour: number; count: bigint | number }[]>`
-    SELECT EXTRACT(HOUR FROM ci."scanned_at")::int AS hour, COUNT(*)::int AS count
+    SELECT EXTRACT(HOUR FROM (ci."scanned_at" AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata')::int AS hour, COUNT(*)::int AS count
     FROM event_ticket_check_ins ci
     JOIN event_tickets t ON t.id = ci."event_ticket_id" AND t."event_id" = ci."event_id"
     JOIN event_ticket_orders o ON o.id = t."event_ticket_order_id" AND o."eventId" = t."event_id" AND o.status = 'PAID'

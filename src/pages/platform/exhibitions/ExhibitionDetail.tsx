@@ -3,7 +3,8 @@ import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, Calendar, Store, Ticket, Users, DollarSign, TrendingUp, Pencil } from "lucide-react";
-import { Line, LineChart, CartesianGrid, XAxis, YAxis, ResponsiveContainer, Tooltip } from "recharts";
+import { TrendChart } from "@/components/ui/trend-chart";
+import { joinDays } from "@/lib/chartScale";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +33,7 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
-import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
+import { formatDayShort, formatShortDate, formatDateTime } from "@/lib/dateFormat";
 import {
   usePlatformExhibition,
   usePlatformExhibitionStalls,
@@ -229,6 +230,7 @@ export default function PlatformExhibitionDetail() {
   const { data: visitors = [] } = usePlatformExhibitionVisitors(id) as { data: VisitorRow[] | undefined };
   const { data: payments = [] } = usePlatformExhibitionPayments(id) as { data: PaymentRow[] | undefined };
   const { data: analytics } = usePlatformExhibitionAnalytics(id) as { data: AnalyticsData | undefined };
+  const activity = joinDays(analytics?.visitorsOverTime ?? [], analytics?.checkInsOverTime ?? []);
   const adminStallAction = useAdminStallAction();
 
   const [assignStall, setAssignStall] = useState<PlatformStall | null>(null);
@@ -555,19 +557,14 @@ export default function PlatformExhibitionDetail() {
 
               <div className="bg-card border border-border rounded-xl p-6">
                 <h3 className="font-semibold mb-1">Visitors vs check-ins over time</h3>
-                {analytics.visitorsOverTime.length === 0 ? (
+                {activity.days.length === 0 ? (
                   <EmptyState icon={Users} title="No visitor activity yet" />
                 ) : (
-                  <ResponsiveContainer width="100%" height={260}>
-                    <LineChart margin={{ left: -16, right: 16 }}>
-                      <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeOpacity={0.5} />
-                      <XAxis dataKey="date" allowDuplicatedCategory={false} type="category" tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" axisLine={false} tickLine={false} />
-                      <YAxis allowDecimals={false} tick={{ fontSize: 12 }} stroke="hsl(var(--muted-foreground))" axisLine={false} tickLine={false} />
-                      <Tooltip />
-                      <Line data={analytics.visitorsOverTime} type="monotone" dataKey="count" name="Visitors" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 3 }} />
-                      <Line data={analytics.checkInsOverTime} type="monotone" dataKey="count" name="Check-ins" stroke="hsl(var(--muted-foreground))" strokeWidth={2} dot={{ r: 3 }} />
-                    </LineChart>
-                  </ResponsiveContainer>
+                  <TrendChart
+                    caption="Visitors and check-ins by day"
+                    labels={activity.days.map(formatDayShort)}
+                    series={[{ name: "Visitors", values: activity.counts[0] }, { name: "Check-ins", values: activity.counts[1] }]}
+                  />
                 )}
               </div>
             </div>

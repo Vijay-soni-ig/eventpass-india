@@ -42,6 +42,9 @@ function groupCountsByDate(dates: Date[]) {
   return [...counts.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, count]) => ({ date, count }));
 }
 
+/** Hours are shown as on the clock at the gate, India time. */
+const INDIA_OFFSET_MS = 5.5 * 60 * 60 * 1000;
+
 function groupCountsByHour(hours: number[]) {
   const counts = new Map<number, number>();
   for (const hour of hours) counts.set(hour, (counts.get(hour) ?? 0) + 1);
@@ -346,7 +349,7 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
   );
   assert.deepEqual(
     analytics.peakEntryPeriods,
-    groupCountsByHour(sourceEventCheckIns.map((record) => record.scannedAt.getUTCHours())),
+    groupCountsByHour(sourceEventCheckIns.map((record) => new Date(record.scannedAt.getTime() + INDIA_OFFSET_MS).getUTCHours())),
     "peak-entry hour buckets must count every Event scan timestamp",
   );
   // Booking A (2 people) had one group scan; converted, each of its 2 tickets carries that scan.
@@ -360,7 +363,7 @@ test("Exhibition analytics reconciles visitors, check-ins, tickets, stalls, exhi
     { date: checkInDateB.toISOString().slice(0, 10), count: 1 },
     { date: linkedCheckInAt.toISOString().slice(0, 10), count: 1 },
   ]);
-  assert.deepEqual(analytics.peakEntryPeriods, [{ hour: 11, count: 2 }, { hour: 17, count: 2 }]);
+  assert.deepEqual(analytics.peakEntryPeriods, [{ hour: 16, count: 2 }, { hour: 22, count: 2 }]);
 
   const sourceTicketType = { id: ticketType.id, name: ticketType.name, quantity: ticketType.quantity, bookings: paidBookings };
   const ticketSale = analytics.ticketSales.find((row) => row.ticketTypeId === ticketType.id);

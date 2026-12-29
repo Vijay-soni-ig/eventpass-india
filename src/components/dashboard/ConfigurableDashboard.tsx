@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAllEvents } from "@/hooks/useEvents";
 import { hasOrganizerPermission, type Permission } from "@/lib/permissions";
 import { useAuth } from "@/hooks/useAuth";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { TrendChart } from "@/components/ui/trend-chart";
 import {
   useAddDashboardWidget,
   useCreateDashboard,
@@ -115,24 +115,15 @@ function WidgetCard({
       {!data ? <div className="mt-4 h-9 animate-pulse rounded-md bg-muted" /> : resolved?.status === "NO_DATA" ? (
         <div className="mt-3 text-sm text-muted-foreground">Nothing yet for this period.</div>
       ) : resolved?.series ? (
-        <div className="mt-3 h-32" aria-label={`${definition?.label} trend`}>
-          <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={resolved.series.map((point) => ({ date: point.date, value: seriesValue(point) }))} margin={{ left: 0, right: 0, top: 4, bottom: 0 }}>
-              <defs>
-                <linearGradient id={`fill-${widget.id}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(var(--primary))" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(var(--primary))" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <XAxis dataKey="date" hide />
-              <Tooltip
-                cursor={{ stroke: "hsl(var(--border))" }}
-                contentStyle={{ borderRadius: 8, border: "1px solid hsl(var(--border))", fontSize: 12 }}
-                labelFormatter={(d) => new Date(String(d)).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}
-              />
-              <Area type="monotone" dataKey="value" stroke="hsl(var(--primary))" strokeWidth={2} fill={`url(#fill-${widget.id})`} />
-            </AreaChart>
-          </ResponsiveContainer>
+        <div className="mt-3">
+          <TrendChart
+            bare
+            kind="area"
+            height={128}
+            caption={`${definition?.label ?? "Figures"} by day`}
+            labels={resolved.series.map((point) => new Date(point.date).toLocaleDateString("en-IN", { day: "numeric", month: "short" }))}
+            series={[{ name: definition?.id === "EVENT_TICKET_REVENUE_TREND" ? "Net revenue" : "Registrations", values: resolved.series.map(seriesValue), format: definition?.id === "EVENT_TICKET_REVENUE_TREND" ? formatMoney : undefined }]}
+          />
         </div>
       ) : resolved?.metrics && Object.keys(resolved.metrics).length ? (() => {
         const metric = Object.values(resolved.metrics)[0];
