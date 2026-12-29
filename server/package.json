@@ -26,6 +26,7 @@
     "seed": "tsx prisma/seed.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0",
     "@countrystatecity/countries": "3.0.1",
     "@fontsource/noto-sans": "^5.3.1",
     "@fontsource/noto-sans-devanagari": "^5.3.2",

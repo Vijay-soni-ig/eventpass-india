@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useDefaultCity } from "@/hooks/organizer/useDefaultCity";
 import { CityPicker } from "@/components/ui/city-picker";
 import { PageHeader } from "@/components/ui/page-header";
+import { PlanFullNotice } from "@/components/organizer/PlanFullNotice";
 import { useNavigate } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Calendar, Check, Ticket, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,7 @@ export default function CreateEvent() {
     <div className="flex items-center gap-4"><Button variant="ghost" size="icon" onClick={() => navigate("/organizer/events")} aria-label="Back to events"><ArrowLeft className="h-5 w-5" /></Button>
       <PageHeader title="Create event" description="Choose a type, then add the shared event details." />
     </div>
+    <PlanFullNotice />
     {step === "type" ? <div className="space-y-5">
       <div><h2 className="text-lg font-semibold">What are you organizing?</h2><p className="text-sm text-muted-foreground">Choose the event type. Exhibitions also get applications, a floor plan and stall booking.</p></div>
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

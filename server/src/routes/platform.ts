@@ -37,6 +37,8 @@ import platformSitePagesRouter from "./platformSitePages";
 import platformCommentReportsRouter from "./platformCommentReports";
 import { holdEventsForSuspendedOrganizer, releaseEventsHeldBySuspension, notifyOrganizerSuspension } from "../lib/organizerSuspension";
 
+import { aiKeyReady, aiSpentPaise } from "../lib/ai/gateway";
+
 const router = Router();
 
 // Platform admin routes never go through organizerIdsWithPermission /
@@ -2127,8 +2129,8 @@ async function loadOrCreateSettings() {
 }
 
 router.get("/settings", async (_req, res) => {
-  const settings = await loadOrCreateSettings();
-  res.json({ settings });
+  const [settings, spentPaise] = await Promise.all([loadOrCreateSettings(), aiSpentPaise()]);
+  res.json({ settings, ai: { keyReady: aiKeyReady(), spentThisMonthInr: Math.ceil(spentPaise / 100) } });
 });
 
 const updateSettingsSchema = z.object({
@@ -2150,6 +2152,8 @@ const updateSettingsSchema = z.object({
   maintenanceMessage: z.string().nullable().optional(),
   // A new organizer's first event needs a super admin's approval before it can go live (lib/eventReview).
   requireEventReview: z.boolean().optional(),
+  // What AI help may cost in a month, in rupees. Empty or 0 switches it off (lib/ai/gateway).
+  aiMonthlyLimitInr: z.number().int().min(0).max(1_000_000).nullable().optional(),
 });
 
 router.patch("/settings", platformAdminMutationRateLimit, async (req, res) => {

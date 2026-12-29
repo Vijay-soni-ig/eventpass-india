@@ -27,6 +27,9 @@ export interface CreateExhibitionInput {
   seoImageUrl?: string;
   ticketTypes?: Array<{ name: string; price: number; quantity: number; taxPercent?: number; visible?: boolean }>;
   stalls?: Array<{ code?: string; stallType?: string; size?: string; price: number }>;
+  /** Only when creating: hall names and questions, saved together with the exhibition. */
+  halls?: string[];
+  faqs?: Array<{ question: string; answer: string }>;
 }
 
 export function useExhibitions(options: { enabled?: boolean } = {}) {
