@@ -4,8 +4,9 @@ import { eventTypeLabel } from "@/lib/eventLabels";
 import { PageHeader } from "@/components/ui/page-header";
 import { Link, useNavigate } from "react-router-dom";
 import { EventTypeTabs } from "@/components/organizer/EventTypeTabs";
-import { Calendar, CalendarPlus, Copy, Edit3, Filter, Flag, MapPin, Plus, RotateCcw, Search, Send, Star, Trash2 } from "lucide-react";
+import { Archive, Calendar, CalendarPlus, Copy, Filter, Flag, MapPin, MoreHorizontal, Pencil, Plus, RotateCcw, Search, Send, Star } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -146,7 +147,7 @@ export default function EventsList() {
       <div className="grid grid-cols-1 gap-4">{events.map((event) => <div key={event.id} className="rounded-xl border border-border bg-card p-5">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="min-w-0"><div className="flex flex-wrap items-center gap-3"><h2 className="font-semibold"><Link to={"/organizer/events/" + event.id} className="hover:text-primary hover:underline">{event.title}</Link></h2>
-            <StatusBadge status={event.status.toLowerCase()} /><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{eventTypeLabel(event.eventType)}</span></div>
+            <StatusBadge status={event.status === "PUBLISHED" ? "live" : event.status.toLowerCase()} label={event.status.charAt(0) + event.status.slice(1).toLowerCase()} /><span className="rounded-full bg-secondary px-2.5 py-1 text-xs font-medium">{eventTypeLabel(event.eventType)}</span></div>
             <div className="mt-2 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
               {event.city && <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{event.city}</span>}
               {event.startDate && <span>{formatShortDate(event.startDate)}</span>}
@@ -181,13 +182,25 @@ export default function EventsList() {
             })()}
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            {!archived && canUpdate && !event.exhibition && isDraft(event) && getPublishGaps(event).length === 0 && <Button size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="h-4 w-4" aria-hidden="true" />Publish</Button>}
             <Button variant="outline" size="sm" asChild><Link to={"/organizer/events/" + event.id}>Open</Link></Button>
-            {!archived && canUpdate && <Button variant={isDraft(event) ? "default" : "outline"} size="sm" asChild><Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : "/organizer/events/" + event.id + "/edit"}><Edit3 className="mr-2 h-4 w-4" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></Button>}
-            {!archived && canUpdate && !event.exhibition && isDraft(event) && getPublishGaps(event).length === 0 && <Button variant="outline" size="sm" onClick={() => handlePublish(event.id, event.title)} disabled={publishEvent.isPending}><Send className="mr-2 h-4 w-4" />Publish</Button>}
-            {!archived && canCreate && !event.exhibition && <Button variant="outline" size="sm" onClick={() => handleDuplicate(event.id, event.title)} disabled={duplicateEvent.isPending}><Copy className="mr-2 h-4 w-4" />Copy</Button>}
-            {!archived && canCreate && !event.exhibition && event.startDate && <Button variant="outline" size="sm" onClick={() => setRepeatEvent({ id: event.id, title: event.title, startDate: event.startDate!.slice(0, 10) })}><CalendarPlus className="mr-2 h-4 w-4" />Repeat</Button>}
-            {canDelete && (archived ? <Button variant="outline" onClick={() => handleRestore(event.id, event.exhibition?.id)} disabled={restoreEvent.isPending || restoreExhibition.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>
-              : <Button variant="ghost" className="text-destructive" onClick={() => handleArchive(event.id, event.exhibition?.id)} disabled={archiveEvent.isPending || archiveExhibition.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>)}
+            {canDelete && archived && <Button variant="outline" size="sm" onClick={() => handleRestore(event.id, event.exhibition?.id)} disabled={restoreEvent.isPending || restoreExhibition.isPending}><RotateCcw className="h-4 w-4" aria-hidden="true" />Restore</Button>}
+            {!archived && (canUpdate || canDelete || (canCreate && !event.exhibition)) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" aria-label={`More actions for ${event.title}`} disabled={duplicateEvent.isPending || archiveEvent.isPending || archiveExhibition.isPending}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-52">
+                  {canUpdate && <DropdownMenuItem asChild><Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : "/organizer/events/" + event.id + "/edit"}><Pencil className="mr-2 h-4 w-4" aria-hidden="true" />{isDraft(event) ? "Continue editing" : "Edit"}</Link></DropdownMenuItem>}
+                  {canCreate && !event.exhibition && <DropdownMenuItem onSelect={() => void handleDuplicate(event.id, event.title)}><Copy className="mr-2 h-4 w-4" aria-hidden="true" />Copy</DropdownMenuItem>}
+                  {canCreate && !event.exhibition && event.startDate && <DropdownMenuItem onSelect={() => setRepeatEvent({ id: event.id, title: event.title, startDate: event.startDate!.slice(0, 10) })}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Repeat on more dates</DropdownMenuItem>}
+                  {canDelete && <>
+                    {(canUpdate || (canCreate && !event.exhibition)) && <DropdownMenuSeparator />}
+                    <DropdownMenuItem onSelect={() => void handleArchive(event.id, event.exhibition?.id)}><Archive className="mr-2 h-4 w-4" aria-hidden="true" />Archive</DropdownMenuItem>
+                  </>}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
           </div>
         </div>
       </div>)}</div>

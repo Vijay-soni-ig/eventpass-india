@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useOutletContext, Link, Navigate } from "react-router-dom";
 import { Store, Ticket, Users, CreditCard, Target, QrCode } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { StatCard } from "@/components/ui/stat-card";
 import { useOrganizerTicketTypes } from "@/hooks/organizer/useOrganizerTicketTypes";
 import { formatCurrency } from "@/lib/utils";
@@ -26,6 +27,7 @@ export default function Overview() {
 function ExhibitionOnlyOverview() {
   const { exhibition, canManageStalls, canManageTickets, canViewBookings, canEdit, justPublished, clearJustPublished } = useOutletContext<EventWorkspaceContext>();
   const [shareOpen, setShareOpen] = useState(false);
+  const [postOpen, setPostOpen] = useState(false);
   const { user } = useAuth();
   const canViewLeads = hasOrganizerPermission(user?.roles, "lead:view");
   const canViewPayments = hasOrganizerPermission(user?.roles, "payment:view");
@@ -78,7 +80,8 @@ function ExhibitionOnlyOverview() {
 
       {exhibition.eventId && exhibition.status === "live" && (
         <div className="flex flex-wrap justify-end gap-2">
-          {exhibition.visibility === "public" && <SocialShareKit event={{ id: exhibition.eventId, title: exhibition.name, description: exhibition.description, startDate: exhibition.startDate, endDate: exhibition.endDate, venue: exhibition.venue, city: exhibition.city, coverImageUrl: exhibition.coverImageUrl, category: exhibition.category }} />}
+          {exhibition.visibility === "public" && <Button variant="outline" onClick={() => setPostOpen(true)}>Make a social post</Button>}
+          {exhibition.visibility === "public" && <SocialShareKit open={postOpen} onOpenChange={setPostOpen} event={{ id: exhibition.eventId, title: exhibition.name, description: exhibition.description, startDate: exhibition.startDate, endDate: exhibition.endDate, venue: exhibition.venue, city: exhibition.city, coverImageUrl: exhibition.coverImageUrl, category: exhibition.category }} />}
           <ShareEventLinks
             eventId={exhibition.eventId}
             exhibitionId={exhibition.id}

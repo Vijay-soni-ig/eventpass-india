@@ -66,7 +66,7 @@ export default function Sales() {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <StatCard title="Gross Paid" value={formatCurrency(summary?.grossPaid ?? 0)} icon={CreditCard} />
-        <StatCard title="Net Stall Spend" value={formatCurrency(summary?.netSpend ?? 0)} icon={Store} />
+        <StatCard title="Net stall spend" value={formatCurrency(summary?.netSpend ?? 0)} icon={Store} />
         <StatCard
           title="Refunded"
           value={formatCurrency(summary?.refundedAmount ?? 0)}

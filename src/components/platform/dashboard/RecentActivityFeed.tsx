@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { ArrowRight, Activity as ActivityIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
-import { formatActionLabel } from "@/lib/utils";
+import { auditActionLabel } from "@/lib/auditActionLabel";
 import type { PlatformDashboardMetrics } from "@/hooks/platform/usePlatformAdmin";
 
 type ActivityEntry = PlatformDashboardMetrics["recentActivity"][number];
@@ -32,7 +32,7 @@ function describe(entry: ActivityEntry): { title: string; context: string } {
   const context = [entry.entityType, entry.entityId ? entry.entityId.slice(0, 8) : null, entry.actorEmail ? `by ${entry.actorEmail}` : null]
     .filter(Boolean)
     .join(" · ");
-  return { title: formatActionLabel(entry.action), context };
+  return { title: auditActionLabel(entry.action), context };
 }
 
 export function RecentActivityFeed({ entries }: { entries: ActivityEntry[] }) {

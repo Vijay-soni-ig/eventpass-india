@@ -8,7 +8,6 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import { RATING_WORDS } from "@/lib/ratingWords";
@@ -38,7 +37,6 @@ export default function PlatformCommentReports() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Reported comments" />
       <PageHeader title="Reported comments" description="Comments organizers show under &quot;What people said&quot; on their event pages, reported by visitors. Keep one to close its reports, or take it down: it leaves the event page and the organizer can't show it again." />
       {query.isLoading ? <LoadingState label="Loading reported comments..." /> :
        query.isError ? <ErrorState description="Couldn't load reported comments." onRetry={() => query.refetch()} /> :

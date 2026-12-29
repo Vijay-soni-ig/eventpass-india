@@ -3,7 +3,6 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Html5Qrcode, Html5QrcodeResult } from "html5-qrcode";
 import { Camera, CameraOff, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { toast } from "sonner";
 
 interface QRCodeScannerProps {
   onScan: (result: string) => void;
@@ -90,16 +89,6 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
       if (mountedRef.current) {
         setError(friendly);
         setHasPermission(permissionDenied ? false : null);
-
-        if (permissionDenied) {
-          toast.error("Camera permission denied", {
-            description: "Allow camera access in your browser settings, then retry.",
-          });
-        } else {
-          toast.error("Failed to start scanner", {
-            description: friendly,
-          });
-        }
       }
     } finally {
       startInProgressRef.current = false;
@@ -159,8 +148,8 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
             <div className="w-48 h-48 border-2 border-dashed border-muted-foreground/30 rounded-lg flex items-center justify-center mb-4">
               <Camera className="w-16 h-16 text-muted-foreground/50" />
             </div>
-            <p className="text-muted-foreground text-sm">
-              {hasPermission === false ? "Camera permission denied. Allow access in browser settings." : error ? "Camera unavailable. Use Manual entry or retry." : "Click Start Camera to begin scanning"}
+            <p className="px-6 text-center text-sm text-muted-foreground">
+              {error ? <span role="alert" className="text-foreground">{hasPermission === false ? "The camera is blocked. Allow it in your browser settings, then try again." : error}</span> : "Start the camera to scan tickets"}
             </p>
           </div>
         )}
@@ -179,12 +168,6 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
           </div>
         )}
 
-        {/* Error message */}
-        {error && (
-          <div className="absolute bottom-4 left-4 right-4 bg-destructive/90 text-destructive-foreground px-3 py-2 rounded-lg text-sm">
-            {error}
-          </div>
-        )}
       </div>
 
       <div className="flex gap-2">
@@ -192,26 +175,20 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
           {isStarting ? (
             <>
               <RefreshCw className="w-4 h-4 mr-2 animate-spin" />
-              Starting Camera...
+              Starting camera...
             </>
           ) : isScanning ? (
             <>
               <CameraOff className="w-4 h-4 mr-2" />
-              Stop Camera
+              Stop camera
             </>
           ) : (
             <>
               <Camera className="w-4 h-4 mr-2" />
-              Start Camera
+              {error ? "Try again" : "Start camera"}
             </>
           )}
         </Button>
-        {error && (
-          <Button variant="outline" onClick={() => void startScanner()} disabled={isStarting}>
-            <RefreshCw className="w-4 h-4 mr-2" />
-            Retry
-          </Button>
-        )}
       </div>
     </div>
   );

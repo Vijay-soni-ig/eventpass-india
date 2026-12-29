@@ -12,7 +12,6 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DateRangeControl, rangeForPreset, type DashboardRange } from "@/components/platform/dashboard/DateRangeControl";
 import { RevenueOverview } from "@/components/platform/dashboard/RevenueOverview";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import { api, ApiError } from "@/lib/apiClient";
@@ -355,7 +354,7 @@ function OrganizersReport({ range, summary }: { range: DashboardRange; summary: 
     <div className="space-y-4">
       <ReportCard
         title="Organizer Report"
-        description="Every organizer tenant on the platform"
+        description="Every organizer on the platform"
         action={
           <ServerExportButton report="organizers" range={range} disabled={counts.total === 0} />
         }
@@ -599,7 +598,6 @@ export default function PlatformReports() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Reports" />
 
       <PageHeader
         title="Reports" description="Analyze platform activity, revenue, subscriptions and operations."

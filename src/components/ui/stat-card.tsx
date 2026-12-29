@@ -15,7 +15,7 @@ export function StatCard({ title, value, change, changeType = "neutral", icon: I
     <div className={cn("bg-card border border-border rounded-lg p-3.5", className)}>
       <div className="flex items-start justify-between gap-2">
         <div className="space-y-0.5 min-w-0">
-          <p className="text-xs text-muted-foreground truncate">{title}</p>
+          <p className="text-xs text-muted-foreground">{title}</p>
           <p className="text-lg font-semibold tracking-tight">{value}</p>
           {change && (
             <p className={cn(

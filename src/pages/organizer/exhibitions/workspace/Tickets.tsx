@@ -36,6 +36,7 @@ export default function Tickets() {
   const deleteTicketType = useDeleteTicketType(exhibition.id);
 
   const [newTicket, setNewTicket] = useState<TicketFormValues>(EMPTY_TICKET_FORM);
+  const [addOpen, setAddOpen] = useState(false);
   const [editingTicketId, setEditingTicketId] = useState<string | null>(null);
   const [editTicket, setEditTicket] = useState<TicketFormValues>(EMPTY_TICKET_FORM);
 
@@ -55,6 +56,7 @@ export default function Tickets() {
         onSuccess: () => {
           toast.success(`${read.payload.name} added`);
           setNewTicket(EMPTY_TICKET_FORM);
+          setAddOpen(false);
         },
         onError: (err) => toast.error(err instanceof Error ? err.message : "Couldn't add the ticket type"),
       }
@@ -127,17 +129,28 @@ export default function Tickets() {
     </>
   );
 
+  // The first ticket type is the only thing to do here, so its form is open; later the list comes first.
+  const showAddForm = canManageTickets && (addOpen || ticketTypes.length === 0);
+
   const columns = canManageTickets ? 6 + (showRevenue ? 1 : 0) : 5 + (showRevenue ? 1 : 0);
 
   return (
     <div className="space-y-4">
       {exhibition.eventId && <SaleAlertsWaitingNotice eventId={exhibition.eventId} enabled={canManageTickets} />}
-      {canManageTickets && (
-        <form onSubmit={handleAddTicketType} className="bg-card border border-border rounded-xl p-4" aria-label="Add a ticket type">
-          <div className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold">Ticket types</h2>
+          <p className="text-sm text-muted-foreground">What visitors can choose when they book.</p>
+        </div>
+        {canManageTickets && !showAddForm && <Button type="button" onClick={() => setAddOpen(true)}><Plus className="h-4 w-4" aria-hidden="true" />Add ticket type</Button>}
+      </div>
+      {showAddForm && (
+        <form onSubmit={handleAddTicketType} className="bg-card border border-border rounded-xl p-5" aria-label="Add a ticket type">
+          <h3 className="mb-4 font-semibold">New ticket type</h3>
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
             <div className="space-y-1.5 col-span-2">
               <Label htmlFor="new-ticket-name" className="text-xs">Ticket name</Label>
-              <Input id="new-ticket-name" placeholder="e.g. VIP Pass" value={newTicket.name} onChange={(e) => setNewTicket({ ...newTicket, name: e.target.value })} />
+              <Input id="new-ticket-name" autoFocus={addOpen} placeholder="e.g. VIP Pass" value={newTicket.name} onChange={(e) => setNewTicket({ ...newTicket, name: e.target.value })} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="new-ticket-price" className="text-xs">Price (₹)</Label>
@@ -145,23 +158,20 @@ export default function Tickets() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="new-ticket-quantity" className="text-xs">Quantity</Label>
-              <Input id="new-ticket-quantity" type="number" min={1} step={1} value={newTicket.quantity} onChange={(e) => setNewTicket({ ...newTicket, quantity: e.target.value })} />
+              <Input id="new-ticket-quantity" type="number" min={1} step={1} placeholder="e.g. 100" value={newTicket.quantity} onChange={(e) => setNewTicket({ ...newTicket, quantity: e.target.value })} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="new-ticket-tax" className="text-xs">Tax (%)</Label>
               <Input id="new-ticket-tax" type="number" min={0} max={100} step="0.01" value={newTicket.tax} onChange={(e) => setNewTicket({ ...newTicket, tax: e.target.value })} />
             </div>
-            <Button type="submit" className="max-md:hidden" disabled={createTicketType.isPending}>
-              <Plus className="w-4 h-4 mr-2" />
-              {createTicketType.isPending ? "Adding..." : "Add"}
-            </Button>
           </div>
           <SaleDetailsFields idPrefix="new-ticket" values={newTicket} onChange={setNewTicket} />
-          {/* On a phone the fields stack, so Add comes after the last of them. */}
-          <Button type="submit" className="mt-3 w-full md:hidden" disabled={createTicketType.isPending}>
-            <Plus className="w-4 h-4 mr-2" />
-            {createTicketType.isPending ? "Adding..." : "Add"}
-          </Button>
+          <div className="mt-4 flex gap-2">
+            <Button type="submit" className="max-sm:flex-1" disabled={createTicketType.isPending}>
+              {createTicketType.isPending ? "Adding..." : "Add ticket type"}
+            </Button>
+            {ticketTypes.length > 0 && <Button type="button" variant="ghost" onClick={() => { setAddOpen(false); setNewTicket(EMPTY_TICKET_FORM); }}>Cancel</Button>}
+          </div>
         </form>
       )}
 
@@ -286,7 +296,7 @@ export default function Tickets() {
             {ticketTypes.length === 0 && (
               <tr>
                 <td colSpan={columns} className="p-6 text-center text-muted-foreground">
-                  {canManageTickets ? "No ticket types yet. Add one above so visitors can book." : "No ticket types yet."}
+                  {canManageTickets ? "No ticket types yet. Add one so visitors can book." : "No ticket types yet."}
                 </td>
               </tr>
             )}

@@ -30,7 +30,9 @@ describe("eventKpis", () => {
 
 describe("formatEventRange", () => {
   it("uses day-month-year and never shifts a date-only value", () => {
-    expect(formatEventRange("2026-12-10T00:00:00.000Z", "2026-12-11T00:00:00.000Z")).toBe("10 Dec 2026 – 11 Dec 2026");
+    expect(formatEventRange("2026-12-10T00:00:00.000Z", "2026-12-11T00:00:00.000Z")).toBe("10–11 Dec 2026");
+    expect(formatEventRange("2026-11-30T00:00:00.000Z", "2026-12-02T00:00:00.000Z")).toBe("30 Nov – 2 Dec 2026");
+    expect(formatEventRange("2026-12-31T00:00:00.000Z", "2027-01-02T00:00:00.000Z")).toBe("31 Dec 2026 – 2 Jan 2027");
     expect(formatEventRange("2026-12-10T00:00:00.000Z", "2026-12-10T00:00:00.000Z")).toBe("10 Dec 2026");
     expect(formatEventRange(null, null)).toBe("Dates to be announced");
   });

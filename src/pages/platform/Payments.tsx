@@ -1,5 +1,5 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { CreditCard, Download, Search } from "lucide-react";
@@ -99,7 +99,6 @@ export default function PlatformPayments() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Payments" />
       <PageHeader title="Payments" description="Every payment across every organizer and exhibitor" />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -113,6 +112,7 @@ export default function PlatformPayments() {
           className="pl-9"
         />
       </div>
+      <PhoneFilters active={!!from || !!to || status !== "all"}>
       <Input type="date" value={from} onChange={(e) => { setFrom(e.target.value); setPage(1); }} aria-label="From date" className="lg:w-40" />
       <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); setPage(1); }} aria-label="To date" className="lg:w-40" />
       <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
@@ -131,6 +131,7 @@ export default function PlatformPayments() {
       <Button variant="outline" onClick={handleExport} disabled={exporting || total === 0}>
         <Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}
       </Button>
+      </PhoneFilters>
       </div>
 
       {isLoading ? (

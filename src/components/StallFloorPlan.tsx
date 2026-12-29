@@ -17,7 +17,7 @@ interface StallFloorPlanProps {
   // Stalls are never purchased directly by a visitor — they're allocated to
   // exhibitor businesses through the apply -> organizer-approves -> select-
   // stall workflow. When the viewer is eligible to apply, pass the same
-  // apply handler the page's own "Apply to Exhibit" CTA uses, so clicking a
+  // apply handler the page's own "Apply to exhibit" CTA uses, so clicking a
   // stall here starts that real flow instead of a dead-end "book this stall"
   // action. When omitted, the panel shows an explanatory note instead of a
   // button (e.g. the viewer already has an application, or is the organizer
@@ -143,7 +143,7 @@ const StallFloorPlan = ({ exhibitionTitle, hideTitle = false, stalls: unsortedSt
                 </p>
                 <Button className="mt-3 w-full gap-2" onClick={onApply} disabled={applyPending}>
                   <Building2 className="w-4 h-4" />
-                  {applyPending ? "Applying..." : "Apply to Exhibit"}
+                  {applyPending ? "Applying..." : "Apply to exhibit"}
                 </Button>
               </>
             ) : (

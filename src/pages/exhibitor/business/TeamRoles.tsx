@@ -53,12 +53,6 @@ const roleLabels: Record<ExhibitorRole, string> = {
   staff: "Staff",
 };
 
-const roleColors: Record<ExhibitorRole, string> = {
-  owner: "bg-primary text-primary-foreground",
-  admin: "bg-primary/10 text-primary",
-  staff: "bg-secondary text-secondary-foreground",
-};
-
 const roleDescriptions: Record<ExhibitorRole, string> = {
   owner: "Full access",
   admin: "Manage business, team, and documents",
@@ -210,13 +204,13 @@ export default function TeamRoles() {
       <div className="bg-card border border-border rounded-xl p-6">
         <h3 className="font-semibold flex items-center gap-2 mb-4">
           <Users className="w-5 h-5 text-primary" />
-          Role Permissions
+          What each role can do
         </h3>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           {Object.entries(roleLabels).map(([key, label]) => (
-            <div key={key} className={`rounded-lg p-3 ${roleColors[key as ExhibitorRole]}`}>
+            <div key={key} className="rounded-lg border border-border p-3">
               <p className="font-medium text-sm">{label}</p>
-              <p className="text-xs mt-1">{roleDescriptions[key as ExhibitorRole]}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{roleDescriptions[key as ExhibitorRole]}</p>
             </div>
           ))}
         </div>
@@ -270,7 +264,7 @@ export default function TeamRoles() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3 flex-wrap justify-end">
-                  <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
+                  <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                     {roleLabels[member.role]}{member.customPermissions ? " (custom)" : ""}
                   </span>
                   <StatusBadge status={invitationExpired ? "expired" : member.status} />

@@ -12,7 +12,6 @@ import { ErrorState } from "@/components/ui/error-state";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatRupees, type PayoutStatus } from "@/hooks/organizer/useOrganizerPayouts";
 import {
@@ -100,7 +99,6 @@ export default function PlatformPayouts() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Payouts" />
       <PageHeader
         title="Payouts"
         description="Organizers who let ExhibitTix collect their payments ask to be paid here. Pay them from your bank, then record the bank reference."

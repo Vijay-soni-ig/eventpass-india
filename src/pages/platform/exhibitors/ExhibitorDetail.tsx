@@ -24,7 +24,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
-import { formatCurrency, formatActionLabel } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
+import { auditActionLabel } from "@/lib/auditActionLabel";
 import { toast } from "sonner";
 import { ApiError, api } from "@/lib/apiClient";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
@@ -395,7 +396,7 @@ export default function PlatformExhibitorDetail() {
               {auditLogs.map((log) => (
                 <div key={log.id} className="p-4 flex items-center justify-between">
                   <div>
-                    <p className="font-medium text-sm">{formatActionLabel(log.action)}</p>
+                    <p className="font-medium text-sm">{auditActionLabel(log.action)}</p>
                     <p className="text-xs text-muted-foreground">
                       {log.entityType}
                       {log.actorUser ? ` · by ${log.actorUser.fullName ?? log.actorUser.email}` : ""}

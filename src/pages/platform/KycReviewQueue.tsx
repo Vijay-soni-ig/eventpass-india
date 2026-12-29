@@ -8,7 +8,6 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { usePlatformKycReviewQueue } from "@/hooks/platform/usePlatformAdmin";
 
 export default function PlatformKycReviewQueue() {
@@ -21,7 +20,6 @@ export default function PlatformKycReviewQueue() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="KYC review" />
       <PageHeader title="Exhibitor KYC review" description="Review submitted exhibitor verification documents and track resubmissions." />
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1 max-w-md">

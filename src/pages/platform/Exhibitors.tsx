@@ -11,7 +11,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { usePlatformExhibitorsPage, type PlatformExhibitorFilters } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -45,7 +44,6 @@ export default function PlatformExhibitors() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Exhibitors" />
       <PageHeader title="Exhibitors" description="Every exhibitor business registered on the platform" />
 
       <div className="flex flex-wrap gap-2">

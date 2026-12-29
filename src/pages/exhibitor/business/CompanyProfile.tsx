@@ -80,8 +80,8 @@ export default function CompanyProfile() {
   const handleSave = () => {
     setSaveAttempted(true);
     const missingFields = [
-      !formData.companyName.trim() && "Company Name",
-      !formData.businessType.trim() && "Business Type",
+      !formData.companyName.trim() && "Company name",
+      !formData.businessType.trim() && "Business type",
       !formData.address.trim() && "Business Address",
     ].filter((field): field is string => Boolean(field));
 
@@ -173,12 +173,12 @@ export default function CompanyProfile() {
       <div className="bg-card border border-border rounded-xl p-6 space-y-6">
         <h3 className="font-semibold flex items-center gap-2">
           <Building2 className="w-5 h-5 text-primary" />
-          Business Information
+          Business information
         </h3>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="space-y-2">
-            <Label htmlFor="name">Company Name *</Label>
+            <Label htmlFor="name">Company name *</Label>
             <Input
               id="name"
               required
@@ -189,7 +189,7 @@ export default function CompanyProfile() {
           </div>
 
           <div className="space-y-2">
-            <Label htmlFor="type">Business Type *</Label>
+            <Label htmlFor="type">Business type *</Label>
             <Select
               value={formData.businessType}
               onValueChange={(v) => { setIsDirty(true); setFormData((prev) => ({ ...prev, businessType: v })); }}
@@ -291,7 +291,7 @@ export default function CompanyProfile() {
                 disabled={uploadLogo.isPending}
               >
                 <Upload className="w-4 h-4 mr-2" />
-                {uploadLogo.isPending ? "Uploading..." : "Upload Logo"}
+                {uploadLogo.isPending ? "Uploading..." : "Upload logo"}
               </Button>
             </div>
           </div>
@@ -322,7 +322,7 @@ export default function CompanyProfile() {
           Cancel
         </Button>
         <Button onClick={handleSave} disabled={isLoading || updateBusiness.isPending}>
-          {updateBusiness.isPending ? "Saving..." : "Save Changes"}
+          {updateBusiness.isPending ? "Saving..." : "Save changes"}
         </Button>
       </div>
     </div>

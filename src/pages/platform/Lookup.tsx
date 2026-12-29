@@ -8,7 +8,6 @@ import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api } from "@/lib/apiClient";
 import { formatCurrency } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
@@ -43,7 +42,6 @@ export default function PlatformLookup() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Find anything" />
       <PageHeader title="Find anything" description="Look up a person, ticket, order or payment from whatever the customer gives you." />
       <form className="flex gap-2 max-w-2xl" onSubmit={(e) => { e.preventDefault(); setQ(input.trim()); }}>
         <div className="relative flex-1">

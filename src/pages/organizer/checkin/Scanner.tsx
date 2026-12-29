@@ -293,7 +293,7 @@ export default function OrganizerScanner() {
               <BarChart3 className="h-3.5 w-3.5" />
               Check-in rate
             </p>
-            <p className="mt-1 text-2xl font-semibold">{summary.counts.checkInRate}%</p>
+            <p className="mt-1 text-2xl font-semibold">{Math.round(summary.counts.checkInRate)}%</p>
           </div>
         </div>
       )}

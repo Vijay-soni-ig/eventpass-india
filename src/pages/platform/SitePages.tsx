@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { usePublicCommission } from "@/hooks/usePublicCommission";
 import { useSiteContact } from "@/hooks/useSiteContact";
 import { htmlToSiteMarkdown } from "@/lib/htmlToSiteMarkdown";
@@ -77,7 +76,6 @@ export default function PlatformSitePages() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Site pages" />
       <PageHeader title="Site pages" description="Replace the text of the legal pages. The editor starts with the text visitors see now." />
       <div ref={builtInRef} hidden>{BuiltIn && <BuiltIn />}</div>
       <div className="max-w-3xl space-y-4">

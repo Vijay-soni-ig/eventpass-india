@@ -87,7 +87,11 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(eventCard).toBeVisible();
     await expect(eventCard.getByRole("link", { name: "Open Exhibition" })).toHaveCount(0);
     await expect(eventCard.getByRole("link", { name: "Open" })).toBeVisible();
-    await expect(eventCard.getByRole("link", { name: "Edit" })).toBeVisible();
+    // The list settles on the one result first; a menu opened before that closes again with the old list.
+    await expect(page.getByText("of 1 events")).toBeVisible();
+    await eventCard.getByRole("button", { name: `More actions for ${EVENT_TITLE}` }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit" })).toBeVisible();
+    await page.keyboard.press("Escape");
 
     await eventCard.getByRole("link", { name: "Open" }).click();
     await expect(page).toHaveURL(new RegExp("/organizer/events/" + EVENT_ID + "$"));
@@ -98,10 +102,12 @@ test.describe("Organizer Universal Event flows", () => {
     await expect(page.getByText("Conference", { exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Open exhibition workspace" })).toHaveCount(0);
     await expect(page.getByRole("link", { name: "Manage participants" })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Preview registration" })).toBeVisible();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await expect(page.getByRole("menuitem", { name: "Preview registration" })).toBeVisible();
     // The seeded event has the TICKETING module enabled, so the link is expected -- and it must
     // stay on the universal event route rather than an Exhibition one.
-    await expect(page.getByRole("link", { name: "Preview ticketing" })).toHaveAttribute("href", "/event/" + EVENT_ID + "/tickets");
+    await expect(page.getByRole("menuitem", { name: "Preview ticketing" })).toHaveAttribute("href", "/event/" + EVENT_ID + "/tickets");
+    await page.keyboard.press("Escape");
     await expect(page).not.toHaveURL(/\/organizer\/exhibitions\//);
 
     await page.getByRole("link", { name: "Edit event" }).click();
@@ -123,9 +129,11 @@ test.describe("Organizer Universal Event flows", () => {
     await page.getByPlaceholder("Search events...").fill(title);
     await expect(page.getByText("of 1 events")).toBeVisible();
     await expect(page.getByRole("link", { name: title, exact: true })).toHaveAttribute("href", "/organizer/events/e2e-linked-event-001");
-    await expect(page.getByRole("link", { name: "Edit", exact: true })).toHaveAttribute("href", "/organizer/exhibitions/e2e-linked-exhibition-001/details");
+    await page.getByRole("button", { name: `More actions for ${title}` }).click();
+    await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toHaveAttribute("href", "/organizer/exhibitions/e2e-linked-exhibition-001/details");
     // An exhibition is copied from Exhibitions, where its halls and stalls come with it.
-    await expect(page.getByRole("button", { name: "Copy" })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: "Copy" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
 
     // The API still leaves exhibitions out when asked to.
     const eventsResponse = await page.request.get("/api/events?search=" + encodeURIComponent(title) + "&excludeExhibitions=true", {
@@ -257,7 +265,8 @@ test.describe("Organizer Universal Event flows", () => {
   test("archive asks in a design-system dialog and backing out changes nothing", async ({ page }) => {
     await login(page);
     await page.goto(`/organizer/events/${EVENT_ID}`);
-    await page.getByRole("button", { name: "Archive" }).click();
+    await page.getByRole("button", { name: "More actions" }).click();
+    await page.getByRole("menuitem", { name: "Archive" }).click();
     const dialog = page.getByRole("alertdialog");
     await expect(dialog.getByRole("heading", { name: "Archive this event?" })).toBeVisible();
     await expect(dialog).toContainText("you can restore it later");

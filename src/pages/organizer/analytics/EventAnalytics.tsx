@@ -121,7 +121,7 @@ export default function EventAnalytics() {
             <StatCard title="Confirmed registrations" value={analytics.registrations.confirmed} change={analytics.registrations.pending ? `${analytics.registrations.pending} waiting for approval` : undefined} icon={Users} />
             <StatCard title="Tickets issued" value={analytics.tickets.total} icon={Ticket} />
             <StatCard title="Check-ins" value={analytics.checkIns.total} icon={CheckCircle2} />
-            <StatCard title="Check-in rate" value={`${analytics.tickets.checkInRate}%`} icon={BarChart3} />
+            <StatCard title="Check-in rate" value={`${Math.round(analytics.tickets.checkInRate)}%`} icon={BarChart3} />
             {typeof analytics.tickets.noShows === "number" && <StatCard title="No-shows" value={analytics.tickets.noShows} change="Valid tickets nobody used" icon={Ticket} />}
           </div>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">

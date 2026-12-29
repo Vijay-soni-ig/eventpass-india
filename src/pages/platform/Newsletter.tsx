@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api } from "@/lib/apiClient";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { fetchAllPages } from "@/lib/fetchAllPages";
@@ -53,7 +52,6 @@ export default function PlatformNewsletter() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Newsletter" />
       <PageHeader
         title="Newsletter subscribers"
         description="People who ticked the box to get guides and product updates by email. The export lists subscribed people only."

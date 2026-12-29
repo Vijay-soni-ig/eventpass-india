@@ -723,7 +723,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 <div>
                   <Button className="h-11 w-full gap-2" onClick={onApply} disabled={applyPending}>
                     <Building2 className="w-4 h-4" />
-                    {applyPending ? 'Applying...' : 'Apply to Exhibit'}
+                    {applyPending ? 'Applying...' : 'Apply to exhibit'}
                   </Button>
                   <p className="mt-1 text-center text-xs text-muted-foreground">Once the organizer approves you, you choose a stall (this one or another) and pay.</p>
                 </div>

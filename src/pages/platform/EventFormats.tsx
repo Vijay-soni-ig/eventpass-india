@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { Plus, Search, Archive, Pencil, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { toast } from "sonner";
@@ -72,7 +71,6 @@ export default function EventFormats() {
   };
 
   return <div className="space-y-6">
-    <PlatformBreadcrumb page="Event formats" />
     <PageHeader
       title="Event formats" description="Manage the session styles (talk, workshop, screening...) organizers can give an event and visitors can filter by."
       actions={<Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Add format</Button>}
@@ -107,7 +105,7 @@ export default function EventFormats() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="font-medium">{format.name}</p>
-                <Badge variant={format.active ? "default" : "secondary"}>{format.active ? "Active" : "Archived"}</Badge>
+                <StatusBadge status={format.active ? "active" : "inactive"} label={format.active ? "Active" : "Archived"} />
               </div>
               <p className="text-xs text-muted-foreground">{format.slug} · {format.eventCount} event{format.eventCount === 1 ? "" : "s"}</p>
             </div>

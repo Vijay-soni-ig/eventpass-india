@@ -24,7 +24,7 @@ export function KpiCard({ label, value, supporting, changePct, icon: Icon, href 
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <p className="text-xs text-muted-foreground truncate">{label}</p>
+        <p className="text-xs text-muted-foreground">{label}</p>
         <div className="w-7 h-7 rounded-md bg-primary/10 flex items-center justify-center flex-shrink-0">
           <Icon className="w-3.5 h-3.5 text-primary" />
         </div>

@@ -6,6 +6,7 @@ import { useExhibitionStalls } from "@/hooks/exhibitor/useExhibitions";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import { eventKpis } from "@/lib/eventKpis";
+import { cn } from "@/lib/utils";
 
 /** Live numbers on the event hub overview, from GET /api/events/:id/summary (tenant-scoped server-side). */
 export default function EventKpiTiles({ eventId, exhibitionId }: { eventId: string; exhibitionId?: string }) {
@@ -34,7 +35,8 @@ export default function EventKpiTiles({ eventId, exhibitionId }: { eventId: stri
   const tiles = eventKpis(data, stalls.data?.length);
   return (
     <section aria-label="Event numbers">
-      <dl className="grid gap-4 grid-cols-2 lg:grid-cols-4">
+      {/* One row on a wide screen; on a phone an odd last tile takes the whole row instead of leaving a gap. */}
+      <dl className={cn("grid grid-cols-2 gap-3 lg:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1", tiles.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
         {tiles.map((tile) => (
           <Card key={tile.key} data-testid={`event-kpi-${tile.key}`}>
             <CardContent className="pt-5 pb-5">

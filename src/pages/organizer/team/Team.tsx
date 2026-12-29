@@ -42,15 +42,6 @@ const roleLabels: Record<OrganizerRole, string> = {
   scanner: "Scanner",
 };
 
-const roleColors: Record<OrganizerRole, string> = {
-  owner: "bg-primary text-primary-foreground",
-  admin: "bg-primary/10 text-primary",
-  operations: "bg-warning/20 text-warning-ink",
-  finance: "bg-success/20 text-success-ink",
-  marketing: "bg-accent text-accent-foreground",
-  scanner: "bg-secondary text-secondary-foreground",
-};
-
 const invitableRoles: OrganizerRole[] = ["admin", "operations", "finance", "marketing", "scanner"];
 
 // What each role can do, matching the permission table on the server (server/src/lib/permissions.ts).
@@ -240,7 +231,7 @@ export default function Team() {
         <dl className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {(Object.keys(roleLabels) as OrganizerRole[]).map((role) => (
             <div key={role} className="rounded-lg border border-border p-3">
-              <dt><span className={`rounded-md px-2 py-0.5 text-xs font-medium ${roleColors[role]}`}>{roleLabels[role]}</span></dt>
+              <dt><span className="text-sm font-semibold">{roleLabels[role]}</span></dt>
               <dd className="mt-2 text-sm text-muted-foreground">{roleDescriptions[role]}</dd>
             </div>
           ))}
@@ -285,7 +276,7 @@ export default function Team() {
                   </div>
                 </div>
                 <div className="ml-auto flex items-center gap-3">
-                  <span className={`px-2.5 py-1 rounded-md text-xs font-medium ${roleColors[member.role]}`}>
+                  <span className="rounded-full border border-border px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                     {roleLabels[member.role]}{member.customPermissions ? " (custom)" : ""}
                   </span>
                   <StatusBadge status={statusOf(member).badge} label={statusOf(member).label} />

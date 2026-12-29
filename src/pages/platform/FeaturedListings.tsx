@@ -9,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { RefundFeaturedDialog } from "@/components/platform/RefundFeaturedDialog";
 import { usePlatformFeaturedListings, type FeaturedKindFilter, type FeaturedListingFilter, type PlatformFeaturedListing } from "@/hooks/platform/useFeaturedListings";
 import { formatCurrency } from "@/lib/utils";
@@ -48,7 +47,6 @@ export default function PlatformFeaturedListings() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Featured listings" />
       <PageHeader title="Featured listings" description="Events and exhibitors that paid to show first, with refunds." />
 
       <div className="flex flex-wrap items-end justify-between gap-4">

@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { formatShortDate } from "@/lib/dateFormat";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -124,7 +123,6 @@ export default function PlatformAdministrators() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Administrators" />
       <PageHeader title="Team and administrators" description="Everyone who can work in the admin area, and what each person can do. Every change here asks for your password and is recorded in the audit log." actions={<Button onClick={() => setAction({ kind: "grant" })}>Add team member</Button>} />
       {isLoading ? (
         <LoadingState label="Loading administrators..." />

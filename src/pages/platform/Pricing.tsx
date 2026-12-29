@@ -18,7 +18,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/dateFormat";
@@ -139,7 +138,6 @@ export default function PlatformPricing() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Fees & pricing" />
       <PageHeader title="Fees & pricing" description="Set the platform fee, tax and gateway cost applied to new payments." />
 
       <div className="bg-card border border-border rounded-xl p-5 space-y-2">

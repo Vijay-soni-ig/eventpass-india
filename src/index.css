@@ -335,6 +335,23 @@
     font-weight: 500;
     color: hsl(var(--muted-foreground));
   }
+  /* A row's "..." menu sits in the card's corner, where people look for it. */
+  table[data-stack="true"] tr:has(> td [data-row-menu]) {
+    position: relative;
+    padding-right: 3.5rem;
+  }
+  table[data-stack="true"] td:has([data-row-menu]) {
+    position: absolute;
+    top: 0.25rem;
+    right: 0.5rem;
+  }
+  table[data-stack="true"] td:has([data-row-menu])::before {
+    display: none;
+  }
+  /* An empty cell says nothing on a card, e.g. a row with no actions. */
+  table[data-stack="true"] td:empty {
+    display: none;
+  }
   table[data-stack="true"] td[data-label]:first-child::before {
     display: none;
   }
@@ -365,5 +382,23 @@
   :is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"], [aria-current]:not([aria-current="false"])):not([disabled]) {
     outline: 2px solid Highlight;
     outline-offset: 1px;
+  }
+}
+
+/* Date boxes (ui/input.tsx) show the date in words. The browser's own text is hidden until someone types. */
+.date-input-quiet::-webkit-datetime-edit {
+  opacity: 0;
+}
+.date-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.65;
+}
+.dark .date-input::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+/* Firefox has no part for the text itself, so its colour goes instead; the calendar icon keeps its own. */
+@supports not selector(::-webkit-datetime-edit) {
+  .date-input-quiet {
+    color: transparent;
   }
 }

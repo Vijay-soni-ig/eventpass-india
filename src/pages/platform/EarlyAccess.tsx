@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api } from "@/lib/apiClient";
 import { downloadCsv, toCsv } from "@/lib/csv";
 import { fetchAllPages } from "@/lib/fetchAllPages";
@@ -53,7 +52,6 @@ export default function PlatformEarlyAccess() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Early access" />
       <PageHeader
         title="Early access signups"
         description="People who asked to hear first when ExhibitTix opens."

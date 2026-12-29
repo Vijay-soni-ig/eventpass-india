@@ -1,3 +1,4 @@
+import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
@@ -213,10 +214,10 @@ export default function Leads() {
 
       {analytics && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          <StatCard title="Total Leads" value={analytics.totalLeads} icon={Target} />
-          <StatCard title="Conversion Rate" value={`${Math.round(analytics.conversionRate * 100)}%`} icon={TrendingUp} />
-          <StatCard title="Follow-ups Due" value={analytics.followUpsDue} icon={Clock} />
-          <StatCard title="Visitors Met" value={analytics.visitorsInteractedWith} icon={Users} />
+          <StatCard title="Total leads" value={analytics.totalLeads} icon={Target} />
+          <StatCard title="Conversion rate" value={`${Math.round(analytics.conversionRate * 100)}%`} icon={TrendingUp} />
+          <StatCard title="Follow-ups due" value={analytics.followUpsDue} icon={Clock} />
+          <StatCard title="Visitors met" value={analytics.visitorsInteractedWith} icon={Users} />
         </div>
       )}
 
@@ -231,9 +232,9 @@ export default function Leads() {
             onChange={(e) => { setSearch(e.target.value); setPage(1); }}
           />
         </div>
+        <PhoneFilters active={status !== "all" || priority !== "all"}>
         <Select value={status} onValueChange={(value) => { setStatus(value); setPage(1); }}>
           <SelectTrigger className="w-full sm:w-44" aria-label="Status">
-            <Filter className="w-4 h-4 mr-2" />
             <SelectValue placeholder="Status" />
           </SelectTrigger>
           <SelectContent>
@@ -258,6 +259,7 @@ export default function Leads() {
             ))}
           </SelectContent>
         </Select>
+        </PhoneFilters>
       </div>
 
       {isLoading ? (
@@ -287,8 +289,8 @@ export default function Leads() {
                 <th className="text-left p-4 text-sm font-medium">Exhibition or event</th>
                 <th className="text-left p-4 text-sm font-medium">Status</th>
                 <th className="text-left p-4 text-sm font-medium">Priority</th>
-                <th className="text-left p-4 text-sm font-medium">Assigned To</th>
-                <th className="text-left p-4 text-sm font-medium">Next Follow-up</th>
+                <th className="text-left p-4 text-sm font-medium">Assigned to</th>
+                <th className="text-left p-4 text-sm font-medium">Next follow-up</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-border">

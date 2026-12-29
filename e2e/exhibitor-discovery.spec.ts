@@ -90,8 +90,8 @@ test.describe("Exhibitor event discovery", () => {
     await expect(page.getByRole("heading", { name: eventTitle, exact: true })).toBeVisible();
 
     if (!status) {
-      await expect(page.getByRole("button", { name: "Apply to Exhibit" })).toBeEnabled();
-      await page.getByRole("button", { name: "Apply to Exhibit" }).click();
+      await expect(page.getByRole("button", { name: "Apply to exhibit" })).toBeEnabled();
+      await page.getByRole("button", { name: "Apply to exhibit" }).click();
       await expect(page).toHaveURL(/event-applications$/);
       await expect(page.getByRole("heading", { name: "Event applications", exact: true })).toBeVisible();
       await expect(eventApplicationCard(page).getByText("Applied", { exact: true })).toBeVisible();

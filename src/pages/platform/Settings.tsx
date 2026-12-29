@@ -18,7 +18,6 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { AdminTwoFactorCard } from "@/components/platform/AdminTwoFactorCard";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { usePlatformSettings, useUpdatePlatformSettings, type PlatformSettingsData } from "@/hooks/platform/usePlatformAdmin";
@@ -86,7 +85,6 @@ export default function PlatformSettings() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="System settings" />
 
       <PageHeader
         title="System settings" description="Configure platform-wide preferences and operational controls."
@@ -98,7 +96,7 @@ export default function PlatformSettings() {
             Reset
           </Button>
           <Button onClick={handleSave} disabled={!dirty || update.isPending}>
-            {update.isPending ? "Saving..." : "Save Changes"}
+            {update.isPending ? "Saving..." : "Save changes"}
           </Button>
         </div>
           </>

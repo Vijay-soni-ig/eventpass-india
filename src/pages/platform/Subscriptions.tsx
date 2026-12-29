@@ -13,10 +13,10 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { cn, formatCurrency, formatActionLabel } from "@/lib/utils";
+import { cn, formatCurrency } from "@/lib/utils";
+import { auditActionLabel } from "@/lib/auditActionLabel";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import { toast } from "sonner";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import {
   usePlatformSubscriptions,
   fetchAllPlatformSubscriptions,
@@ -84,7 +84,7 @@ function SubscriptionDetailDrawer({ organizerId, organizerName, onClose }: { org
                 {subscriptionEvents.map((log) => (
                   <div key={log.id} className="p-3 flex items-center justify-between">
                     <div>
-                      <p className="text-sm font-medium">{formatActionLabel(log.action)}</p>
+                      <p className="text-sm font-medium">{auditActionLabel(log.action)}</p>
                       {log.actorUser && <p className="text-xs text-muted-foreground">by {log.actorUser.fullName ?? log.actorUser.email}</p>}
                     </div>
                     <span className="text-xs text-muted-foreground">{formatDateTime(log.createdAt)}</span>
@@ -204,7 +204,6 @@ export default function PlatformSubscriptions() {
 
   return (
     <div className="space-y-4">
-      <PlatformBreadcrumb page="Subscriptions" />
 
       <PageHeader
         title="Subscriptions" description="Manage plans, subscription status, usage and entitlements across all organizers."

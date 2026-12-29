@@ -229,10 +229,10 @@ test.describe("Dashboard sidebar navigation audit", () => {
       await page.goto("/exhibitor-dashboard");
     }
 
-    const viewAll = page.getByRole("link", { name: /View All/ });
+    const viewAll = page.getByRole("main").getByRole("link", { name: /My bookings/ });
     await expect(viewAll).toBeVisible();
     await viewAll.click();
-    // "View all" under confirmed exhibitions opens My bookings (the old Exhibitions page listed the same).
+    // "My bookings" beside confirmed exhibitions opens My bookings (the old Exhibitions page listed the same).
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/participations$/);
     await expect(page.getByRole("heading", { name: "404", exact: true })).toHaveCount(0);
     await expect(page.getByText("Access Denied", { exact: true })).toHaveCount(0);
@@ -308,22 +308,22 @@ test.describe("Dashboard sidebar navigation audit", () => {
 
     await page.getByRole("combobox", { name: "Business type" }).click();
     await page.getByRole("option", { name: "Proprietorship" }).click();
-    await page.getByLabel("Company Name *").fill("   ");
+    await page.getByLabel("Company name *").fill("   ");
     await page.getByLabel("Business Address *").fill("   ");
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
 
-    await expect(page.getByText(/Please complete the required fields: Company Name, Business Address./)).toBeVisible();
-    await expect(page.getByLabel("Company Name *")).toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByText(/Please complete the required fields: Company name, Business Address./)).toBeVisible();
+    await expect(page.getByLabel("Company name *")).toHaveAttribute("aria-invalid", "true");
     await expect(page.getByLabel("Business Address *")).toHaveAttribute("aria-invalid", "true");
 
     const afterInvalidResponse = await page.request.get("/api/business", { headers: auth });
     expect(afterInvalidResponse.status()).toBe(200);
     expect((await afterInvalidResponse.json()).business.companyName).toBe(before.companyName);
 
-    await page.getByLabel("Company Name *").fill("Unsaved temporary company name");
+    await page.getByLabel("Company name *").fill("Unsaved temporary company name");
     await page.getByRole("button", { name: "Cancel" }).click();
-    await expect(page.getByLabel("Company Name *")).toHaveValue(before.companyName ?? "");
-    await expect(page.getByLabel("Company Name *")).not.toHaveAttribute("aria-invalid", "true");
+    await expect(page.getByLabel("Company name *")).toHaveValue(before.companyName ?? "");
+    await expect(page.getByLabel("Company name *")).not.toHaveAttribute("aria-invalid", "true");
   });
 
   test("company profile save failure is visible and preserves unsaved edits", async ({ page }) => {
@@ -345,7 +345,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
     });
 
     const changedName = `Unsaved company profile ${Date.now()}`;
-    await page.getByLabel("Company Name *").fill(changedName);
+    await page.getByLabel("Company name *").fill(changedName);
     await page.getByRole("combobox", { name: "Business type" }).click();
     await page.getByRole("option", { name: "Proprietorship" }).click();
     await page.getByLabel("Business Address *").fill("123 E2E Test Street");
@@ -353,15 +353,15 @@ test.describe("Dashboard sidebar navigation audit", () => {
       response.request().method() === "PUT" &&
       new URL(response.url()).pathname.replace(/\/$/, "").endsWith("/business"),
     );
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     const failedSave = await saveResponse;
     expect(failedSave.status(), "company profile save should receive the injected HTTP 500").toBe(500);
     expect(injectedFailureCount, "the browser route must intercept the profile update request").toBe(1);
 
     await expect(page.getByText("Injected company profile save failure")).toBeVisible();
     await expect(page.getByText("Profile updated successfully")).toHaveCount(0);
-    await expect(page.getByLabel("Company Name *")).toHaveValue(changedName);
-    await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+    await expect(page.getByLabel("Company name *")).toHaveValue(changedName);
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
   });
 
   test("company logo upload rejects unsupported types and files larger than 2MB before sending", async ({ page }) => {
@@ -491,7 +491,7 @@ test.describe("Dashboard sidebar navigation audit", () => {
     await selector.click();
     await page.getByRole("option", { name: "Second Business" }).click();
     await page.goto("/exhibitor-dashboard/business/profile");
-    const companyName = page.getByLabel("Company Name *");
+    const companyName = page.getByLabel("Company name *");
     await expect(companyName).toHaveValue("Second Business");
 
     await companyName.fill("Unsaved edit from second business");

@@ -101,7 +101,11 @@ test("an organizer cancels a published event, sees the refund total first, then 
   await expect(card).toContainText("Waiting for the payment provider");
   await expect(card).toContainText("₹599");
   await expect(card).toContainText("have been sent an in-app message and an email");
-  await expect(page.getByRole("button", { name: "More actions" })).toHaveCount(0);
+  // It can only be cancelled once.
+  await page.getByRole("button", { name: "More actions" }).click();
+  await expect(page.getByRole("menuitem", { name: "Archive" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: /Cancel event/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   // The provider confirms the refund; the hub shows it as done.
   const refunds = await request.get(`/api/organizer/payments/${paymentId}/refunds`, { headers: withToken(organizer.token) });

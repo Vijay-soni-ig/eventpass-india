@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { Plus, Search, Archive, Pencil, RotateCcw, ChevronsUpDown, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -9,7 +8,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Command, CommandEmpty, CommandInput, CommandItem, CommandList } from "@/components/ui/command";
@@ -130,9 +129,8 @@ export default function EventCategories() {
   };
 
   return <div className="space-y-6">
-    <PlatformBreadcrumb page="Event categories" />
     <PageHeader
-      title="Event categories" description="Manage the global event taxonomy used by organizers."
+      title="Event categories" description="The kinds of event an organizer can choose from."
       actions={
         <>
           <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Add category</Button>
@@ -178,7 +176,7 @@ export default function EventCategories() {
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="font-medium">{category.name}</p>
-                <Badge variant={category.active ? "default" : "secondary"}>{category.active ? "Active" : "Archived"}</Badge>
+                <StatusBadge status={category.active ? "active" : "inactive"} label={category.active ? "Active" : "Archived"} />
               </div>
               <p className="text-xs text-muted-foreground">{category.parent ? `Genre of ${category.parent.name} · ` : ""}{category.slug}{category.description ? ` · ${category.description}` : ""}</p>
             </div>
@@ -294,7 +292,7 @@ export default function EventCategories() {
                 </Command>
               </PopoverContent>
             </Popover>
-            <p className="text-xs text-muted-foreground">Search the platform taxonomy to select any active parent category.</p>
+            <p className="text-xs text-muted-foreground">Search to choose any active parent category.</p>
           </div>
           <div className="grid grid-cols-2 gap-4">
             <div className="space-y-2"><Label htmlFor="event-category-sort-order">Sort order</Label><Input id="event-category-sort-order" type="number" value={form.sortOrder} onChange={(e) => setForm({ ...form, sortOrder: Number(e.target.value) })} /></div>

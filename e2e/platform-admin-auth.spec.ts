@@ -313,7 +313,7 @@ test.describe("Platform admin authentication routing", () => {
     // Require the recovered settings form, not merely another request or a stale error.
     await expect(page.getByRole("heading", { name: "System settings" })).toBeVisible({ timeout: 15_000 });
     await expect(page.getByText("Couldn't load platform settings.")).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Save Changes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeVisible();
   });
 
 
@@ -341,7 +341,7 @@ test.describe("Platform admin authentication routing", () => {
     const changedName = `ExhibitTix E2E ${Date.now()}`;
     await platformName.fill(changedName);
     await expect(page.getByText("Unsaved changes")).toBeVisible();
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Settings saved successfully.")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Platform Name")).toHaveValue(changedName);
@@ -354,7 +354,7 @@ test.describe("Platform admin authentication routing", () => {
 
     // Restore the shared setting to its initial value so later tests are isolated.
     await page.getByLabel("Platform Name").fill(originalName);
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Settings saved successfully.")).toBeVisible();
     await page.reload();
     await expect(page.getByLabel("Platform Name")).toHaveValue(originalName);
@@ -382,11 +382,11 @@ test.describe("Platform admin authentication routing", () => {
     });
 
     await platformName.fill("Unsaved failed platform name");
-    await page.getByRole("button", { name: "Save Changes" }).click();
+    await page.getByRole("button", { name: "Save changes" }).click();
     await expect(page.getByText("Injected platform settings save failure")).toBeVisible();
     await expect(page.getByText("Settings saved successfully.")).toHaveCount(0);
     await expect(platformName).toHaveValue("Unsaved failed platform name");
-    await expect(page.getByRole("button", { name: "Save Changes" })).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Save changes" })).toBeEnabled();
 
     const settingsResponse = await page.request.get("/api/platform/settings", {
       headers: { Authorization: `Bearer ${body.token}` },

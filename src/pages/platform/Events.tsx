@@ -13,7 +13,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { formatCurrency } from "@/lib/utils";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -115,7 +114,6 @@ export default function PlatformEvents() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="All events" />
       <PageHeader title="All events" description="Exhibitions, conferences, workshops and every other event type, across every organizer." />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">

@@ -9,7 +9,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { useDecideEventReview, usePlatformEventReviews, type PendingEventReview } from "@/hooks/platform/usePlatformAdmin";
 
@@ -38,7 +37,6 @@ export default function PlatformEventReviews() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Event reviews" />
       <PageHeader title="Event reviews" description="A new organizer's first event waits here before it can go live. Approving does not publish it; the organizer does that, and their later events skip this step." />
       {query.isLoading ? <LoadingState label="Loading events waiting for review..." /> :
        query.isError ? <ErrorState description="Couldn't load the review queue." onRetry={() => query.refetch()} /> :

@@ -8,7 +8,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api } from "@/lib/apiClient";
 import { formatShortDate } from "@/lib/dateFormat";
 
@@ -36,7 +35,6 @@ export default function PlatformNotificationLog() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Notification log" />
       <PageHeader title="Notification log" description="Every email and in-app notice the platform tried to send, and whether it went out." />
       {summary && <p className="text-sm text-muted-foreground">Last 7 days: {summary}</p>}
       <div className="flex flex-wrap items-center gap-3">

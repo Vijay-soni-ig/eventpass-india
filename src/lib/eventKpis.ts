@@ -1,3 +1,4 @@
+import { joinDates } from "@/lib/dateRange";
 import type { EventSummary } from "@/hooks/useEvents";
 import { formatInr } from "@/lib/eventLifecycleConfirm";
 
@@ -63,5 +64,5 @@ export function formatEventRange(start: string | null | undefined, end: string |
   const from = DAY.format(new Date(start));
   if (!end) return from;
   const to = DAY.format(new Date(end));
-  return from === to ? from : `${from} – ${to}`;
+  return from === to ? from : joinDates(from, to);
 }

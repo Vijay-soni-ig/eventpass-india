@@ -8,7 +8,6 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import { ApiError } from "@/lib/apiClient";
@@ -379,7 +378,6 @@ export default function PlatformPlans() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Plans" />
       <PageHeader title="Plans" description="Set the price and limits of each subscription plan." />
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">

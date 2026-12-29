@@ -3,7 +3,7 @@ import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Info, Pencil, Plus, Ticket } from "lucide-react";
 import { toast } from "sonner";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -37,13 +37,13 @@ function formatPrice(price: string, currency: string) {
 }
 
 /** The one label that tells the organizer what visitors will see for this ticket right now. */
-function ticketState(ticket: OrganizerEventTicket, now = new Date()): { label: string; variant: "default" | "secondary" | "outline" | "destructive" } {
-  if (ticket.status === "ARCHIVED") return { label: "Archived", variant: "outline" };
-  if (ticket.status === "INACTIVE") return { label: "Not available", variant: "secondary" };
-  if (ticket.saleStartsAt && new Date(ticket.saleStartsAt) > now) return { label: "Scheduled", variant: "secondary" };
-  if (ticket.saleEndsAt && new Date(ticket.saleEndsAt) <= now) return { label: "Sales ended", variant: "secondary" };
-  if (ticket.remaining <= 0) return { label: "Sold out", variant: "destructive" };
-  return { label: "On sale", variant: "default" };
+function ticketState(ticket: OrganizerEventTicket, now = new Date()): { label: string; badge: string } {
+  if (ticket.status === "ARCHIVED") return { label: "Archived", badge: "inactive" };
+  if (ticket.status === "INACTIVE") return { label: "Not available", badge: "inactive" };
+  if (ticket.saleStartsAt && new Date(ticket.saleStartsAt) > now) return { label: "Scheduled", badge: "available" };
+  if (ticket.saleEndsAt && new Date(ticket.saleEndsAt) <= now) return { label: "Sales ended", badge: "completed" };
+  if (ticket.remaining <= 0) return { label: "Sold out", badge: "pending" };
+  return { label: "On sale", badge: "active" };
 }
 
 export default function UniversalEventTickets() {
@@ -232,7 +232,7 @@ export default function UniversalEventTickets() {
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h2 className="text-lg font-semibold">{ticket.name}</h2>
-                          <Badge variant={state.variant}>{state.label}</Badge>
+                          <StatusBadge status={state.badge} label={state.label} />
                         </div>
                         {ticket.description && <p className="text-sm text-muted-foreground">{ticket.description}</p>}
                         <p className="text-sm text-muted-foreground">{describeSaleWindow(ticket.saleStartsAt, ticket.saleEndsAt)}</p>
@@ -256,7 +256,7 @@ export default function UniversalEventTickets() {
                             <Label htmlFor={`ticket-available-${ticket.id}`} className="text-sm">For sale</Label>
                           </div>
                           <Button variant="outline" size="sm" onClick={() => openEdit(ticket)} aria-label={`Edit ${ticket.name}`}><Pencil className="mr-2 h-4 w-4" />Edit</Button>
-                          <Button variant="ghost" size="sm" className="text-destructive-ink" onClick={() => setArchiveTarget(ticket)} aria-label={`Archive ${ticket.name}`}>Archive</Button>
+                          <Button variant="ghost" size="sm" className="text-muted-foreground" onClick={() => setArchiveTarget(ticket)} aria-label={`Archive ${ticket.name}`}>Archive</Button>
                         </div>
                       )}
                     </CardContent>
