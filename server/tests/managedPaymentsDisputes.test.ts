@@ -18,6 +18,8 @@ before(async () => {
 after(async () => {
   try {
     if (originalSettings) await prisma.platformSettings.update({ where: { id: "singleton" }, data: originalSettings });
+    // No row before: remove ours, or the switch stays on for every test file after this one.
+    else await prisma.platformSettings.deleteMany({ where: { id: "singleton" } });
     const payments = { payment: { collectedForOrganizerId: { in: organizerIds } } };
     await prisma.paymentDispute.deleteMany({ where: payments });
     await prisma.organizerLedgerEntry.deleteMany({ where: { organizerId: { in: organizerIds } } });
