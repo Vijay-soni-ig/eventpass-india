@@ -1,3 +1,4 @@
+import { FIRST_STALL_BOOKING, LIVE_STALL_BOOKING, endStallSchedules } from "../lib/stallPaymentPlans";
 import { organizerSalesTotals, salesOf } from "../lib/platformSalesTotals";
 import { VISITOR_WHERE, visitorCheckIns, visitorPayments, visitorPurchases, visitorTotals } from "../lib/platformVisitors";
 import { exhibitionSalesOf, exhibitionSalesTotals } from "../lib/platformExhibitionSales";
@@ -417,7 +418,7 @@ router.get("/organizers/:id/usage", async (req, res) => {
       prisma.event.count({ where: { organizerId: organizer.id } }),
       prisma.event.count({ where: { organizerId: organizer.id, status: "PUBLISHED" } }),
       prisma.organizerMembership.count({ where: { organizerId: organizer.id, status: "active" } }),
-      prisma.stallBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: { in: ["paid", "partially_refunded"] } } }),
+      prisma.stallBooking.count({ where: { exhibition: exhibitionScope, paymentStatus: { in: ["paid", "partially_refunded"] }, AND: [FIRST_STALL_BOOKING, LIVE_STALL_BOOKING] } }),
       organizerSalesTotals([organizer.id]),
     ]);
   const sales = salesOf(totals, organizer.id);
@@ -1069,7 +1070,10 @@ router.patch("/exhibitions/:id/stalls/:stallId", platformAdminMutationRateLimit,
       metadata: { exhibitionId: exhibition.id, exhibitionExhibitorId: participation.id },
     });
   } else if (action === "release") {
-    await prisma.stall.update({ where: { id: existing.id }, data: { status: "available", exhibitionExhibitorId: null } });
+    await prisma.$transaction(async (tx) => {
+      await tx.stall.update({ where: { id: existing.id }, data: { status: "available", exhibitionExhibitorId: null } });
+      await endStallSchedules(tx, { stallId: existing.id });
+    });
     await logAudit({
       actorUserId: req.user!.id,
       action: "platform.stall_released",
@@ -1182,7 +1186,7 @@ router.get("/exhibitions/:id/exhibitors", async (req, res) => {
     include: {
       business: { select: { id: true, companyName: true, kycStatus: true } },
       stalls: { select: { id: true, code: true, status: true, price: true } },
-      stallBookings: { orderBy: { createdAt: "desc" }, take: 1, select: { paymentStatus: true } },
+      stallBookings: { where: FIRST_STALL_BOOKING, orderBy: { createdAt: "desc" }, take: 1, select: { paymentStatus: true } },
     },
     orderBy: { createdAt: "desc" },
   });
@@ -2153,6 +2157,8 @@ const updateSettingsSchema = z.object({
   // A new organizer's first event needs a super admin's approval before it can go live (lib/eventReview).
   requireEventReview: z.boolean().optional(),
   // What AI help may cost in a month, in rupees. Empty or 0 switches it off (lib/ai/gateway).
+  // Whether organizers may offer stalls in parts (lib/stallPaymentPlans). Plans already agreed carry on.
+  stallPaymentPlansEnabled: z.boolean().optional(),
   aiMonthlyLimitInr: z.number().int().min(0).max(1_000_000).nullable().optional(),
 });
 

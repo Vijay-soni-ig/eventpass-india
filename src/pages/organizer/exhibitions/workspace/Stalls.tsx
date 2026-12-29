@@ -3,12 +3,16 @@ import { useOutletContext } from "react-router-dom";
 import { PackagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExhibitionAddOnsDialog } from "@/components/organizer/stalls/ExhibitionAddOnsDialog";
+import { StallPaymentPlanCard } from "@/components/organizer/stalls/StallPaymentPlanCard";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
 import { useFieldFromHash } from "@/hooks/useFieldFromHash";
 import OrganizerStalls from "@/pages/organizer/stalls/Stalls";
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 
 export default function Stalls() {
   const { exhibition, canManageStalls } = useOutletContext<EventWorkspaceContext>();
+  const { user } = useAuth();
   const [addOnsOpen, setAddOnsOpen] = useState(false);
   useFieldFromHash(true);
 
@@ -30,6 +34,7 @@ export default function Stalls() {
           <ExhibitionAddOnsDialog open={addOnsOpen} onOpenChange={setAddOnsOpen} exhibitionId={exhibition.id} exhibitionName={exhibition.name} />
         </div>
       )}
+      {canManageStalls && <StallPaymentPlanCard exhibitionId={exhibition.id} canMoveDates={hasOrganizerPermission(user?.roles, "payment:manage")} />}
       <OrganizerStalls exhibitionId={exhibition.id} />
     </div>
   );

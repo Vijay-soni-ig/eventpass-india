@@ -56,6 +56,8 @@ const CATALOG: CatalogEntry[] = [
   // Organizer team members.
   { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", audience: "organizer", main: true, label: "New exhibitor applications", description: "An exhibitor asks to take part in your event", recipientChannels: ALL },
   { eventType: "ORGANIZER_STALL_PAID", audience: "organizer", main: true, label: "Stall paid", description: "An exhibitor pays for a stall (team members who see payments)", recipientChannels: ALL },
+  { eventType: "ORGANIZER_STALL_PLAN_MISSED", audience: "organizer", label: "Stall payment missed", description: "An exhibitor on a payment plan misses a date (team members who see payments)", recipientChannels: IN_APP_EMAIL },
+  { eventType: "ORGANIZER_STALL_PLAN_RELEASED", audience: "organizer", label: "Stall freed after a missed payment", description: "A stall goes back on sale because a payment was missed (team members who see payments)", recipientChannels: IN_APP_EMAIL },
   { eventType: "ORGANIZER_TICKET_SOLD", audience: "organizer", main: true, offByDefault: true, label: "Every ticket sale", description: "One alert per booking. Off to start with, because a busy event sells all day (team members who see payments)", recipientChannels: ALL },
   { eventType: "ORGANIZER_TICKETS_LOW", audience: "organizer", main: true, label: "Tickets running low", description: "A ticket is nearly sold out, and when it is gone (team members who manage tickets)", recipientChannels: ALL },
   { eventType: "ORGANIZER_STALLS_LOW", audience: "organizer", main: true, label: "Stalls running low", description: "One in ten stalls is left, and when the hall is full (team members who manage stalls)", recipientChannels: ALL },
@@ -71,6 +73,9 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "BOOTH_DESIGN_CHANGES_REQUESTED", audience: "exhibitor", label: "Booth design needs changes", description: "An organizer asks for changes to your booth design", recipientChannels: IN_APP },
   { eventType: "STALL_BOOKING_CONFIRMED", audience: "exhibitor", label: "Stall booked", description: "Your stall payment goes through", recipientChannels: IN_APP },
   { eventType: "STALL_PAYMENT_FAILED", audience: "exhibitor", label: "Stall payment failed", description: "Your stall payment does not go through", recipientChannels: IN_APP },
+  { eventType: "STALL_INSTALMENT_REMINDER", audience: "exhibitor", label: "Stall payment due", description: "A payment of your stall plan is due soon, today, or was missed", recipientChannels: IN_APP_EMAIL },
+  { eventType: "STALL_INSTALMENT_PAID", audience: "exhibitor", label: "Stall payment received", description: "A payment of your stall plan goes through, and what is left", recipientChannels: IN_APP_EMAIL },
+  { eventType: "STALL_PLAN_RELEASED", audience: "exhibitor", label: "Stall released", description: "Your stall is released because a payment was missed", recipientChannels: IN_APP_EMAIL },
   { eventType: "STALL_RESERVATION_EXPIRED", audience: "exhibitor", label: "Stall hold expired", description: "A stall you held was released before payment (business owner)", recipientChannels: IN_APP_EMAIL },
   { eventType: "STALL_WAITLIST_OFFER", audience: "exhibitor", label: "Waitlist offers", description: "A stall you waited for is offered to you", recipientChannels: IN_APP },
   { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", audience: "exhibitor", label: "KYC needs attention", description: "Your business documents need to be sent again", recipientChannels: IN_APP_EMAIL_PUSH },

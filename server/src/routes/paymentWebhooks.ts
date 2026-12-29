@@ -29,7 +29,7 @@ async function ensureLatePaymentCompensation(paymentId: string) {
     where: { id: paymentId },
     include: {
       eventTicketOrder: { include: { reservations: true } },
-      stallBooking: { include: { stall: true } },
+      stallBooking: { include: { stall: true, instalment: true } },
       featuredListing: { select: { payerUserId: true, paidAt: true, startsAt: true, status: true } },
     },
   });
@@ -48,7 +48,10 @@ async function ensureLatePaymentCompensation(paymentId: string) {
   const stallBooking = payment.stallBooking;
   const lateStallCapture = Boolean(
     stallBooking &&
+    // A part of a payment plan that this payment did settle is never late, whatever became of the stall since.
+    stallBooking.instalment?.paidPaymentId !== payment.id &&
     (
+      stallBooking.instalment !== null ||
       stallBooking.paymentStatus === "cancelled" ||
       stallBooking.stall.status !== "sold" ||
       (stallBooking.exhibitionExhibitorId != null &&

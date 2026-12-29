@@ -402,6 +402,26 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     key: "organizer-stall-paid", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Stall paid", "An exhibitor paid for a stall.", "/organizer/payments"),
   },
+  ORGANIZER_STALL_PLAN_MISSED: {
+    key: "organizer-stall-plan-missed", version: 1, channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Stall payment missed", "An exhibitor missed a stall payment.", "/organizer/payments"),
+  },
+  ORGANIZER_STALL_PLAN_RELEASED: {
+    key: "organizer-stall-plan-released", version: 1, channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Stall is free again", "A stall was freed because a payment was missed.", "/organizer/payments"),
+  },
+  STALL_INSTALMENT_REMINDER: {
+    key: "stall-instalment-reminder", version: 1, channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Stall payment due", "A payment for your stall is due.", "/exhibitor-dashboard/participations"),
+  },
+  STALL_INSTALMENT_PAID: {
+    key: "stall-instalment-paid", version: 1, channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Stall payment received", "We received a payment for your stall.", "/exhibitor-dashboard/participations"),
+  },
+  STALL_PLAN_RELEASED: {
+    key: "stall-plan-released", version: 1, channels: ["IN_APP", "EMAIL"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Your stall was released", "A stall payment was missed, so the stall was released.", "/exhibitor-dashboard/participations"),
+  },
   ORGANIZER_TICKET_SOLD: {
     key: "organizer-ticket-sold", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Tickets sold", "Someone bought tickets for your event.", "/organizer/payments"),

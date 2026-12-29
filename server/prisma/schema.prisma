@@ -1015,6 +1015,11 @@ enum NotificationType {
   ORGANIZER_STALLS_LOW
   ORGANIZER_DAILY_SUMMARY
   EXHIBITOR_JOINS_EVENT
+  STALL_INSTALMENT_REMINDER
+  STALL_INSTALMENT_PAID
+  STALL_PLAN_RELEASED
+  ORGANIZER_STALL_PLAN_MISSED
+  ORGANIZER_STALL_PLAN_RELEASED
 }
 
 model Notification {
@@ -1283,6 +1288,7 @@ model Exhibition {
   ticketTypes                   TicketType[]
   stalls                        Stall[]
   addOns                        ExhibitionAddOn[]
+  stallPaymentPlan              StallPaymentPlan?
   ticketBookings                TicketBooking[]
   stallBookings                 StallBooking[]
   exhibitionExhibitors          ExhibitionExhibitor[]
@@ -1396,23 +1402,24 @@ enum ParticipationStatus {
 }
 
 model ExhibitionExhibitor {
-  id                  String               @id @default(uuid())
+  id                  String                 @id @default(uuid())
   exhibitionId        String
-  exhibition          Exhibition           @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  exhibition          Exhibition             @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
   exhibitorBusinessId String
-  business            ExhibitorBusiness    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
-  status              ParticipationStatus  @default(applied)
+  business            ExhibitorBusiness      @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  status              ParticipationStatus    @default(applied)
   boothNumber         String?
   /// The organizer's note when reviewing the application, shown to the exhibitor.
-  reviewNote          String?              @db.VarChar(500)
-  invitedAt           DateTime             @default(now())
+  reviewNote          String?                @db.VarChar(500)
+  invitedAt           DateTime               @default(now())
   confirmedAt         DateTime?
-  createdAt           DateTime             @default(now())
-  updatedAt           DateTime             @updatedAt
-  stalls              Stall[]              @relation("StallAllocation")
-  heldStalls          Stall[]              @relation("StallHold")
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  stalls              Stall[]                @relation("StallAllocation")
+  heldStalls          Stall[]                @relation("StallHold")
   stallWaitlist       StallWaitlistEntry[]
   stallBookings       StallBooking[]
+  paymentSchedules    StallPaymentSchedule[]
   leads               Lead[]
   eventLeads          EventLead[]
   boothDesign         BoothDesign?
@@ -1591,33 +1598,33 @@ model StallBookingAddOn {
 }
 
 model Stall {
-  id                    String               @id @default(uuid())
+  id                    String                 @id @default(uuid())
   exhibitionId          String
-  exhibition            Exhibition           @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  exhibition            Exhibition             @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
   code                  String?
   stallType             StallType?
   size                  String?
   // Optional organizer-defined grouping ("Entrance", "Hall A north"): coloured on the map and priced in bulk.
-  zone                  String?              @db.VarChar(60)
+  zone                  String?                @db.VarChar(60)
   // What exhibitors can see before choosing: preset facility tags (see STALL_FEATURES) and a short organizer note.
-  features              String[]             @default([])
-  note                  String?              @db.VarChar(200)
-  price                 Decimal              @default(0) @db.Decimal(10, 2)
-  status                StallStatus          @default(available)
-  posX                  Decimal?             @db.Decimal(10, 2)
-  posY                  Decimal?             @db.Decimal(10, 2)
-  width                 Decimal?             @db.Decimal(10, 2)
-  height                Decimal?             @db.Decimal(10, 2)
+  features              String[]               @default([])
+  note                  String?                @db.VarChar(200)
+  price                 Decimal                @default(0) @db.Decimal(10, 2)
+  status                StallStatus            @default(available)
+  posX                  Decimal?               @db.Decimal(10, 2)
+  posY                  Decimal?               @db.Decimal(10, 2)
+  width                 Decimal?               @db.Decimal(10, 2)
+  height                Decimal?               @db.Decimal(10, 2)
   buyerName             String?
   buyerEmail            String?
   exhibitionExhibitorId String?
-  exhibitionExhibitor   ExhibitionExhibitor? @relation("StallAllocation", fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
+  exhibitionExhibitor   ExhibitionExhibitor?   @relation("StallAllocation", fields: [exhibitionExhibitorId], references: [id], onDelete: SetNull)
   // An organizer hold: while active (no end date, or the end date is in the future) only this participation can
   // reserve the stall; everyone else sees it as reserved. Cleared when the holder reserves it.
   heldForId             String?
-  heldFor               ExhibitionExhibitor? @relation("StallHold", fields: [heldForId], references: [id], onDelete: SetNull)
+  heldFor               ExhibitionExhibitor?   @relation("StallHold", fields: [heldForId], references: [id], onDelete: SetNull)
   heldUntil             DateTime?
-  holdNote              String?              @db.VarChar(200)
+  holdNote              String?                @db.VarChar(200)
   // Phase 30 (FP-05) — set the moment a stall is claimed by
   // POST /api/exhibitor/participations/:id/stall, cleared whenever the stall
   // leaves "reserved" for any reason (expired, cancelled, sold, refunded).
@@ -1626,9 +1633,10 @@ model Stall {
   // not time since their last payment attempt. Only meaningful while
   // status = "reserved"; null otherwise.
   reservedAt            DateTime?
-  createdAt             DateTime             @default(now())
-  updatedAt             DateTime             @updatedAt
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
   bookings              StallBooking[]
+  paymentSchedules      StallPaymentSchedule[]
   floorPlanObjects      FloorPlanObject[]
   waitlist              StallWaitlistEntry[]
   eventLeads            EventLead[]
@@ -2260,15 +2268,108 @@ model StallBooking {
   promoCode             EventPromoCode?      @relation(fields: [promoCodeId], references: [id], onDelete: Restrict)
   /// Money taken off by the promo code; Payment.discountAmount holds the same figure.
   discountAmount        Decimal              @default(0) @db.Decimal(10, 2)
+  /// The part of a payment plan this booking pays for (lib/stallPaymentPlans.ts). Null = the whole price at once.
+  instalmentId          String?
+  instalment            StallInstalment?     @relation(fields: [instalmentId], references: [id], onDelete: SetNull)
   createdAt             DateTime             @default(now())
   updatedAt             DateTime             @updatedAt
 
   @@index([promoCodeId, paymentStatus])
+  @@index([instalmentId])
   @@index([stallId])
   @@index([exhibitionId])
   @@index([buyerUserId])
   @@index([exhibitionExhibitorId])
   @@map("stall_bookings")
+}
+
+/// What happens to the stall when a part is still unpaid after its days of grace.
+enum StallPlanMissedRule {
+  /// Only remind. The organizer decides.
+  KEEP
+  /// Free the stall, keep the deposit, return the rest.
+  RELEASE_KEEP_DEPOSIT
+  /// Free the stall and return everything.
+  RELEASE_REFUND_ALL
+}
+
+enum StallScheduleStatus {
+  /// The deposit is not paid yet.
+  PENDING
+  ACTIVE
+  COMPLETED
+  /// A part was missed and the stall was freed.
+  RELEASED
+  CANCELLED
+}
+
+enum StallInstalmentStatus {
+  DUE
+  PAID
+  REFUNDED
+  CANCELLED
+}
+
+/// The organizer's offer for one exhibition: a deposit now, the rest on set dates.
+model StallPaymentPlan {
+  exhibitionId   String              @id
+  exhibition     Exhibition          @relation(fields: [exhibitionId], references: [id], onDelete: Cascade)
+  enabled        Boolean             @default(false)
+  depositPercent Int
+  /// [{ percent, dueOn: "YYYY-MM-DD" }], in date order. With the deposit they add up to 100.
+  instalments    Json
+  missedRule     StallPlanMissedRule @default(KEEP)
+  graceDays      Int                 @default(3)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@map("stall_payment_plans")
+}
+
+/// The terms one exhibitor agreed to. A copy: later changes to the offer never change it.
+model StallPaymentSchedule {
+  id              String              @id @default(uuid())
+  participationId String
+  participation   ExhibitionExhibitor @relation(fields: [participationId], references: [id], onDelete: Cascade)
+  stallId         String
+  stall           Stall               @relation(fields: [stallId], references: [id], onDelete: Cascade)
+  /// Stall price plus add-ons, before any fee. The parts always add up to it.
+  totalAmount     Decimal             @db.Decimal(10, 2)
+  missedRule      StallPlanMissedRule
+  graceDays       Int
+  status          StallScheduleStatus @default(PENDING)
+  releasedAt      DateTime?
+  /// Set once every refund the release owes has been asked for.
+  refundsSentAt   DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+  instalments     StallInstalment[]
+
+  @@index([participationId, status])
+  @@index([stallId])
+  @@index([status])
+  @@map("stall_payment_schedules")
+}
+
+model StallInstalment {
+  id             String                @id @default(uuid())
+  scheduleId     String
+  schedule       StallPaymentSchedule  @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  /// 0 is the deposit.
+  number         Int
+  amount         Decimal               @db.Decimal(10, 2)
+  dueOn          DateTime              @db.Date
+  status         StallInstalmentStatus @default(DUE)
+  paidAt         DateTime?
+  /// The payment that settled this part. Any other captured payment for it is returned.
+  paidPaymentId  String?               @unique
+  /// When we said that this part was missed. The stall is never freed before that.
+  missedNoticeAt DateTime?
+  bookings       StallBooking[]
+
+  @@unique([scheduleId, number])
+  @@index([status, dueOn])
+  @@map("stall_instalments")
 }
 
 enum CheckInMethod {
@@ -2472,6 +2573,8 @@ model PlatformSettings {
   minimumPayoutAmount        Decimal  @default(500) @db.Decimal(12, 2)
   /// What AI help may cost in a month, in rupees. Null or 0 = AI help is off.
   aiMonthlyLimitInr          Int?
+  /// Master switch: organizers may offer stall payment plans. Plans already agreed carry on when it is off.
+  stallPaymentPlansEnabled   Boolean  @default(false)
   updatedAt                  DateTime @updatedAt
   updatedByUserId            String?
 

@@ -50,6 +50,7 @@ router.get("/stalls/pass/:token", requireOrganizerAccess, async (req, res) => {
         id: true,
         paymentStatus: true,
         payment: { select: { status: true } },
+        instalment: { select: { schedule: { select: { status: true } } } },
         stall: { select: { code: true, stallType: true, size: true } },
         exhibitionExhibitor: { select: { business: { select: { companyName: true, logoUrl: true } } } },
         exhibition: { select: { name: true, event: { select: { title: true } } } },
@@ -58,7 +59,8 @@ router.get("/stalls/pass/:token", requireOrganizerAccess, async (req, res) => {
   );
   if (!booking) return res.status(404).json({ error: "Pass not found" });
   // A refunded or unpaid booking no longer entitles the exhibitor to a stall.
-  const valid = booking.payment?.status === "paid";
+  // On a payment plan every part has to be paid.
+  const valid = booking.payment?.status === "paid" && (!booking.instalment || booking.instalment.schedule.status === "COMPLETED");
   await logAudit({
     actorUserId: req.user!.id,
     action: "exhibitor.pass_verified",

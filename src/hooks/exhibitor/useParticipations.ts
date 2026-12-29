@@ -1,8 +1,9 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api, ApiError, getActiveExhibitorBusinessId } from "@/lib/apiClient";
 import type { Exhibition, Stall, StallBooking } from "@/types/exhibitor";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import type { PublicFloorPlan, PublicStallSummary } from "@/hooks/usePublicExhibitions";
+import type { StallPlanOffer, StallSchedule } from "@/lib/stallPlan";
 
 export type ParticipationStatus =
   | "applied"
@@ -34,6 +35,8 @@ export interface Participation {
   heldStalls?: HeldStall[];
   /** Confirmed with nothing paid, so there is nothing to refund and the exhibitor can cancel it themselves. */
   freeBooking?: boolean;
+  /** Set when the stall is paid in parts: what is paid, what is due, or why the stall was released. */
+  paymentPlan?: StallSchedule | null;
 }
 
 export interface HeldStall {
@@ -66,6 +69,21 @@ export function useParticipationAddOns(participationId: string | undefined, opti
     // Disabled while the booking is being prepared: add-ons lock at that point and the server
     // stops serving them, so a refetch triggered by the invalidation would only 404.
     enabled: !!participationId && options.enabled !== false,
+    retry: false,
+  });
+}
+
+/** The payment plan offered for the stall they hold and the extras they picked, or null when it is all paid now. */
+export function useStallPlanOffer(participationId: string, addOns: Array<{ addOnId: string; quantity: number }>, enabled: boolean) {
+  const picked = addOns.map((item) => `${item.addOnId}:${item.quantity}`).join(",");
+  return useQuery({
+    queryKey: ["participations", participationId, "payment-plan", picked],
+    queryFn: () => api
+      .get<{ plan: StallPlanOffer | null }>(`/api/exhibitor/participations/${participationId}/payment-plan${picked ? `?addOns=${encodeURIComponent(picked)}` : ""}`)
+      .then((response) => response.plan),
+    enabled,
+    // The dates and amounts stay on screen while an extra is added, instead of blinking away.
+    placeholderData: keepPreviousData,
     retry: false,
   });
 }
@@ -247,14 +265,25 @@ export function useLeaveWaitlist(participationId: string) {
 export function useInitiatePayment() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, addOns, promoCode }: { id: string; addOns: Array<{ addOnId: string; quantity: number }>; promoCode?: string }) =>
+    mutationFn: ({ id, addOns, promoCode, plan }: { id: string; addOns: Array<{ addOnId: string; quantity: number }>; promoCode?: string; plan?: boolean }) =>
       // The server reuses any existing pending/paid booking and only applies
       // the submitted selection (and promo code) when creating a new payment attempt.
-      api.post<{ booking: StallBooking; payment: Payment; order: PaymentOrder | null; alreadyPaid?: boolean; free?: boolean }>(
+      api.post<{ booking: StallBooking; payment: Payment; order: PaymentOrder | null; alreadyPaid?: boolean; free?: boolean; plan?: StallSchedule | null }>(
         `/api/exhibitor/participations/${id}/payment`,
-        promoCode ? { addOns, promoCode } : { addOns }
+        plan ? { addOns, plan } : promoCode ? { addOns, promoCode } : { addOns }
       ),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
+  });
+}
+
+/** Opens the payment page for the next part of a payment plan. */
+export function usePayInstalment() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, instalmentId }: { id: string; instalmentId: string }) =>
+      api.post<{ booking: StallBooking; payment: Payment; order: PaymentOrder }>(`/api/exhibitor/participations/${id}/instalments/${instalmentId}/payment`, {}),
+    // After a refusal the plan on screen is out of date: paid in another tab, or ended.
+    onError: () => queryClient.invalidateQueries({ queryKey: ["participations"] }),
   });
 }
 

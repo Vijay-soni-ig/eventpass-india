@@ -6,6 +6,9 @@ import { ownTickets } from "./unprovenEmail";
 import { exhibitorBusinessIdsWithPermission } from "./access";
 import { eventHasEnded } from "./eventLifecycle";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
+import { RefundError, requestRefund } from "./refundService";
+import { LIVE_STALL_BOOKING } from "./stallPaymentPlans";
+import { paymentsOfSamePlan } from "./stallPlanRelease";
 import { refundWindowClosedMessage, refundWindowOf } from "./refundWindow";
 
 /**
@@ -80,7 +83,7 @@ export async function createRefundRequest(user: User, input: z.infer<typeof crea
     const participation = businessIds.length
       ? await prisma.exhibitionExhibitor.findFirst({
           where: { id: input.participationId!, exhibitorBusinessId: { in: businessIds } },
-          include: { exhibition: true, stallBookings: { include: { payment: true }, orderBy: { createdAt: "desc" } } },
+          include: { exhibition: true, stallBookings: { where: LIVE_STALL_BOOKING, include: { payment: true }, orderBy: { createdAt: "desc" } } },
         })
       : null;
     if (!participation) throw new RefundRequestError(404, "Participation not found");
@@ -131,6 +134,41 @@ export async function createRefundRequest(user: User, input: z.infer<typeof crea
   return request;
 }
 
+/**
+ * The refund an approved request starts. A stall on a payment plan was paid in parts, and giving the stall back returns
+ * all of them. Each part has its own key, so approving again after a failure carries on where it stopped.
+ */
+export async function refundApprovedRequest(request: RefundRequest, requestedByUserId: string, authorize?: Parameters<typeof requestRefund>[1]) {
+  const payments = request.eventTicketId ? [request.paymentId] : await paymentsOfSamePlan(request.paymentId);
+  let first: Awaited<ReturnType<typeof requestRefund>> | null = null;
+  for (const paymentId of payments) {
+    try {
+      const result = await requestRefund({
+        paymentId, reason: "CUSTOMER_REQUEST", reasonNote: request.reason.slice(0, 1000), idempotencyKey: `refund-request-${request.id}`,
+        requestedByUserId, eventTicketId: request.eventTicketId ?? undefined,
+      }, authorize);
+      first ??= result;
+    } catch (error) {
+      // One part was returned by hand already: the others still go back.
+      if (payments.length > 1 && error instanceof RefundError && (error.code === "PAYMENT_NOT_REFUNDABLE" || error.code === "EXCEEDS_REMAINING")) continue;
+      throw error;
+    }
+  }
+  if (!first) throw new RefundError("PAYMENT_NOT_REFUNDABLE", "Every payment for this stall has already been returned");
+  return first;
+}
+
+/** What approving a request returns: every part still held for a stall on a payment plan, else null (the payment's own amount). */
+async function planAmounts(paymentIds: string[]): Promise<Map<string, number>> {
+  const amounts = new Map<string, number>();
+  const bookings = await prisma.stallBooking.findMany({ where: { paymentId: { in: paymentIds }, instalmentId: { not: null } }, select: { paymentId: true } });
+  for (const { paymentId } of bookings) {
+    const payments = await prisma.payment.findMany({ where: { id: { in: await paymentsOfSamePlan(paymentId!) } }, select: { amount: true, refundedAmount: true } });
+    amounts.set(paymentId!, payments.reduce((sum, row) => sum + Math.round((Number(row.amount) - Number(row.refundedAmount)) * 100), 0) / 100);
+  }
+  return amounts;
+}
+
 export async function listMyRefundRequests(user: User) {
   const rows = await prisma.refundRequest.findMany({
     where: { requesterUserId: user.id },
@@ -170,6 +208,7 @@ export async function listOrganizerRefundRequests(organizerIds: string[], status
       eventTicket: { select: { attendeeName: true, eventTicketType: { select: { name: true } } } },
     },
   });
+  const plans = await planAmounts(rows.filter((row) => row.kind === "STALL").map((row) => row.paymentId));
   return rows.map((row) => ({
     id: row.id,
     kind: row.kind,
@@ -181,7 +220,7 @@ export async function listOrganizerRefundRequests(organizerIds: string[], status
     requesterName: row.requester.fullName,
     requesterEmail: row.requester.email,
     paymentId: row.paymentId,
-    amount: row.payment.amount,
+    amount: (row.status === "PENDING" ? plans.get(row.paymentId) : undefined) ?? row.payment.amount,
     currency: row.payment.currency,
     gatewayFeeAmount: row.payment.gatewayFeeAmount,
     collectedForOrganizerId: row.payment.collectedForOrganizerId,

@@ -28,6 +28,8 @@ import { auditBlockedBooking, bookingBlockedBody, getBookingEligibility } from "
 import { createExhibitorPassToken } from "../lib/exhibitorPass";
 import { buildStallInvoice } from "../lib/exhibitorInvoice";
 import { generateQrDataUrl } from "../lib/qrcode";
+import { FIRST_STALL_BOOKING, LIVE_STALL_BOOKING, STALL_SCHEDULE_SELECT, createStallSchedule, dayKey, endStallSchedules, getStallPlanOffer, lockSchedule, planToday, stallScheduleView, type StallPlanOffer } from "../lib/stallPaymentPlans";
+import { planHasOpenRefund } from "../lib/stallPlanRelease";
 
 const router = Router();
 
@@ -157,6 +159,8 @@ router.get("/", async (req, res) => {
             },
             stalls: true,
             stallBookings: { where: { payment: { is: { status: "paid", amount: 0 } } }, select: { id: true }, take: 1 },
+            // The payment plan they are on, or the last one that ended because a part was missed.
+            paymentSchedules: { where: { status: { in: ["ACTIVE", "COMPLETED", "RELEASED"] } }, orderBy: { createdAt: "desc" }, take: 1, select: STALL_SCHEDULE_SELECT },
             // Stalls the organizer is holding for this participation (see stallHolds.ts).
             heldStalls: {
               where: { status: "available", OR: [{ heldUntil: null }, { heldUntil: { gt: new Date() } }] },
@@ -175,9 +179,12 @@ router.get("/", async (req, res) => {
     const reservedAt = participation.stalls.find((stall) => stall.status === "reserved" && stall.reservedAt)?.reservedAt;
     return reservedAt ? new Date(reservedAt.getTime() + RESERVATION_EXPIRY_MS).toISOString() : null;
   };
-  const canonicalParticipations = participations.map(({ stallBookings: freeBookings, ...row }) => {
+  const canonicalParticipations = participations.map(({ stallBookings: freeBookings, paymentSchedules: [schedule], ...row }) => {
     // Nothing was paid, so there is nothing to refund: they can cancel it themselves.
-    const participation = { ...row, freeBooking: row.status === "confirmed" && freeBookings.length > 0 };
+    const paymentPlan = schedule && row.status === (schedule.status === "RELEASED" ? "cancelled" : "confirmed")
+      ? stallScheduleView(schedule, planToday(new Date(), row.exhibition.event?.timezone))
+      : null;
+    const participation = { ...row, freeBooking: row.status === "confirmed" && freeBookings.length > 0, paymentPlan };
     const event = participation.exhibition.event;
     if (!event) return { ...participation, holdExpiresAt: holdExpiresAt(participation) };
     return {
@@ -901,14 +908,17 @@ router.delete("/:id/booth-design", exhibitorParticipationMutationRateLimit, asyn
   res.json({ boothDesign: null });
 });
 
+const addOnListSchema = z.array(z.object({
+  addOnId: z.string().uuid(),
+  quantity: z.number().int().min(1).max(50),
+}).strict()).max(50);
 const initiateStallPaymentSchema = z.object({
-  addOns: z.array(z.object({
-    addOnId: z.string().uuid(),
-    quantity: z.number().int().min(1).max(50),
-  }).strict()).max(50).default([]),
+  addOns: addOnListSchema.default([]),
   /** An organizer promo code for this event; checked and priced on the server. */
   promoCode: z.string().trim().max(40).optional(),
-}).strict();
+  /** Pay the deposit now and the rest on the organizer's dates. */
+  plan: z.boolean().default(false),
+}).strict().refine((body) => !body.plan || !body.promoCode, "A promo code can't be used with a payment plan. Remove the code or pay the full price now.");
 
 type StallAddOnSelection = z.infer<typeof initiateStallPaymentSchema>["addOns"][number];
 type StallBookingAddOnSnapshot = {
@@ -1011,6 +1021,13 @@ router.get("/:id/add-ons", async (req, res) => {
 // before a fresh attempt opens.
 const STALE_PAYMENT_ATTEMPT_MS = 15 * 60 * 1000;
 
+/** The payment plan a deposit starts, for the payment screen. Null when the whole price is paid now. */
+async function planOfBooking(booking: { instalmentId: string | null }) {
+  if (!booking.instalmentId) return null;
+  const schedule = await prisma.stallPaymentSchedule.findFirst({ where: { instalments: { some: { id: booking.instalmentId } } }, select: STALL_SCHEDULE_SELECT });
+  return schedule ? stallScheduleView(schedule, planToday(new Date())) : null;
+}
+
 router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) => {
   const parsedRequest = initiateStallPaymentSchema.safeParse(req.body ?? {});
   if (!parsedRequest.success) return res.status(400).json({ error: parsedRequest.error.issues[0].message });
@@ -1060,10 +1077,12 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     }
   }
 
+  // Later parts of a payment plan are paid on their own (below), and an agreement that ended is not this booking.
+  const thisBooking = { exhibitionExhibitorId: participation.id, AND: [FIRST_STALL_BOOKING, LIVE_STALL_BOOKING] } satisfies Prisma.StallBookingWhereInput;
   const latestBooking = await prisma.stallBooking.findFirst({
-    where: { exhibitionExhibitorId: participation.id },
+    where: thisBooking,
     orderBy: { createdAt: "desc" },
-    include: { payment: true, addOnItems: true, promoCode: { select: { code: true } } },
+    include: { payment: true, addOnItems: true, promoCode: { select: { code: true } }, instalment: { include: { schedule: true } } },
   });
 
   if (latestBooking?.payment) {
@@ -1086,7 +1105,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       });
       if (!currentParticipation) return { kind: "not_found" as const };
       const currentBooking = await tx.stallBooking.findFirst({
-        where: { exhibitionExhibitorId: currentParticipation.id },
+        where: thisBooking,
         orderBy: { createdAt: "desc" },
         include: { payment: true, addOnItems: true },
       });
@@ -1120,7 +1139,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       // being opened by a concurrent request has none yet, and the client asks to retry.
       if (resume.payment.providerOrderId) {
         const opened = await createProviderOrderForPayment({ paymentId: resume.payment.id });
-        return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(opened.payment), order: opened.order });
+        return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(opened.payment), order: opened.order , plan: await planOfBooking(resume.booking) });
       }
       return res.status(200).json({ booking: buyerOrder(resume.booking), payment: buyerPayment(resume.payment), order: null });
     }
@@ -1182,6 +1201,15 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     }
   }
 
+  // With a plan only the deposit is paid now. An attempt that is carried on keeps the terms it started with.
+  const carriedOn = preserveExistingAddOnSnapshots ? latestBooking?.instalment ?? null : null;
+  let offer: StallPlanOffer | null = null;
+  if (!carriedOn && parsedRequest.data.plan && !preserveExistingAddOnSnapshots) {
+    offer = await getStallPlanOffer(prisma, participation.exhibitionId, baseAmount);
+    if (!offer) return res.status(409).json({ error: "Paying in parts is not offered for this stall any more. You can pay the full price now.", code: "PLAN_NOT_OFFERED" });
+  }
+  const payNow = carriedOn ? Number(carriedOn.amount) : offer ? offer.parts[0].amount : baseAmount;
+
   // Persist the payment locally first. The database claim and booking below
   // must win before any provider order is created; otherwise concurrent stale
   // retries can create multiple external orders even though only one booking
@@ -1189,7 +1217,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   let payment;
   try {
     ({ payment } = await createPaymentRecord({
-      baseAmount,
+      baseAmount: payNow,
       discountAmount: preflightDiscount,
       processingFeePaidBy: participation.exhibition.event?.stallProcessingFeePaidBy,
       organizerId: participation.exhibition.organizerId,
@@ -1265,13 +1293,21 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
     });
     if (claimed.count === 0) return { kind: "participation_changed" as const };
 
+    let instalmentId = carriedOn?.id ?? null;
+    if (!carriedOn) {
+      // Terms they were shown before and never paid a deposit on are over.
+      await endStallSchedules(tx, { participationId: participation.id, status: "PENDING" });
+      if (offer) instalmentId = (await createStallSchedule(tx, { participationId: participation.id, stallId: stall.id, total: baseAmount, offer })).instalments[0].id;
+    }
+
     const booking = await tx.stallBooking.create({
       data: {
         stallId: stall.id,
         exhibitionId: participation.exhibitionId,
         exhibitionExhibitorId: participation.id,
         buyerUserId: req.user!.id,
-        amountPaid: stall.price,
+        amountPaid: instalmentId ? payNow : stall.price,
+        instalmentId,
         paymentStatus: "created",
         paymentId: payment.id,
         promoCodeId: promo?.promo.id ?? null,
@@ -1343,7 +1379,7 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
       paymentId: payment.id,
       notes: { exhibitionExhibitorId: participation.id, stallId: stall.id, buyerUserId: req.user!.id },
     });
-    res.status(201).json({ booking: result.booking, payment: buyerPayment(opened.payment), order: opened.order });
+    res.status(201).json({ booking: result.booking, payment: buyerPayment(opened.payment), order: opened.order , plan: await planOfBooking(result.booking) });
   } catch {
     const currentPayment = await prisma.payment.findUnique({ where: { id: payment.id } });
     if (currentPayment?.status === "failed") {
@@ -1362,6 +1398,119 @@ router.post("/:id/payment", exhibitorPaymentMutationRateLimit, async (req, res) 
   }
 });
 
+// -------- 7. Paying in parts --------
+
+const paymentOptionsQuery = z.object({
+  addOns: z.string().max(4000).optional().transform((value) => (value ? value.split(",") : []).map((pair) => {
+    const [addOnId, quantity] = pair.split(":");
+    return { addOnId, quantity: Number(quantity) };
+  })).pipe(addOnListSchema),
+});
+
+/** The payment plan an exhibitor may choose for the stall they hold and the extras they picked. Null when there is none. */
+router.get("/:id/payment-plan", async (req, res) => {
+  const parsed = paymentOptionsQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  const stall = await prisma.stall.findFirst({ where: { exhibitionExhibitorId: participation.id, status: "reserved" }, select: { price: true } });
+  if (!stall) return res.json({ plan: null });
+  const ids = parsed.data.addOns.map((item) => item.addOnId);
+  const addOns = ids.length ? await prisma.exhibitionAddOn.findMany({ where: { id: { in: ids }, exhibitionId: participation.exhibitionId } }) : [];
+  const extras = resolveStallBookingAddOnSnapshots(addOns, parsed.data.addOns, new Date());
+  if (!extras) return res.status(409).json({ error: "One or more selected add-ons are unavailable or exceed their quantity limit. Refresh and try again." });
+  const total = Number((Number(stall.price) + extras.reduce((sum, item) => sum + Number(item.lineTotal), 0)).toFixed(2));
+  const offer = await getStallPlanOffer(prisma, participation.exhibitionId, total);
+  res.json({ plan: offer ? { total, ...offer } : null });
+});
+
+/**
+ * Pays the next part of a payment plan. One checkout at a time: asking again hands back the one that is open. Nothing
+ * here marks a part as paid; that is the verified outcome's job (paymentService.ts), like every other payment.
+ */
+router.post("/:id/instalments/:instalmentId/payment", exhibitorPaymentMutationRateLimit, async (req, res) => {
+  const participation = await findOwnParticipation(req.user!, req.params.id);
+  if (!participation) return res.status(404).json({ error: "Participation not found" });
+  const closed = stallBookingClosed(participation.exhibition);
+  if (closed) return res.status(409).json({ error: closed, code: "EVENT_OVER" });
+  const part = await prisma.stallInstalment.findFirst({
+    where: { id: req.params.instalmentId, number: { gt: 0 }, schedule: { is: { participationId: participation.id } } },
+    include: { schedule: true },
+  });
+  if (!part) return res.status(404).json({ error: "Payment not found" });
+
+  const ENDED = "This payment plan has ended. Refresh to see your booking.";
+  /** Null when this part can be paid now. */
+  const blocked = async (tx: Prisma.TransactionClient, now: { status: string; schedule: { id: string; status: string } }): Promise<{ status: number; error: string } | null> => {
+    if (now.status === "PAID") return { status: 409, error: "This part is already paid." };
+    if (now.status !== "DUE" || now.schedule.status !== "ACTIVE") return { status: 409, error: ENDED };
+    const earlier = await tx.stallInstalment.findFirst({ where: { scheduleId: part.scheduleId, status: "DUE", number: { lt: part.number } }, select: { id: true } });
+    if (earlier) return { status: 409, error: "Pay the earlier part first." };
+    if (await planHasOpenRefund(tx, part.scheduleId)) return { status: 409, error: "A refund for this stall is being decided, so nothing more can be paid until that is done." };
+    return null;
+  };
+  const early = await blocked(prisma, part);
+  if (early) return res.status(early.status).json({ error: early.error });
+
+  const answerWith = async (bookingId: string, paymentId: string, status: number) => {
+    const opened = await createProviderOrderForPayment({ paymentId, notes: { exhibitionExhibitorId: participation.id, stallInstalmentId: part.id, buyerUserId: req.user!.id } });
+    const booking = await prisma.stallBooking.findUniqueOrThrow({ where: { id: bookingId } });
+    return res.status(status).json({ booking, payment: buyerPayment(opened.payment), order: opened.order });
+  };
+
+  const latest = await prisma.stallBooking.findFirst({ where: { instalmentId: part.id }, orderBy: { createdAt: "desc" }, include: { payment: true } });
+  let retire: string | null = null;
+  if (latest?.payment && (latest.payment.status === "created" || latest.payment.status === "pending")) {
+    // The checkout that is open belongs to whoever opened it: only they can confirm it. Another team member starts their own.
+    if (latest.payment.providerOrderId && latest.buyerUserId === req.user!.id) return answerWith(latest.id, latest.payment.id, 200);
+    if (Date.now() - latest.payment.createdAt.getTime() < STALE_PAYMENT_ATTEMPT_MS) return res.status(409).json({ error: "This payment is already being made. Wait a few minutes, then refresh." });
+    retire = latest.payment.id;
+  }
+  if (retire) await applyPaymentOutcome(retire, "cancelled");
+
+  const seller = await prisma.exhibition.findUniqueOrThrow({ where: { id: participation.exhibitionId }, select: { organizerId: true, event: { select: { stallProcessingFeePaidBy: true } } } });
+  let payment;
+  try {
+    ({ payment } = await createPaymentRecord({ baseAmount: Number(part.amount), processingFeePaidBy: seller.event?.stallProcessingFeePaidBy, organizerId: seller.organizerId }));
+  } catch (error) {
+    if (error instanceof PaymentAccountError) return res.status(409).json({ error: error.message, code: error.code });
+    throw error;
+  }
+  const result = await prisma.$transaction(async (tx) => {
+    if (!(await lockAndCheckExhibitorManage(tx, req.user!.id, participation.exhibitorBusinessId, req.user!.platformRole === "super_admin"))) return { status: 404, error: "Participation not found" };
+    const stall = await lockStallForUpdate(tx, part.schedule.stallId);
+    const now = await lockSchedule(tx, part.id);
+    if (!now || !stall || stall.status !== "sold" || stall.exhibitionExhibitorId !== participation.id) return { status: 409, error: ENDED };
+    const problem = await blocked(tx, now);
+    if (problem) return problem;
+    const open = await tx.stallBooking.findFirst({ where: { instalmentId: part.id, payment: { is: { status: { in: ["created", "pending"] } } } }, select: { id: true } });
+    if (open) return { status: 409, error: "This payment is already being made. Refresh to see it." };
+    return {
+      booking: await tx.stallBooking.create({
+        data: {
+          stallId: stall.id, exhibitionId: participation.exhibitionId, exhibitionExhibitorId: participation.id, buyerUserId: req.user!.id,
+          amountPaid: part.amount, paymentStatus: "created", paymentId: payment.id, instalmentId: part.id,
+        },
+      }),
+    };
+  });
+  if ("error" in result) {
+    await applyPaymentOutcome(payment.id, "cancelled");
+    return res.status(result.status!).json({ error: result.error });
+  }
+  try {
+    return await answerWith(result.booking.id, payment.id, 201);
+  } catch {
+    // As with a first payment: a definite failure can be tried again, an unclear one waits for the gateway's word.
+    const current = await prisma.payment.findUnique({ where: { id: payment.id }, select: { status: true } });
+    if (current?.status === "failed") {
+      await applyPaymentOutcome(payment.id, "failed");
+      return res.status(502).json({ error: "The payment page could not be opened. Please try again." });
+    }
+    return res.status(503).json({ error: "The payment page is being prepared. Please try again shortly.", paymentId: payment.id });
+  }
+});
+
 // Confirms a booking with nothing to pay. Settled exactly like a verified payment, so the stall must still be theirs.
 router.post("/:id/confirm-free", exhibitorPaymentMutationRateLimit, async (req, res) => {
   const participation = await findOwnParticipation(req.user!, req.params.id);
@@ -1371,7 +1520,7 @@ router.post("/:id/confirm-free", exhibitorPaymentMutationRateLimit, async (req, 
   if (closed) return res.status(409).json({ error: closed, code: "EVENT_OVER" });
   const eligibility = await getBookingEligibility(participation.exhibitorBusinessId);
   if (!eligibility.eligible) return res.status(403).json(bookingBlockedBody(eligibility));
-  const booking = await prisma.stallBooking.findFirst({ where: { exhibitionExhibitorId: participation.id }, orderBy: { createdAt: "desc" }, include: { payment: true } });
+  const booking = await prisma.stallBooking.findFirst({ where: { exhibitionExhibitorId: participation.id, AND: [FIRST_STALL_BOOKING] }, orderBy: { createdAt: "desc" }, include: { payment: true } });
   const payment = booking?.payment;
   if (participation.status !== "payment_pending" || !payment || Number(payment.amount) !== 0) {
     return res.status(409).json({ error: "There is no free booking to confirm. Refresh to see your booking." });
@@ -1402,6 +1551,7 @@ const EXHIBITOR_BOOKING_SELECT = {
   discountAmount: true,
   createdAt: true,
   updatedAt: true,
+  instalment: { select: { number: true, schedule: { select: { _count: { select: { instalments: true } } } } } },
   payment: { select: { id: true, amount: true, baseAmount: true, currency: true, gateway: true, gatewayRefId: true, provider: true, status: true, refundedAmount: true, failureReason: true, createdAt: true, updatedAt: true } },
   stall: { select: { id: true, code: true, stallType: true, size: true, zone: true, price: true } },
   addOnItems: { select: { id: true, exhibitionAddOnId: true, name: true, description: true, unitPrice: true, quantity: true, lineTotal: true, createdAt: true } },
@@ -1492,6 +1642,7 @@ async function findPaidStallBooking(
   participationId: string,
   businessIds: string[],
   allowedPaymentStatuses: string[],
+  which: Prisma.StallBookingWhereInput = {},
 ) {
   if (businessIds.length === 0) return null;
   const participation = await tx.exhibitionExhibitor.findFirst({
@@ -1504,12 +1655,13 @@ async function findPaidStallBooking(
   });
   if (!participation) return null;
   const booking = await tx.stallBooking.findFirst({
-    where: { exhibitionExhibitorId: participation.id, payment: { is: { status: { in: allowedPaymentStatuses as Array<"paid" | "partially_refunded" | "refunded"> } } } },
+    where: { ...which, exhibitionExhibitorId: participation.id, payment: { is: { status: { in: allowedPaymentStatuses as Array<"paid" | "partially_refunded" | "refunded"> } } } },
     orderBy: { createdAt: "desc" },
     include: {
       payment: { include: { pricingVersion: { select: { taxPercent: true } } } },
       stall: true,
       addOnItems: true,
+      instalment: { include: { schedule: { include: { instalments: { orderBy: { number: "asc" } } } } } },
       exhibition: { include: { organizer: { select: { name: true, address: true, gst: true, pan: true } }, event: { select: { title: true, venue: true, city: true, startDate: true, endDate: true } } } },
     },
   });
@@ -1520,10 +1672,13 @@ async function findPaidStallBooking(
 
 router.get("/:id/pass", async (req, res) => {
   const found = await withExhibitorReadPermission(req.user!, "exhibitionExhibitor:view", (tx, businessIds) =>
-    findPaidStallBooking(tx, req.params.id, businessIds, ["paid"]),
+    findPaidStallBooking(tx, req.params.id, businessIds, ["paid"], { AND: [FIRST_STALL_BOOKING, LIVE_STALL_BOOKING] }),
   );
   if (!found) return res.status(404).json({ error: "Participation not found" });
   if (!found.booking) return res.status(409).json({ error: "Your entry pass is available once your stall payment is confirmed." });
+  if (found.booking.instalment && found.booking.instalment.schedule.status !== "COMPLETED") {
+    return res.status(409).json({ error: "Your entry pass is ready once every part of your payment plan is paid.", code: "PLAN_NOT_COMPLETE" });
+  }
 
   const { booking, business } = found;
   const token = createExhibitorPassToken(booking.id);
@@ -1551,8 +1706,10 @@ router.get("/:id/pass", async (req, res) => {
 
 router.get("/:id/invoice", async (req, res) => {
   // Invoices are financial documents: same permission as payment history (owners/admins).
+  // Each part of a payment plan has its own: ?paymentId= picks one, otherwise the latest.
+  const paymentId = typeof req.query.paymentId === "string" ? req.query.paymentId : undefined;
   const found = await withExhibitorReadPermission(req.user!, "exhibitorPayment:view", (tx, businessIds) =>
-    findPaidStallBooking(tx, req.params.id, businessIds, ["paid", "partially_refunded", "refunded"]),
+    findPaidStallBooking(tx, req.params.id, businessIds, ["paid", "partially_refunded", "refunded"], paymentId ? { paymentId } : {}),
   );
   if (!found) return res.status(404).json({ error: "Participation not found" });
   if (!found.booking) return res.status(409).json({ error: "An invoice is available once your stall payment is confirmed." });
@@ -1577,6 +1734,7 @@ router.get("/:id/invoice", async (req, res) => {
     refundedAmount: payment.refundedAmount,
     stall: { code: booking.stall.code, stallType: booking.stall.stallType, size: booking.stall.size, price: booking.stall.price },
     addOns: booking.addOnItems.map((item) => ({ name: item.name, quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal })),
+    plan: booking.instalment ? { part: booking.instalment.number, total: booking.instalment.schedule.totalAmount, parts: booking.instalment.schedule.instalments.map((row) => ({ number: row.number, amount: row.amount, paid: row.status === "PAID" })) } : null,
     exhibition: {
       name: event?.title ?? booking.exhibition.name,
       venue: event?.venue ?? booking.exhibition.venue,

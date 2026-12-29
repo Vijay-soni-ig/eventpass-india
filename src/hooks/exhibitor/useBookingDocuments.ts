@@ -35,6 +35,8 @@ export interface StallInvoice {
   discount: number;
   total: number;
   refunded: number;
+  /** Set when this invoice is one part of a payment plan; `part` 0 is the deposit. */
+  plan?: { part: number; parts: number; stallTotal: number; paid: number; left: number } | null;
 }
 
 /** Entry pass (QR) for a paid stall booking. 409 until payment is confirmed; 404 for someone else's booking. */
@@ -48,10 +50,10 @@ export function useParticipationPass(participationId: string | undefined, enable
   });
 }
 
-export function useParticipationInvoice(participationId: string | undefined, enabled = true) {
+export function useParticipationInvoice(participationId: string | undefined, enabled = true, paymentId?: string | null) {
   return useQuery({
-    queryKey: ["participations", participationId, "invoice"],
-    queryFn: () => api.get<{ invoice: StallInvoice }>(`/api/exhibitor/participations/${participationId}/invoice`).then((response) => response.invoice),
+    queryKey: ["participations", participationId, "invoice", paymentId ?? "latest"],
+    queryFn: () => api.get<{ invoice: StallInvoice }>(`/api/exhibitor/participations/${participationId}/invoice${paymentId ? `?paymentId=${encodeURIComponent(paymentId)}` : ""}`).then((response) => response.invoice),
     enabled: Boolean(participationId) && enabled,
     retry: false,
     staleTime: 5 * 60 * 1000,

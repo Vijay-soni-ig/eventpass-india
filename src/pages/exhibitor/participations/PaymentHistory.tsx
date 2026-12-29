@@ -12,6 +12,7 @@ import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb"
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
 import { formatShortDate } from "@/lib/dateFormat";
+import { planPartName } from "@/lib/stallPlan";
 import { formatMoney } from "@/lib/money";
 
 export default function PaymentHistory() {
@@ -79,14 +80,15 @@ export default function PaymentHistory() {
                 <tr key={b.id} className="hover:bg-secondary/30">
                   <td className="p-4">
                     <p className="font-mono">{b.stall?.code ?? b.stallId.slice(0, 6)}</p>
+                    {b.instalment && <p className="mt-1 text-xs text-muted-foreground">{b.instalment.number === 0 ? `Deposit, 1 of ${b.instalment.schedule._count.instalments} payments` : `${planPartName(b.instalment.number)} of ${b.instalment.schedule._count.instalments}`}</p>}
                     {(b.addOnItems ?? []).map((item) => (
                       <p key={item.id} className="mt-1 text-xs text-muted-foreground">
                         {item.name} × {item.quantity} · {formatMoney(Number(item.lineTotal), { fixed: true })}
                       </p>
                     ))}
-                    <p className="mt-1 text-xs text-muted-foreground">
+                    {!b.instalment && <p className="mt-1 text-xs text-muted-foreground">
                       Booking subtotal: {formatMoney(Number(b.payment?.baseAmount ?? (Number(b.amountPaid) + (b.addOnItems ?? []).reduce((sum, item) => sum + Number(item.lineTotal), 0))), { fixed: true })}
-                    </p>
+                    </p>}
                   </td>
                   <td className="p-4 font-medium">{formatMoney(Number(b.payment?.amount ?? b.amountPaid), { fixed: true })}</td>
                   <td className="p-4">

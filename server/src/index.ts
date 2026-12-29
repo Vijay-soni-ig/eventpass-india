@@ -17,6 +17,7 @@ import { assertMalwareScanConfig } from "./lib/malwareScanner";
 import { assertDatabaseTimezoneUtc } from "./lib/databaseTimezone";
 import { assertStartupConfig } from "./lib/startupConfig";
 import { releaseAbandonedStallPayments } from "./lib/stallRelease";
+import { runStallPlanTick } from "./lib/stallPlanRelease";
 import { backgroundJobEnabled } from "./lib/backgroundJobs";
 
 assertRateLimitTopology();
@@ -104,6 +105,9 @@ if (backgroundJobEnabled("EVENT_TICKET_RESERVATION_EXPIRY_ENABLED")) {
         const stallsFreed = await releaseAbandonedStallPayments();
         if (stallsFreed > 0) console.log(JSON.stringify({ event: "abandoned_stall_payment_expiry", releasedCount: stallsFreed }));
       }
+      // Payment plans: reminders, and the organizer's rule for a missed part.
+      const planRun = await runStallPlanTick();
+      if (planRun.reminded + planRun.released > 0) console.log(JSON.stringify({ event: "stall_payment_plans", ...planRun }));
       // Paid plans whose 12-month period is over go back to Free (or another live purchase).
       const plans = await endLapsedPlans({ batchSize });
       if (plans.endedCount > 0) {

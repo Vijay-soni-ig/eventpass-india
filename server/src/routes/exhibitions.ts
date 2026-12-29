@@ -1,3 +1,4 @@
+import { STALL_SCHEDULE_SELECT, dayKey, lockSchedule, parseInstalments, planDatesProblem, planToday, stallPlanDate, stallPlanInput, stallPlansSwitchedOn, stallScheduleView } from "../lib/stallPaymentPlans";
 import { notifyScheduleChange } from "../lib/eventScheduleChange";
 import { isWithinSaleWindow } from "../lib/eventTicketHolds";
 import { compareStallCodes } from "../lib/stallCodes";
@@ -1239,6 +1240,88 @@ router.delete("/:id/tickets/:ticketId", exhibitionMutationRateLimit, async (req,
     throw error;
   }
   res.status(204).end();
+});
+
+// -------- Stall payment plan: a deposit now, the rest on set dates --------
+const planExhibition = (id: string) => prisma.exhibition.findUniqueOrThrow({ where: { id }, select: { startDate: true, event: { select: { startDate: true, timezone: true } } } });
+const startsOnDay = ({ startDate, event }: Awaited<ReturnType<typeof planExhibition>>) => {
+  const starts = event?.startDate ?? startDate;
+  return starts ? planToday(starts, event?.timezone) : null;
+};
+
+router.get("/:id/payment-plan", async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const [available, plan, dates, seesPayments] = await Promise.all([
+    stallPlansSwitchedOn(),
+    prisma.stallPaymentPlan.findUnique({ where: { exhibitionId: existing.id } }),
+    planExhibition(existing.id),
+    loadWithPermission(existing.id, req.user, "payment:view"),
+  ]);
+  const instalments = plan ? parseInstalments(plan.instalments) : [];
+  const startsOn = startsOnDay(dates);
+  const today = planToday(new Date(), dates.event?.timezone);
+  const schedules = seesPayments
+    ? await prisma.stallPaymentSchedule.findMany({
+        where: { status: { in: ["ACTIVE", "COMPLETED", "RELEASED"] }, stall: { is: { exhibitionId: existing.id } } },
+        orderBy: { createdAt: "desc" }, take: 1000,
+        select: { ...STALL_SCHEDULE_SELECT, stall: { select: { code: true } }, participation: { select: { business: { select: { companyName: true } } } } },
+      })
+    : [];
+  res.json({
+    available,
+    startsOn,
+    today,
+    plan: plan ? { enabled: plan.enabled, depositPercent: plan.depositPercent, instalments, missedRule: plan.missedRule, graceDays: plan.graceDays } : null,
+    /** Why exhibitors are not offered the plan although it is on, for example after the event moved. */
+    problem: plan?.enabled && instalments.length > 0
+      ? planDatesProblem({ ...plan, instalments }, startsOn) ?? (instalments.every((part) => part.dueOn <= today) ? "Every payment date has passed, so exhibitors now pay the full price at once." : null)
+      : null,
+    schedules: schedules.map(({ stall, participation, ...schedule }) => ({ ...stallScheduleView(schedule, today), stallCode: stall.code, companyName: participation.business.companyName })),
+  });
+});
+
+router.put("/:id/payment-plan", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = stallPlanInput.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  if (parsed.data.enabled) {
+    if (!(await stallPlansSwitchedOn())) return res.status(409).json({ error: "Payment plans are not switched on for ExhibitTix yet.", code: "PLANS_OFF" });
+    const dates = await planExhibition(existing.id);
+    const today = planToday(new Date(), dates.event?.timezone);
+    const problem = planDatesProblem(parsed.data, startsOnDay(dates)) ?? (parsed.data.instalments[0].dueOn <= today ? "The first payment date must be after today." : null);
+    if (problem) return res.status(400).json({ error: problem });
+  }
+  const plan = await prisma.stallPaymentPlan.upsert({ where: { exhibitionId: existing.id }, create: { exhibitionId: existing.id, ...parsed.data }, update: parsed.data });
+  await logAudit({ actorUserId: req.user!.id, action: "stall_payment_plan.saved", entityType: "Exhibition", entityId: existing.id, metadata: { organizerId: existing.organizerId, ...parsed.data } });
+  res.json({ plan: { ...parsed.data, exhibitionId: plan.exhibitionId } });
+});
+
+/** Gives one exhibitor another date for a part they have not paid. Reminders and extra days start again from it. */
+router.patch("/:id/payment-plans/:scheduleId/instalments/:instalmentId", exhibitionMutationRateLimit, async (req, res) => {
+  const existing = await loadWithPermission(req.params.id, req.user, "payment:manage");
+  if (!existing) return res.status(404).json({ error: "Exhibition not found" });
+  const parsed = z.object({ dueOn: stallPlanDate }).strict().safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { dueOn } = parsed.data;
+  const dates = await planExhibition(existing.id);
+  if (dueOn < planToday(new Date(), dates.event?.timezone)) return res.status(400).json({ error: "Choose today or a later date." });
+  const result = await prisma.$transaction(async (tx) => {
+    const part = await lockSchedule(tx, req.params.instalmentId);
+    const inside = part && part.scheduleId === req.params.scheduleId && (await tx.stall.count({ where: { id: part.schedule.stallId, exhibitionId: existing.id } })) === 1;
+    if (!inside) return { status: 404, error: "Payment not found" };
+    if (part.status !== "DUE" || part.schedule.status !== "ACTIVE") return { status: 409, error: "Only a payment that is still due can get another date." };
+    const problem = planDatesProblem({ instalments: [{ percent: 1, dueOn }], missedRule: part.schedule.missedRule, graceDays: part.schedule.graceDays }, startsOnDay(dates));
+    if (problem) return { status: 400, error: problem };
+    const next = await tx.stallInstalment.findFirst({ where: { scheduleId: part.scheduleId, number: part.number + 1 }, select: { dueOn: true } });
+    if (next && dayKey(next.dueOn) <= dueOn) return { status: 400, error: "Choose a date before the next payment's date." };
+    await tx.stallInstalment.update({ where: { id: part.id }, data: { dueOn: new Date(`${dueOn}T00:00:00Z`), missedNoticeAt: null } });
+    return { before: dayKey(part.dueOn), participationId: part.schedule.participationId };
+  });
+  if ("error" in result) return res.status(result.status!).json({ error: result.error });
+  await logAudit({ actorUserId: req.user!.id, action: "stall_payment_plan.date_moved", entityType: "ExhibitionExhibitor", entityId: result.participationId!, metadata: { exhibitionId: existing.id, instalmentId: req.params.instalmentId, from: result.before!, to: dueOn } });
+  res.json({ dueOn });
 });
 
 // -------- Optional exhibitor booking add-ons (EXH-03A) --------

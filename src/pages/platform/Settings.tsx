@@ -254,6 +254,13 @@ export default function PlatformSettings() {
                 </div>
                 <Switch checked={form.requireEventReview} onCheckedChange={(v) => set("requireEventReview", v)} aria-label="Review first events before they go live" />
               </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium">Let organizers offer stall payment plans</p>
+                  <p className="text-xs text-muted-foreground">{form.stallPaymentPlansEnabled ? "On: an organizer can take a deposit and the rest on later dates." : "Off: stalls are paid in one go. Plans that already started carry on."} Ask your CA or lawyer before you switch this on.</p>
+                </div>
+                <Switch checked={form.stallPaymentPlansEnabled} onCheckedChange={(v) => set("stallPaymentPlansEnabled", v)} aria-label="Let organizers offer stall payment plans" />
+              </div>
             </div>
           )}
 

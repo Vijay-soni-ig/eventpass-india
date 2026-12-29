@@ -296,8 +296,8 @@ async function resolveCancelledEventAttendee(
   return user ? [{ userId: user.id, channels: ["IN_APP", "EMAIL"] }] : [];
 }
 
-// Event cancellation: everyone who manages the exhibitor business (owner and admins).
-async function resolveCancelledEventExhibitor(
+// Money and cancellations: everyone who manages the exhibitor business (owner and admins), by email too.
+async function resolveExhibitorByAppAndEmail(
   payload: Record<string, unknown>,
   participationId: string,
 ): Promise<ResolvedNotificationRecipient[]> {
@@ -461,7 +461,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   EVENT_FEEDBACK_DIGEST: { eventType: "EVENT_FEEDBACK_DIGEST", resolveRecipients: resolveEventModerationRecipients },
   EVENT_FEEDBACK_REMOVED: { eventType: "EVENT_FEEDBACK_REMOVED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_FEEDBACK_REPLY: { eventType: "EVENT_FEEDBACK_REPLY", resolveRecipients: resolveFeedbackAuthorRecipient },
-  EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
+  EVENT_CANCELLED_EXHIBITOR: { eventType: "EVENT_CANCELLED_EXHIBITOR", resolveRecipients: resolveExhibitorByAppAndEmail },
   REFUND_REQUESTED: { eventType: "REFUND_REQUESTED", resolveRecipients: resolveRefundRequestedRecipients },
   PAYMENT_DISPUTE_OPENED: { eventType: "PAYMENT_DISPUTE_OPENED", resolveRecipients: resolveRefundRequestedRecipients },
   EVENT_ORGANIZER_MESSAGE: { eventType: "EVENT_ORGANIZER_MESSAGE", resolveRecipients: resolveCancelledEventAttendee },
@@ -472,6 +472,11 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   ORGANIZER_NUDGE_PUBLISH: { eventType: "ORGANIZER_NUDGE_PUBLISH", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_PENDING_REMINDER: { eventType: "ORGANIZER_PENDING_REMINDER", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_STALL_PAID: { eventType: "ORGANIZER_STALL_PAID", resolveRecipients: teamWith("payment:view") },
+  ORGANIZER_STALL_PLAN_MISSED: { eventType: "ORGANIZER_STALL_PLAN_MISSED", resolveRecipients: teamWith("payment:view") },
+  ORGANIZER_STALL_PLAN_RELEASED: { eventType: "ORGANIZER_STALL_PLAN_RELEASED", resolveRecipients: teamWith("payment:view") },
+  STALL_INSTALMENT_REMINDER: { eventType: "STALL_INSTALMENT_REMINDER", resolveRecipients: resolveExhibitorByAppAndEmail },
+  STALL_INSTALMENT_PAID: { eventType: "STALL_INSTALMENT_PAID", resolveRecipients: resolveExhibitorByAppAndEmail },
+  STALL_PLAN_RELEASED: { eventType: "STALL_PLAN_RELEASED", resolveRecipients: resolveExhibitorByAppAndEmail },
   ORGANIZER_TICKET_SOLD: { eventType: "ORGANIZER_TICKET_SOLD", resolveRecipients: teamWith("payment:view") },
   ORGANIZER_TICKETS_LOW: { eventType: "ORGANIZER_TICKETS_LOW", resolveRecipients: teamWith("ticketType:manage") },
   ORGANIZER_STALLS_LOW: { eventType: "ORGANIZER_STALLS_LOW", resolveRecipients: teamWith("stall:manage") },
@@ -493,7 +498,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   PAYOUT_DECLINED: { eventType: "PAYOUT_DECLINED", resolveRecipients: resolvePayoutRecipients },
   REFUND_REQUEST_DECIDED: { eventType: "REFUND_REQUEST_DECIDED", resolveRecipients: resolveCancelledEventAttendee },
   EVENT_SCHEDULE_CHANGED_ATTENDEE: { eventType: "EVENT_SCHEDULE_CHANGED_ATTENDEE", resolveRecipients: resolveCancelledEventAttendee },
-  EVENT_SCHEDULE_CHANGED_EXHIBITOR: { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", resolveRecipients: resolveCancelledEventExhibitor },
+  EVENT_SCHEDULE_CHANGED_EXHIBITOR: { eventType: "EVENT_SCHEDULE_CHANGED_EXHIBITOR", resolveRecipients: resolveExhibitorByAppAndEmail },
 };
 
 export function getNotificationEvent(eventType: string): NotificationEventDefinition | null {

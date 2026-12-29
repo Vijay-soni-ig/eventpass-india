@@ -13,6 +13,7 @@ import { applyAddOnOutcome } from "./addOnSettlement";
 import { applyBannerPaymentOutcome } from "./bannerSettlement";
 import { applyFeaturedPaymentOutcome } from "./featuredSettlement";
 import { postSaleCredit } from "./organizerLedger";
+import { settleStallInstalment, startStallSchedule } from "./stallPaymentPlans";
 import { reservedAtWithGrace } from "./stallReservationExpiry";
 
 /** Provider of a payment with nothing to pay: it never reaches a gateway. */
@@ -174,7 +175,7 @@ async function applyPaymentOutcomeInner(
     await tx.$queryRaw<Array<{ id: string }>>`SELECT "id" FROM "payments" WHERE "id" = ${paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUnique({
       where: { id: paymentId },
-      include: { eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true } }, planPurchase: true, addOnPurchase: true, homepageBanner: true, featuredListing: true },
+      include: { eventTicketOrder: { include: { reservations: { select: { id: true }, orderBy: { id: "asc" } } } }, stallBooking: { include: { exhibitionExhibitor: true, instalment: { include: { schedule: { select: { status: true } } } } } }, planPurchase: true, addOnPurchase: true, homepageBanner: true, featuredListing: true },
     });
     if (!payment) return { applied: false as const, reason: "PAYMENT_NOT_FOUND" as const };
 
@@ -314,7 +315,19 @@ async function applyPaymentOutcomeInner(
         data: { paymentStatus: nextStatus === "cancelled" ? "cancelled" : nextStatus },
       });
 
-      if (nextStatus === "paid") {
+      const { instalment } = booking;
+      if (instalment && instalment.number > 0) {
+        // A later part of a payment plan: the stall is theirs already, so nothing but the part itself changes.
+        if (nextStatus === "paid") {
+          const refuse = await settleStallInstalment(tx, booking, instalment.id, payment.id);
+          if (refuse) {
+            requiresRefund = true;
+            refundReason = refuse;
+          } else {
+            await enqueueStallPaidAlert(tx, booking.exhibitionExhibitorId!, payment.id);
+          }
+        }
+      } else if (nextStatus === "paid") {
         // A captured payment may arrive after this reservation was released
         // or reassigned. Serialize against every inventory writer and confirm
         // this exact booking still owns the reserved stall before marking it sold.
@@ -324,7 +337,7 @@ async function applyPaymentOutcomeInner(
         );
         const lockedStall = lockedStalls[0];
         const ownsReservation = Boolean(lockedStall && lockedStall.status === "reserved" &&
-          lockedStall.exhibitionExhibitorId === booking.exhibitionExhibitorId);
+          lockedStall.exhibitionExhibitorId === booking.exhibitionExhibitorId && (!instalment || instalment.schedule.status === "PENDING"));
         if (!ownsReservation) {
           requiresRefund = true;
           refundReason = "Captured exhibitor payment arrived after its stall reservation was released or reassigned";
@@ -345,7 +358,8 @@ async function applyPaymentOutcomeInner(
               requiresRefund = true;
               refundReason = "Captured exhibitor payment no longer matches a payment-pending participation";
             } else {
-              await enqueueStallBookingConfirmed(tx, booking.exhibitionExhibitorId, payment.id, null);
+              const next = instalment ? await startStallSchedule(tx, instalment, payment.id) : "";
+              await enqueueStallBookingConfirmed(tx, booking.exhibitionExhibitorId, payment.id, null, next);
               await enqueueStallPaidAlert(tx, booking.exhibitionExhibitorId, payment.id);
             }
           }

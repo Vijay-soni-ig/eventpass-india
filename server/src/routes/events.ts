@@ -1,3 +1,4 @@
+import { FIRST_STALL_BOOKING, LIVE_STALL_BOOKING } from "../lib/stallPaymentPlans";
 import { notifyScheduleChange } from "../lib/eventScheduleChange";
 import { isExhibitionCreationAllowed } from "../lib/platformPolicy";
 import { isOrganizerOnboardingIncomplete, ONBOARDING_REQUIRED_RESPONSE } from "../lib/onboarding";
@@ -255,7 +256,7 @@ router.get("/:id/summary", async (req, res) => {
       ? prisma.payment.aggregate({ where: { eventTicketOrder: { is: { eventId: event.id } } }, _sum: { refundedAmount: true } })
       : null,
     exhibitionId
-      ? prisma.stallBooking.count({ where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded"] } } })
+      ? prisma.stallBooking.count({ where: { exhibitionId, paymentStatus: { in: ["paid", "partially_refunded"] }, AND: [FIRST_STALL_BOOKING, LIVE_STALL_BOOKING] } })
       : 0,
   ]);
 

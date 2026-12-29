@@ -8,17 +8,18 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { EmptyState } from "@/components/ui/empty-state";
-import { useParticipationAddOns, type Participation, type ParticipationAddOn } from "@/hooks/exhibitor/useParticipations";
+import { useParticipationAddOns, useStallPlanOffer, type Participation, type ParticipationAddOn } from "@/hooks/exhibitor/useParticipations";
 import { cn } from "@/lib/utils";
 import { parseTerms } from "@/lib/eventTerms";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import type { Business, StallBooking } from "@/types/exhibitor";
 import { formatPlace } from "@/lib/place";
 import { formatMoney } from "@/lib/money";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { missedRuleForExhibitor, planDay, planPartName, type StallPlanOffer, type StallSchedule } from "@/lib/stallPlan";
 
 /** `order` is null when there is nothing to pay. */
-export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder | null }
+export interface BookingReview { booking: StallBooking; payment: Payment; order: PaymentOrder | null; /** Set when this payment is the deposit of a payment plan. */ plan?: StallSchedule | null }
 export type AddOnSelection = { addOnId: string; quantity: number };
 /** How preparing the booking went; a refused promo code comes back as its reason. */
 export type InitiateResult = { ok: boolean; promoError?: string };
@@ -67,6 +68,43 @@ function Row({ label, value, strong }: { label: string; value: React.ReactNode; 
   );
 }
 
+/** The later payments of a plan and what happens when one is missed. */
+function LaterPayments({ plan }: { plan: Pick<StallPlanOffer, "missedRule" | "graceDays" | "parts"> }) {
+  return (
+    <>
+      {plan.parts.filter((part) => part.number > 0).map((part) => (
+        <Row key={part.number} label={`${planPartName(part.number)}, by ${planDay(part.dueOn)}`} value={money(part.amount)} />
+      ))}
+      <p className="text-xs text-muted-foreground">{missedRuleForExhibitor(plan, plan.parts[0].amount)}</p>
+    </>
+  );
+}
+
+const PAY_CHOICE = "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 has-[[data-state=checked]]:border-primary has-[[data-state=checked]]:bg-primary/5";
+
+/** Pay it all now, or a deposit now and the rest on the organizer's dates. */
+function PayChoice({ offer, inParts, onChange, disabled }: { offer: StallPlanOffer; inParts: boolean; onChange: (inParts: boolean) => void; disabled: boolean }) {
+  return (
+    <section className="space-y-2">
+      <h3 id="pay-choice" className="text-sm font-semibold">How do you want to pay?</h3>
+      <RadioGroup aria-labelledby="pay-choice" value={inParts ? "parts" : "full"} onValueChange={(value) => onChange(value === "parts")} disabled={disabled}>
+        <label className={PAY_CHOICE}>
+          <RadioGroupItem value="full" className="mt-0.5" />
+          <span className="text-sm font-medium">Pay {formatMoney(offer.total)} now</span>
+        </label>
+        <label className={PAY_CHOICE}>
+          <RadioGroupItem value="parts" className="mt-0.5" />
+          <span className="min-w-0 flex-1 space-y-1 text-sm">
+            <span className="block font-medium">Pay {formatMoney(offer.parts[0].amount)} now, the rest later</span>
+            <span className="block text-xs text-muted-foreground">{offer.parts.length} payments, no interest.</span>
+          </span>
+        </label>
+      </RadioGroup>
+      {inParts && <div ref={(node) => node?.scrollIntoView({ block: "nearest" })} className="space-y-2 rounded-xl bg-muted/40 p-3"><LaterPayments plan={offer} /></div>}
+    </section>
+  );
+}
+
 interface Props {
   participation: Participation;
   business: Business | undefined;
@@ -79,7 +117,7 @@ interface Props {
   resuming: boolean;
   onClose: () => void;
   /** Resolves ok once the booking is prepared; otherwise the user may adjust add-ons or the promo code and retry. */
-  onInitiate: (selections: AddOnSelection[], promoCode?: string) => Promise<InitiateResult>;
+  onInitiate: (selections: AddOnSelection[], promoCode?: string, plan?: boolean) => Promise<InitiateResult>;
   onPay: () => void;
   /** Confirms a booking with nothing to pay. */
   onConfirmFree: () => void;
@@ -101,6 +139,7 @@ export function BookingWizard({ participation, business, contactName, review, in
   const [promoOpen, setPromoOpen] = useState(false);
   const [promoCode, setPromoCode] = useState("");
   const [promoError, setPromoError] = useState<string | null>(null);
+  const [inParts, setInParts] = useState(false);
   const step: 1 | 2 | 3 = resuming || review ? 3 : localStep;
   const free = !!review && Number(review.payment.amount) === 0;
   // The unpaid hold runs on the server's clock; once payment starts the hold no longer lapses this way.
@@ -121,6 +160,9 @@ export function BookingWizard({ participation, business, contactName, review, in
     [addOns, quantities],
   );
   const addOnTotal = addOns.reduce((sum, item) => sum + Number(item.price) * (quantities[item.id] ?? 0), 0);
+  const offer = useStallPlanOffer(participation.id, selections, step === 2 && !proceeded && !resuming).data ?? null;
+  const payInParts = inParts && offer !== null;
+  const plan = review?.plan ?? null;
   const exhibition = participation.exhibition;
   const terms = parseTerms(exhibition?.terms);
   const needsTerms = Boolean(exhibition?.terms);
@@ -191,13 +233,13 @@ export function BookingWizard({ participation, business, contactName, review, in
 
           {step === 2 && (
             <>
-              <p className="text-sm text-muted-foreground">Enhance your stall with optional extras. Final prices are verified when you continue.</p>
+              {addOns.length > 0 && <p className="text-sm text-muted-foreground">Add optional extras to your stall.</p>}
               {addOnsQuery.isLoading ? (
                 <LoadingState label="Loading available add-ons..." />
               ) : addOnsQuery.isError ? (
                 <ErrorState title="Couldn't load booking add-ons" description="Retry before continuing so the booking includes every available optional service." onRetry={() => void addOnsQuery.refetch()} />
               ) : addOns.length === 0 ? (
-                <EmptyState title="No optional add-ons available" description="You can continue with the stall booking without extras." />
+                <p className="text-sm text-muted-foreground">There are no extras to add for this event.</p>
               ) : (
                 <ul className="space-y-3">
                   {addOns.map((item) => {
@@ -225,7 +267,8 @@ export function BookingWizard({ participation, business, contactName, review, in
                   })}
                 </ul>
               )}
-              {promoOpen ? (
+              {offer && <PayChoice offer={offer} inParts={inParts} onChange={setInParts} disabled={initiating} />}
+              {payInParts ? null : promoOpen ? (
                 <div className="space-y-2">
                   <Label htmlFor="stall-promo-code">Promo code</Label>
                   <Input
@@ -260,7 +303,8 @@ export function BookingWizard({ participation, business, contactName, review, in
                   {(review.booking.addOnItems ?? []).map((item) => (
                     <Row key={item.id} label={`${item.name} × ${item.quantity}`} value={money(item.lineTotal)} />
                   ))}
-                  <div className="border-t border-border pt-2"><Row label="Subtotal" value={money(review.payment.baseAmount)} /></div>
+                  {plan && (review.booking.addOnItems ?? []).length > 0 && <div className="border-t border-border pt-2"><Row label="Stall and extras" value={money(plan.total)} /></div>}
+                  <div className="border-t border-border pt-2"><Row label={plan ? "Deposit" : "Subtotal"} value={money(review.payment.baseAmount)} /></div>
                   {Number(review.payment.platformFeeAmount ?? 0) > 0 && (
                     <Row label={`Platform fee${review.payment.feePaidBy === "organizer" ? " (paid by organizer)" : ""}`} value={money(review.payment.platformFeeAmount)} />
                   )}
@@ -269,11 +313,18 @@ export function BookingWizard({ participation, business, contactName, review, in
                   )}
                   {Number(review.payment.taxAmount ?? 0) > 0 && <Row label="Tax (GST)" value={money(review.payment.taxAmount)} />}
                   {Number(review.payment.discountAmount ?? 0) > 0 && <Row label="Discount" value={`−${money(review.payment.discountAmount)}`} />}
-                  <div className="border-t border-border pt-2"><Row strong label="Total" value={`${money(review.payment.amount)} ${review.payment.currency}`} /></div>
+                  <div className="border-t border-border pt-2"><Row strong label={plan ? "To pay now" : "Total"} value={`${money(review.payment.amount)} ${review.payment.currency}`} /></div>
                   {review.payment.processingFeePaidBy !== "buyer" && Number(review.payment.gatewayFeeAmount ?? 0) > 0 && (
                     <p className="text-xs text-muted-foreground">The organizer covers the payment processing fee.</p>
                   )}
                 </section>
+
+                {plan && (
+                  <section className="space-y-2 rounded-xl border border-border p-4">
+                    <h3 className="text-sm font-semibold">To pay later</h3>
+                    <LaterPayments plan={{ ...plan, parts: plan.instalments }} />
+                  </section>
+                )}
 
                 {!free && (
                   <section className="space-y-1 rounded-xl border border-border p-4">
@@ -302,7 +353,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                 )}
                 <p className="flex items-start gap-2 rounded-xl bg-success/10 p-3 text-xs text-success-ink">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-                  {free ? "There is nothing to pay. The stall is yours as soon as you confirm." : "Secure payment. Your booking is confirmed only after the payment is verified."}
+                  {free ? "There is nothing to pay. The stall is yours as soon as you confirm." : plan ? "Secure payment. The stall is yours once the deposit is verified. Your entry pass is ready when everything is paid." : "Secure payment. Your booking is confirmed only after the payment is verified."}
                 </p>
               </>
             )
@@ -312,8 +363,8 @@ export function BookingWizard({ participation, business, contactName, review, in
         <div className="space-y-2 border-t border-border bg-card px-5 py-4">
           {step === 2 && (
             <div className="flex items-baseline justify-between">
-              <span className="text-sm text-muted-foreground">Estimated total <span className="text-xs">(before tax)</span></span>
-              <span className="text-lg font-semibold">{money(stallPrice + addOnTotal)}</span>
+              <span className="text-sm text-muted-foreground">{payInParts ? "To pay now" : "Estimated total"} <span className="text-xs">(before tax)</span></span>
+              <span className="text-lg font-semibold">{money(payInParts ? offer.parts[0].amount : stallPrice + addOnTotal)}</span>
             </div>
           )}
           {step < 3 && holdExpired && (
@@ -328,7 +379,7 @@ export function BookingWizard({ participation, business, contactName, review, in
               onClick={() => {
                 setProceeded(true);
                 setPromoError(null);
-                void onInitiate(selections, promoCode.trim() || undefined).then((result) => {
+                void onInitiate(selections, promoCode.trim() || undefined, payInParts).then((result) => {
                   if (result.ok) return;
                   setProceeded(false);
                   if (result.promoError) setPromoError(result.promoError);
