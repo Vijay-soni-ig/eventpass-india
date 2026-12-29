@@ -3,6 +3,7 @@ import { useOutletContext } from "react-router-dom";
 import { PackagePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ExhibitionAddOnsDialog } from "@/components/organizer/stalls/ExhibitionAddOnsDialog";
+import { StallOpeningCard } from "@/components/organizer/stalls/StallOpeningCard";
 import { StallPaymentPlanCard } from "@/components/organizer/stalls/StallPaymentPlanCard";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
@@ -34,6 +35,7 @@ export default function Stalls() {
           <ExhibitionAddOnsDialog open={addOnsOpen} onOpenChange={setAddOnsOpen} exhibitionId={exhibition.id} exhibitionName={exhibition.name} />
         </div>
       )}
+      {canManageStalls && exhibition.eventId && hasOrganizerPermission(user?.roles, "event:update") && <StallOpeningCard eventId={exhibition.eventId} />}
       {canManageStalls && <StallPaymentPlanCard exhibitionId={exhibition.id} canMoveDates={hasOrganizerPermission(user?.roles, "payment:manage")} />}
       <OrganizerStalls exhibitionId={exhibition.id} />
     </div>

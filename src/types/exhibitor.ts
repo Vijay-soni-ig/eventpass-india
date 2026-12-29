@@ -178,6 +178,9 @@ export interface Exhibition {
   status: ExhibitionStatus;
   visibility: Visibility;
   refundPolicy: string | null;
+  /** Exhibitors can take a stall from this moment on; empty = as soon as they are approved. */
+  stallBookingOpensAt?: string | null;
+  timezone?: string | null;
   terms: string | null;
   createdAt: string;
   updatedAt: string;

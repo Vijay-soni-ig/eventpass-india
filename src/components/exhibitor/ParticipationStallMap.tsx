@@ -4,6 +4,8 @@ import { toast } from "sonner";
 import { useJoinWaitlist, useLeaveWaitlist, useParticipationFloorPlans, useParticipationWaitlist, type Participation } from "@/hooks/exhibitor/useParticipations";
 import { useReserveStall } from "@/hooks/exhibitor/useReserveStall";
 import type { BookingBlock } from "@/lib/exhibitorKyc";
+import { StallLineNotice } from "@/components/exhibitor/StallLineNotice";
+import { useStallLine } from "@/hooks/exhibitor/useStallLine";
 import { readOnlyReason } from "@/lib/stallMapAccess";
 import FloorPlanStallPicker from "@/components/exhibitor/FloorPlanStallPicker";
 import { ParticipationStallList } from "@/components/exhibitor/ParticipationStallList";
@@ -61,7 +63,8 @@ export function ParticipationStallMap({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [participation.id]);
 
-  const reason = readOnlyReason(participation, canManage, bookingBlock);
+  const stallLine = useStallLine(participation, canManage && !bookingBlock);
+  const reason = readOnlyReason(participation, canManage, bookingBlock) ?? stallLine.reason;
   const mineStallIds = (participation.stalls ?? []).map((stall) => stall.id);
   const held = participation.heldStalls ?? [];
   const exhibition = participation.exhibition;
@@ -103,6 +106,7 @@ export function ParticipationStallMap({
   return (
     <div className="space-y-3">
       {!inDialog && <BookingBlockedNotice block={bookingBlock} />}
+      {!inDialog && <StallLineNotice stallLine={stallLine} />}
       {held.length > 0 && !reason && (
         <div role="status" className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm">
           The organizer is holding {held.length === 1 ? "a stall" : `${held.length} stalls`} for you:{" "}

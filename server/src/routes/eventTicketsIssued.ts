@@ -10,6 +10,7 @@ import { ownHallRateLimit, ownSeatRateLimit, profileMutationRateLimit, ticketPdf
 import { renderTicketPdfForId } from "../lib/ticketPdfData";
 import { ticketShowsQr } from "../lib/eventDays";
 import { buildQrPayload, freshTicketQr, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { entryCodeOpensAt, entryCodeTimeText, listedCodeOpensAt } from "../lib/entryCode";
 import { ticketSeat } from "../lib/ticketSeat";
 import { emailProven, hiddenTicketCount, ownTickets, UNPROVEN_EMAIL_TICKET } from "../lib/unprovenEmail";
 import { changeSeats, SEAT_CHANGE_REFUSALS, seatChangeHall, SeatChangeError, seatChangeOffer } from "../lib/ticketSeatChange";
@@ -19,6 +20,8 @@ import { enqueueNotificationIntent } from "../lib/notificationOutboxService";
 
 const router = Router();
 router.use(requireAuth);
+
+const codeNotYet = (opensAt: Date) => ({ error: { code: "ENTRY_CODE_LATER", message: `Your QR code appears on ${entryCodeTimeText(opensAt)}.`, opensAt } });
 
 /** Every route about one ticket: see lib/unprovenEmail.ts. A ticket that is not theirs is answered by the route itself. */
 router.param("id", (req, res, next, id: string) => {
@@ -32,7 +35,7 @@ router.param("id", (req, res, next, id: string) => {
 router.get("/mine", async (req, res) => {
   // ?eventId= narrows the list to one event (the event page's "You're going" card).
   const eventId = typeof req.query.eventId === "string" && req.query.eventId.trim() ? req.query.eventId.trim() : null;
-  const tickets = await prisma.$queryRawUnsafe<Array<Record<string, unknown>>>(
+  const rows = await prisma.$queryRawUnsafe<Array<Record<string, unknown> & { codeTiming: { hours: number | null; startTime: string | null; counter: boolean }; status: string; visitDate: Date | null; eventStartDate: Date | null; timezone: string }>>(
     `SELECT t."id", t."event_id" AS "eventId", t."event_ticket_order_id" AS "orderId",
       t."event_ticket_type_id" AS "ticketTypeId", t."attendee_name" AS "attendeeName",
       t."attendee_email" AS "attendeeEmail", t."attendee_phone" AS "attendeePhone",
@@ -41,7 +44,9 @@ router.get("/mine", async (req, res) => {
       e."title" AS "eventTitle", e."startDate" AS "eventStartDate", e."endDate" AS "eventEndDate",
       e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl", e."timezone" AS "timezone",
       tt."name" AS "ticketTypeName", o."quantity" AS "orderQuantity", r."visitDate" AS "visitDate",
-      o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency"
+      o."totalAmount" AS "orderTotalAmount", o."currency" AS "currency",
+      jsonb_build_object('hours', e."entry_code_hours", 'startTime', e."startTime",
+        'counter', EXISTS (SELECT 1 FROM "event_counter_sales" s WHERE s."orderId" = o."id")) AS "codeTiming"
       FROM "event_tickets" t JOIN "events" e ON e."id" = t."event_id"
       JOIN "event_ticket_types" tt ON tt."id" = t."event_ticket_type_id"
       JOIN "event_ticket_orders" o ON o."id" = t."event_ticket_order_id"
@@ -55,6 +60,11 @@ router.get("/mine", async (req, res) => {
     eventId,
     emailProven(req.user!),
   );
+  const tickets = rows.map(({ codeTiming, ...ticket }) => ({
+    ...ticket,
+    // Set while the organizer keeps the QR code back until closer to the event.
+    entryCodeOpensAt: listedCodeOpensAt({ ...codeTiming, status: ticket.status, startDate: ticket.visitDate ?? ticket.eventStartDate, timezone: ticket.timezone }),
+  }));
   res.json({ tickets, hiddenUntilEmailConfirmed: await hiddenTicketCount(prisma, req.user!, eventId) });
 });
 
@@ -107,6 +117,7 @@ router.get("/:id", async (req, res) => {
   ticket.refundWindowOpen = window.open;
   // Whether this server can make wallet passes at all; the ticket page also needs a usable QR code to offer one.
   ticket.googleWalletAvailable = googleWalletConfigFromEnv() !== null;
+  ticket.entryCodeOpensAt = await entryCodeOpensAt(req.params.id);
   const offer = await seatChangeOffer(req.params.id, req.user!.id);
   ticket.seatChange = offer && { allowed: offer.allowed, message: offer.message, closesAt: offer.closesAt };
   res.json({ ticket });
@@ -309,6 +320,8 @@ router.get("/:id/qr", async (req, res) => {
   const ticket = rows[0];
   if (!ticket) return res.status(404).json({ error: "Ticket not found" });
   if (!ticketShowsQr(ticket.status, ticket.lastDay, new Date(), ticket.timezone)) return res.status(409).json({ error: "This ticket does not have a usable QR code" });
+  const opensAt = await entryCodeOpensAt(ticket.id);
+  if (opensAt) return res.status(409).json(codeNotYet(opensAt));
   const payload = buildQrPayload(ticket.id, ticket.ticketCode);
   const qrImage = await QRCode.toDataURL(payload, { errorCorrectionLevel: "M", margin: 1, width: 512 });
   res.json({ ticketId: ticket.id, ticketCode: ticket.ticketCode, payload, qrImage });
@@ -343,6 +356,8 @@ router.get("/:id/google-wallet", ticketPdfRateLimit, async (req, res) => {
   const firstDay = ticket.visitDate ?? ticket.startDate;
   const lastDay = ticket.visitDate ?? ticket.endDate ?? ticket.startDate;
   if (!ticketShowsQr(ticket.status, lastDay, new Date(), ticket.timezone)) return res.status(409).json({ error: "This ticket does not have a usable QR code" });
+  const opensAt = await entryCodeOpensAt(ticket.id);
+  if (opensAt) return res.status(409).json(codeNotYet(opensAt));
   const startsAt = eventStartInstant({ startDate: firstDay, startTime: ticket.startTime, timezone: ticket.timezone });
   const endsAt = eventStartInstant({ startDate: lastDay, startTime: ticket.endTime ?? "23:59", timezone: ticket.timezone });
   const url = googleWalletSaveUrl(config, {
@@ -368,6 +383,7 @@ router.get("/:id/google-wallet", ticketPdfRateLimit, async (req, res) => {
 router.get("/:id/pdf", ticketPdfRateLimit, async (req, res) => {
   const result = await renderTicketPdfForId(req.params.id, req.user!.id);
   if (!result) return res.status(404).json({ error: "Ticket not found" });
+  if (result.codeOpensAt) return res.status(409).json(codeNotYet(result.codeOpensAt));
   if (!result.pdf) return res.status(409).json({ error: "This ticket does not have a usable PDF" });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${result.fileName}"`);

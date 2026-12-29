@@ -10,6 +10,8 @@ export interface EventTicketRow {
   eventStartDate: string | null;
   eventEndDate: string | null;
   visitDate: string | null;
+  /** Set while the organizer keeps the QR code back until closer to the event. */
+  entryCodeOpensAt?: string | null;
   venue: string | null;
   city: string | null;
   coverImageUrl: string | null;
@@ -41,6 +43,8 @@ export interface MyTicket {
   reference: string;
   href: string;
   bucket: MyTicketBucket;
+  /** The QR code appears at this moment; null = it is there. */
+  codeOpensAt: string | null;
 }
 
 /** Badge colour and words for each status (StatusBadge keys). */
@@ -72,6 +76,7 @@ export function fromEventTicket(ticket: EventTicketRow, today: string): MyTicket
     id: ticket.id,
     eventId: ticket.eventId,
     title: ticket.eventTitle,
+    codeOpensAt: ticket.entryCodeOpensAt ?? null,
     date,
     lastDay,
     venue: ticket.venue,

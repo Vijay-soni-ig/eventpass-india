@@ -100,6 +100,8 @@ export interface PublicEventTicketsResponse {
   groupDiscounts?: GroupDiscountTier[];
   /** When the next ticket type goes on sale, while one is still ahead. */
   nextSaleStartsAt?: string | null;
+  /** Buyers go through a waiting line. It opens 30 minutes before the sale. */
+  ticketLine?: boolean;
 }
 function queryString(params: PublicEventParams) {
   const q = new URLSearchParams();

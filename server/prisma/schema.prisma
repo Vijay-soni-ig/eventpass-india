@@ -86,6 +86,7 @@ model User {
   expoPasses                         ExpoPassHolder[]                  @relation("ExpoPassHolder")
   expoPassInvites                    ExpoPassHolder[]                  @relation("ExpoPassInviter")
   expoPassRedemptions                ExpoPassRedemption[]
+  saleLinePlaces                     SaleLinePlace[]
   savedExhibitions                   SavedExhibition[]
   eventInterests                     EventInterest[]
   organizerGalleryMediaCreated       OrganizerGalleryMedia[]
@@ -2991,6 +2992,12 @@ model Event {
   transitInfo                 String?                           @map("transit_info")
   parkingInfo                 String?                           @map("parking_info")
   terms                       String?
+  /// Busy sale: visitors wait in a line and a limited number choose tickets at once (lib/saleLine.ts).
+  ticketLineEnabled           Boolean                           @default(false) @map("ticket_line_enabled")
+  /// Exhibitors can choose stalls from this moment, through the same kind of line. Null = as soon as they are approved.
+  stallBookingOpensAt         DateTime?                         @map("stall_booking_opens_at")
+  /// The QR code of a ticket is shown from this many hours before the event starts. Null = as soon as it is bought.
+  entryCodeHours              Int?                              @map("entry_code_hours")
   // Who pays the payment processing fee, set separately for visitor tickets
   // and exhibitor stall bookings. Applies to new orders only.
   ticketProcessingFeePaidBy   ProcessingFeePayer                @default(organizer)
@@ -3059,6 +3066,7 @@ model Event {
   counterSales     EventCounterSale[]
   expoListing      ExpoListing?
   expoPass         ExpoPass?
+  saleLinePlaces   SaleLinePlace[]
 
   @@index([organizerId])
   @@index([ownerId])
@@ -5247,4 +5255,34 @@ model ExpoPassRedemption {
   @@unique([offerId, userId])
   @@index([userId])
   @@map("expo_pass_redemptions")
+}
+
+enum SaleLineKind {
+  TICKETS
+  STALLS
+}
+
+/// A place in the waiting line of a busy sale. One per person (tickets) or per company (stalls), kept across refreshes.
+model SaleLinePlace {
+  id         String       @id @default(uuid())
+  eventId    String
+  event      Event        @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  kind       SaleLineKind
+  /// User id for tickets, exhibitor business id for stalls.
+  holderKey  String
+  userId     String
+  user       User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Lowest goes first: the time they joined, or a random number below the opening time for those who came before it.
+  sortKey    BigInt
+  lastSeenAt DateTime     @default(now())
+  admittedAt DateTime?
+  expiresAt  DateTime?
+  /// They took their tickets or stall, so the next person can come in.
+  finishedAt DateTime?
+  createdAt  DateTime     @default(now())
+
+  @@unique([eventId, kind, holderKey])
+  @@index([eventId, kind, admittedAt, sortKey])
+  @@index([userId])
+  @@map("sale_line_places")
 }

@@ -18,6 +18,9 @@ import { EMPTY_TICKET_FORM, readTicketForm, type TicketFormValues } from "@/lib/
 import { describeSaleWindow, isoToLocalInput } from "@/lib/eventTicketForm";
 import { formatCurrency } from "@/lib/utils";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
+import { BusySaleCard } from "@/components/organizer/BusySaleCard";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
 import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
 import { SaleAlertsWaitingNotice } from "@/components/organizer/SaleAlertsWaitingNotice";
@@ -26,6 +29,7 @@ const money = (amount: number) => formatCurrency(Math.round(amount * 100) / 100)
 
 export default function Tickets() {
   const { exhibition, canManageTickets } = useOutletContext<EventWorkspaceContext>();
+  const { user } = useAuth();
   const confirm = useConfirm();
   // Sold counts include older bookings and orders through the event checkout.
   const { data: salesData, isLoading: salesLoading, isError: salesError, refetch: refetchSales } = useOrganizerTicketTypes();
@@ -309,6 +313,7 @@ export default function Tickets() {
       {exhibition.eventId && ticketTypes.length > 0 && <EventCheckoutQuestions eventId={exhibition.eventId} canEdit={canManageTickets} />}
       {canManageTickets && exhibition.eventId && <EventPromoCodes eventId={exhibition.eventId} canEdit={canManageTickets} />}
       {canManageTickets && exhibition.eventId && <EventGroupDiscounts eventId={exhibition.eventId} canEdit={canManageTickets} />}
+      {canManageTickets && exhibition.eventId && ticketTypes.length > 0 && <BusySaleCard eventId={exhibition.eventId} canEdit={hasOrganizerPermission(user?.roles, "event:update")} />}
     </div>
   );
 }

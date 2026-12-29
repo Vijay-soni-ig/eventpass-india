@@ -253,6 +253,10 @@ export default function EventDetail() {
     tickets: ticketsQuery.data?.ticketTypes.map((ticket) => ({ soldOut: ticket.soldOut, lowStock: ticket.lowStock, buyable: !notOnSale(ticket) })),
     nextSaleStartsAt: ticketsQuery.data?.nextSaleStartsAt,
   });
+  const nextSale = ticketsQuery.data?.nextSaleStartsAt;
+  // Just before the start of a busy sale people can already line up on the ticket page.
+  const lineOpen = Boolean(ticketsQuery.data?.ticketLine && nextSale && Date.parse(nextSale) - Date.now() < 30 * 60_000);
+  const joinLine = (className: string, size?: "lg") => <Button className={className} size={size} asChild><Link to={`/event/${event.id}/tickets`}>Join the line</Link></Button>;
   const salesOpen = ticketsQuery.data?.nextSaleStartsAt ? saleOpensLabel(ticketsQuery.data.nextSaleStartsAt, event.timezone) : undefined;
   const chipLabel = stageChipLabel(stage, salesOpen);
   const myTicketsPath = myTickets.length === 1 ? `/my-tickets/event/${myTickets[0].id}` : "/my-tickets";
@@ -342,11 +346,11 @@ export default function EventDetail() {
               <div className="font-display text-2xl font-semibold" data-testid="event-from-price">{fromPrice}</div>
             </div>
             {stage === "soon"
-              ? <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" variant={myTickets.length > 0 ? "outline" : "default"} />
+              ? lineOpen ? joinLine("w-full") : <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" variant={myTickets.length > 0 ? "outline" : "default"} />
               : nothingToSee ? null
               : <Button className="w-full gap-2" variant={myTickets.length > 0 || (buyableTickets.length === 0 && !ticketsQuery.isLoading) ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
             {stage === "few" && <p className="text-xs font-medium text-warning-ink">Filling fast. Book soon.</p>}
-            {stage === "soon" && <p className="text-xs text-muted-foreground">One email, the moment tickets go on sale.</p>}
+            {stage === "soon" && <p className="text-xs text-muted-foreground">{lineOpen ? "Tickets go on sale soon. Everyone in the line before then gets a random place." : "One email, the moment tickets go on sale."}</p>}
           </div>)}
         {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Register</Link></Button>}
       </CardContent>
@@ -664,7 +668,7 @@ export default function EventDetail() {
                 <p className="text-xs text-muted-foreground">Sales open</p>
                 <p className="font-display text-lg font-semibold">{salesOpen}</p>
               </div>
-              <SaleAlertButton eventId={event.id} returnTo={canonicalPath} size="lg" className="flex-1" compact />
+              {lineOpen ? joinLine("flex-1", "lg") : <SaleAlertButton eventId={event.id} returnTo={canonicalPath} size="lg" className="flex-1" compact />}
             </div>
           ) : (
             <div className="flex items-center gap-3">

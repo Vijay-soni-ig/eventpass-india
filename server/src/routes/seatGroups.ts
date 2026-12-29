@@ -5,6 +5,7 @@ import { eventTicketReservationRateLimit, ownSeatRateLimit, seatStateRateLimit }
 import { EntitlementError, sendEntitlementError } from "../lib/entitlementService";
 import { SEAT_ERRORS } from "../lib/eventSeats";
 import { TICKET_HOLD_ERRORS } from "../lib/eventTicketHolds";
+import { SaleLineError } from "../lib/saleLine";
 import { endSeatGroup, MAX_GROUP_SEATS, mySeatGroups, seatGroupView, SeatGroupError, startSeatGroup } from "../lib/seatGroups";
 
 /** Booking with friends: seats kept together, a private link, and everyone pays for their own at the normal checkout. */
@@ -20,6 +21,7 @@ router.post("/", requireAuth, eventTicketReservationRateLimit, async (req, res) 
     return res.status(201).json({ token: group.token, expiresAt: group.expiresAt });
   } catch (error) {
     if (error instanceof SeatGroupError) return res.status(error.status).json({ error: { code: error.code, message: error.message, ...(error.token ? { token: error.token } : {}) } });
+    if (error instanceof SaleLineError) return res.status(error.status).json({ error: { code: error.code, message: error.message } });
     if (error instanceof EntitlementError) return sendEntitlementError(res, error);
     const code = error instanceof Error ? error.message : "UNKNOWN";
     if (SEAT_ERRORS[code]) return res.status(409).json({ error: { code, message: SEAT_ERRORS[code] } });

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Armchair, ArrowLeft, Calendar, CheckCircle2, Download, FileText, Mail, MailCheck, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
+import { Armchair, ArrowLeft, Calendar, CheckCircle2, Clock, Download, FileText, Mail, MailCheck, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -41,6 +41,8 @@ type TicketDetail = EventTicketRow & {
   startTime: string | null;
   endTime: string | null;
   checkedInAt: string | null;
+  /** Set while the organizer keeps the QR code back until closer to the event. */
+  entryCodeOpensAt?: string | null;
   /** Only for a ticket that still counts, and only on an online or hybrid event. */
   attendanceMode?: string;
   onlineJoinUrl?: string | null;
@@ -68,7 +70,7 @@ export default function EventTicketDetail() {
   const [savingToWallet, setSavingToWallet] = useState(false);
   const [emailing, setEmailing] = useState(false);
   const { data, isLoading, isError, error, refetch } = useQuery({ queryKey: ["event-ticket", ticketId], queryFn: () => api.get<{ ticket: TicketDetail }>("/api/event-tickets/" + ticketId), enabled: !!ticketId, retry: (failures, problem) => failures < 3 && !(problem instanceof ApiError && problem.status === 403) });
-  const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && !!data?.ticket && ticketShowsQr(fromEventTicket(data.ticket, todayInIndia())), retry: false });
+  const { data: qr, isLoading: isQrLoading, isError: isQrError, refetch: refetchQr } = useQuery({ queryKey: ["event-ticket-qr", ticketId], queryFn: () => api.get<QrResponse>("/api/event-tickets/" + ticketId + "/qr"), enabled: !!ticketId && !!data?.ticket && !data.ticket.entryCodeOpensAt && ticketShowsQr(fromEventTicket(data.ticket, todayInIndia())), retry: false });
   if (isLoading) return <><Header /><div className="container mx-auto max-w-2xl py-10"><Skeleton className="h-96 w-full" /></div><Footer /></>;
   if (error instanceof ApiError && error.body?.code === "EMAIL_NOT_CONFIRMED") return <><Header /><div className="container mx-auto max-w-2xl py-10"><EmptyState icon={MailCheck} title="Confirm your email to see this ticket" description="It was sent to your email address, so we first check that the address is yours." action={<Button onClick={startEmailConfirmation}>Confirm my email</Button>} /><div className="mt-4 text-center"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline md:min-h-0">Back to My tickets</Link></div></div><Footer /></>;
   if (isError || !data?.ticket) return <><Header /><div className="container mx-auto max-w-2xl py-10"><ErrorState title="Ticket unavailable" description="This ticket does not exist or is not available to you." onRetry={() => refetch()} /><div className="mt-4 text-center"><Link to="/my-tickets" className="inline-flex min-h-11 items-center text-sm text-primary hover:underline md:min-h-0">Back to My tickets</Link></div></div><Footer /></>;
@@ -94,7 +96,8 @@ export default function EventTicketDetail() {
   const duration = hoursBetween(start, end);
   const isActive = t.status === "ACTIVE";
   // A checked-in ticket keeps its code until the event is over: it gets back in on later days, and exhibitors scan it.
-  const showsQr = ticketShowsQr(row);
+  const codeOpensAt = t.entryCodeOpensAt ?? null;
+  const showsQr = ticketShowsQr(row) && !codeOpensAt;
   const checkedInAt = t.checkedInAt ? new Date(t.checkedInAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }) : null;
 
   const emailAgain = async () => {
@@ -181,13 +184,14 @@ export default function EventTicketDetail() {
 
       <div className="flex flex-col items-center px-6 pb-6 pt-6 text-center">
         <div className="relative">
-          <div className={"flex h-52 w-52 items-center justify-center overflow-hidden rounded-2xl border-2 border-foreground bg-white p-2 " + (showsQr ? "" : "opacity-50")}>
-            {!showsQr ? <QrCode className="h-20 w-20 text-muted-foreground" aria-hidden="true" /> : qr?.qrImage ? <img src={qr.qrImage} alt={"QR code for " + t.eventTitle + ", ticket " + t.ticketCode} className="h-full w-full object-contain" /> : isQrLoading ? <div role="status" className="px-4 text-sm text-muted-foreground">Loading QR code…</div> : <div className="flex flex-col items-center gap-3 px-4" role="alert"><p className="text-center text-sm text-muted-foreground">{isQrError ? "QR code couldn’t be loaded." : "QR code is unavailable."} Please try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void refetchQr()}>Retry QR code</Button></div>}
+          <div className={"flex h-52 w-52 items-center justify-center overflow-hidden rounded-2xl border-2 border-foreground bg-white p-2 " + (showsQr || codeOpensAt ? "" : "opacity-50")}>
+            {codeOpensAt ? <div className="px-4 text-center text-sm text-black"><Clock className="mx-auto mb-2 h-8 w-8" aria-hidden="true" />Your QR code appears here<span className="block font-semibold">{formatDateTime(codeOpensAt)}</span></div> : !showsQr ? <QrCode className="h-20 w-20 text-muted-foreground" aria-hidden="true" /> : qr?.qrImage ? <img src={qr.qrImage} alt={"QR code for " + t.eventTitle + ", ticket " + t.ticketCode} className="h-full w-full object-contain" /> : isQrLoading ? <div role="status" className="px-4 text-sm text-muted-foreground">Loading QR code…</div> : <div className="flex flex-col items-center gap-3 px-4" role="alert"><p className="text-center text-sm text-muted-foreground">{isQrError ? "QR code couldn’t be loaded." : "QR code is unavailable."} Please try again.</p><Button type="button" variant="outline" size="sm" onClick={() => void refetchQr()}>Retry QR code</Button></div>}
           </div>
           {t.status === "USED" && !showsQr && <div className="pointer-events-none absolute inset-0 flex items-center justify-center"><div className="-rotate-12 rounded-xl border-2 border-success-ink bg-card/95 px-4 py-2 text-success-ink"><p className="flex items-center gap-1.5 text-base font-bold uppercase tracking-wider"><CheckCircle2 className="h-5 w-5" aria-hidden="true" />Checked in</p>{checkedInAt && <p className="text-xs font-medium">{checkedInAt}</p>}</div></div>}
         </div>
         <p className="mt-3 font-mono text-base font-bold tracking-widest">{t.ticketCode}</p>
-        {isActive && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. Save it before you go in case the venue has no signal.</p>}
+        {codeOpensAt && <p className="mt-1 text-xs text-muted-foreground">Your ticket is confirmed. The organizer shows the codes close to the event, so nobody can sell a copy.</p>}
+        {isActive && !codeOpensAt && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. Save it before you go in case the venue has no signal.</p>}
         {t.status === "USED" && showsQr && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-success-ink"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />Checked in{checkedInAt ? ` at ${checkedInAt}` : ""}. Keep this code: exhibitors scan it, and a ticket for several days gets you back in each day.</p>}
         {t.status === "USED" && !showsQr && <p className="mt-1 text-xs text-muted-foreground">This ticket has been checked in. Welcome in.</p>}
         {(t.status === "CANCELLED" || t.status === "REFUNDED") && <p className="mt-1 text-xs text-muted-foreground">This ticket can no longer be used for entry.</p>}

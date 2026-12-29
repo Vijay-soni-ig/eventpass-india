@@ -1,5 +1,6 @@
 import { ticketSeat } from "./ticketSeat";
 import { prisma } from "./prisma";
+import { entryCodeOpensAt } from "./entryCode";
 import { ticketShowsQr } from "./eventDays";
 import { buildQrPayload } from "./eventTicketIssuance";
 import { renderEventTicketPdf, renderEventTicketsPdf, type TicketPdfInput } from "./ticketPdf";
@@ -96,10 +97,12 @@ export async function loadTicketPdfInput(ticketId: string, userId?: string, opti
   return { status: row.status, input, attendeeEmail: row.attendeeEmail, lastDay: row.visitDate ?? row.eventEndDate ?? row.eventStartDate, timezone: row.timezone };
 }
 
-export async function renderTicketPdfForId(ticketId: string, userId?: string): Promise<{ status: string; pdf: Buffer | null; fileName: string } | null> {
+export async function renderTicketPdfForId(ticketId: string, userId?: string): Promise<{ status: string; pdf: Buffer | null; fileName: string; codeOpensAt?: Date } | null> {
   const loaded = await loadTicketPdfInput(ticketId, userId);
   if (!loaded) return null;
   if (!ticketShowsQr(loaded.status, loaded.lastDay, new Date(), loaded.timezone)) return { status: loaded.status, pdf: null, fileName: "" };
+  const codeOpensAt = await entryCodeOpensAt(ticketId);
+  if (codeOpensAt) return { status: loaded.status, pdf: null, fileName: "", codeOpensAt };
   const safeTitle = loaded.input.eventTitle.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 50) || "event";
   return { status: loaded.status, pdf: await renderEventTicketPdf(loaded.input), fileName: `ticket-${safeTitle}-${loaded.input.ticketCode}.pdf` };
 }

@@ -1,8 +1,9 @@
 import { prisma } from "./prisma";
+import { entryCodeOpensAt } from "./entryCode";
 import { isUndeliverableEmail } from "./counterHolder";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 
-export type ResendResult = { ok: true } | { ok: false; reason: "not_found" | "not_active" | "event_over" | "no_email" | "throttled" };
+export type ResendResult = { ok: true } | { ok: false; reason: "not_found" | "not_active" | "event_over" | "no_email" | "code_later" | "throttled" };
 
 /**
  * Sends the ticket's PDF and QR to the account that holds it, again. It goes to the holder's own
@@ -30,6 +31,8 @@ export async function queueTicketResend(ticketId: string, scope: { holderUserId?
 
   if (isUndeliverableEmail(ticket.email)) return { ok: false, reason: "no_email" };
 
+  if (await entryCodeOpensAt(ticket.id, prisma, new Date(now))) return { ok: false, reason: "code_later" };
+
   const bucket = Math.floor(now / 3_600_000);
   const key = `event-tickets-resend:${ticket.id}:${bucket}`;
   const queued = await enqueueNotificationIntent({
@@ -56,5 +59,6 @@ export const RESEND_MESSAGES: Record<Exclude<ResendResult, { ok: true }>["reason
   not_active: "Only a ticket that hasn't been used, cancelled or refunded can be sent again.",
   event_over: "This event is over or cancelled, so its tickets can't be sent again.",
   no_email: "This ticket was sold at the counter without an email address, so there is nowhere to send it. Print it again from the counter.",
+  code_later: "The QR code of this ticket appears closer to the event. It can be emailed from then on.",
   throttled: "We already sent this ticket in the last hour. Check your inbox and spam folder, then try again later.",
 };

@@ -19,6 +19,7 @@ import { lockStallForUpdate, expireStallIfEligible, recordReservationExpiryAudit
 import { exhibitorParticipationMutationRateLimit, exhibitorStallReservationRateLimit, exhibitorPaymentMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { boothDesignSchema, boothDesignSelect, boothDesignView, eventIsOver } from "../lib/boothDesign";
+import { assertStallTurn, SaleLineError, takeTurn } from "../lib/saleLine";
 import { auditStallReleased, closeOpenStallPayment, endStallClaims, offerFreedStalls, stallBookingClosed, stallBookingClosedSelect } from "../lib/stallRelease";
 import { compareStallCodes } from "../lib/stallCodes";
 import { enqueueBoothDesignSubmitted, enqueueExhibitorApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
@@ -152,7 +153,7 @@ router.get("/", async (req, res) => {
                     category: { select: { name: true } },
                     coverImageUrl: true, venue: true, city: true,
                     startDate: true, endDate: true, status: true, visibility: true,
-                    refundPolicy: true, terms: true, timezone: true,
+                    refundPolicy: true, terms: true, timezone: true, stallBookingOpensAt: true,
                   },
                 },
               },
@@ -206,6 +207,7 @@ router.get("/", async (req, res) => {
         refundPolicy: event.refundPolicy,
         terms: event.terms,
         timezone: event.timezone,
+        stallBookingOpensAt: event.stallBookingOpensAt,
       },
     };
   });
@@ -494,6 +496,14 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     return res.status(403).json(bookingBlockedBody(reserveEligibility));
   }
 
+  let lineEventId: string | null;
+  try {
+    lineEventId = await assertStallTurn(participation.exhibitionId, participation.id, participation.exhibitorBusinessId, parsed.data.stallId);
+  } catch (error) {
+    if (error instanceof SaleLineError) return res.status(error.status).json({ error: error.message, code: error.code });
+    throw error;
+  }
+
   // A checkout that was started but not paid is closed first, and only when the gateway holds no money for it. Their
   // old stall stays reserved until the new one is theirs.
   if (participation.status === "payment_pending") {
@@ -561,6 +571,7 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
         data: { status: "reserved", exhibitionExhibitorId: participation.id, reservedAt: new Date(), heldForId: null, heldUntil: null, holdNote: null },
       });
       if (claimed.count === 0) throw new Error("STALL_UNAVAILABLE");
+      if (lineEventId) await takeTurn(tx, lineEventId, "STALLS", participation.exhibitorBusinessId, new Date());
 
       // A stall taken from the waitlist (or any other way) ends this exhibitor's place in its queue.
       await tx.stallWaitlistEntry.updateMany({
@@ -609,6 +620,7 @@ router.post("/:id/stall", exhibitorStallReservationRateLimit, async (req, res) =
     await offerFreedStalls(participation.exhibitionId);
     res.json({ participation: result.full });
   } catch (err) {
+    if (err instanceof SaleLineError) return res.status(err.status).json({ error: err.message, code: err.code });
     if (err instanceof Error && err.message === "STALL_NOT_FOUND") {
       return res.status(404).json({ error: "Stall not found" });
     }

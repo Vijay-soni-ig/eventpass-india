@@ -16,6 +16,7 @@ import { api } from "@/lib/apiClient";
 import { startEmailConfirmation } from "@/lib/emailConfirmation";
 import { MyRegistrations } from "@/components/registrations/MyRegistrations";
 import { MY_TICKET_BADGE, isForToday, sortMyTickets, ticketShowsQr, todayInIndia, type EventTicketRow, type MyTicket, type MyTicketBucket } from "@/lib/myTickets";
+import { formatDateTime } from "@/lib/dateFormat";
 import { formatPlace } from "@/lib/place";
 import { getPublicEventPath } from "@/lib/publicUrls";
 
@@ -47,7 +48,7 @@ function TicketQr({ ticket, large }: { ticket: MyTicket; large: boolean }) {
 
 function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today: boolean; /** Stops on the visitor's saved route for this event. */ routeStops?: number }) {
   const badge = MY_TICKET_BADGE[ticket.status];
-  const showQr = ticketShowsQr(ticket);
+  const showQr = ticketShowsQr(ticket) && !ticket.codeOpensAt;
   return (
     <Card className="overflow-hidden">
       <div className="flex flex-col sm:flex-row">
@@ -88,10 +89,10 @@ function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today:
           </div>
           {today && (
             <div className="mt-4 flex flex-col items-center gap-2 rounded-xl border border-border bg-muted/40 p-4">
-              <div className="flex h-48 w-48 items-center justify-center overflow-hidden rounded-lg bg-white p-2">
+              {ticket.codeOpensAt ? <p className="py-4 text-center text-sm">Your QR code appears here <span className="block font-semibold">{formatDateTime(ticket.codeOpensAt)}</span></p> : <div className="flex h-48 w-48 items-center justify-center overflow-hidden rounded-lg bg-white p-2">
                 <TicketQr ticket={ticket} large />
-              </div>
-              <p className="text-center text-xs text-muted-foreground">Show this QR code at the entrance{ticket.quantity > 1 ? ` for all ${ticket.quantity} tickets` : ""}.</p>
+              </div>}
+              {!ticket.codeOpensAt && <p className="text-center text-xs text-muted-foreground">Show this QR code at the entrance{ticket.quantity > 1 ? ` for all ${ticket.quantity} tickets` : ""}.</p>}
             </div>
           )}
           <div className="mt-4 flex items-center justify-between gap-3">
