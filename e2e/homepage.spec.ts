@@ -63,6 +63,8 @@ test.describe("Homepage positioning", () => {
     await expect(page.getByRole("link", { name: "Learn How It Works" })).toHaveAttribute("href", "/how-exhibitions-work");
     const band = page.locator("section", { has: page.getByRole("heading", { name: "Run an Event?" }) });
     await expect(band.getByRole("link", { name: "Create Your Exhibition" })).toHaveCount(0);
+    // The way to paid placements (homepage banner, featured listing) stays on the page.
+    await expect(band.getByRole("link", { name: "Promote your event" })).toHaveAttribute("href", "/organizer/promotions");
 
     const cta = page.getByRole("link", { name: "Explore for Organizers" });
     await expect(cta).toHaveAttribute("href", "/organizers");
