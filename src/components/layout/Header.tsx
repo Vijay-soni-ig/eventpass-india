@@ -63,7 +63,7 @@ const Header = () => {
 
   const togglePublicTheme = () => setPublicTheme(current => current === "light" ? "dark" : "light");
   const { city: selectedCity, setCity: setSelectedCity } = useCity();
-  const cityLabel = selectedCity ?? "All Cities";
+  const cityLabel = selectedCity ?? "All cities";
   const { user, signOut, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -115,8 +115,8 @@ const Header = () => {
       <div className="bg-foreground text-background/70 text-xs hidden md:block">
         <div className="container mx-auto flex items-center justify-between h-8 px-4">
           <div className="flex items-center gap-4">
-            <Link to="/help" className="hover:text-background transition-colors">Help Center</Link>
-            <Link to="/about" className="hover:text-background transition-colors">About Us</Link>
+            <Link to="/help" className="hover:text-background transition-colors">Help center</Link>
+            <Link to="/about" className="hover:text-background transition-colors">About us</Link>
           </div>
           <div className="flex items-center gap-4">
             <Link to="/pricing" className="hover:text-background transition-colors">Pricing</Link>
@@ -167,7 +167,7 @@ const Header = () => {
                     onClick={() => chooseCity(null)}
                     className={cn("flex items-center justify-between", selectedCity === null && "bg-primary/10 text-primary")}
                   >
-                    All Cities
+                    All cities
                     {selectedCity === null && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -189,7 +189,8 @@ const Header = () => {
             </div>
 
             {/* Search Bar - Desktop (prominent) */}
-            <form onSubmit={handleSearch} className="hidden md:block flex-1 max-w-lg mx-4">
+            {/* Left out on the home page, whose own large search is the first thing under the header. */}
+            <form onSubmit={handleSearch} className={cn("hidden flex-1 max-w-lg mx-4", location.pathname !== "/" && "md:block")}>
               <div className="relative">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                 <Input
@@ -205,7 +206,7 @@ const Header = () => {
             </form>
 
             {/* Desktop Navigation */}
-            <nav className="hidden lg:flex items-center gap-1 shrink-0">
+            <nav className={cn("hidden lg:flex items-center gap-1 shrink-0", location.pathname === "/" && "ml-auto")}>
               <Link
                 to="/events"
                 className={cn(
@@ -303,7 +304,7 @@ const Header = () => {
                     onClick={() => chooseCity(null)}
                     className={cn("flex items-center justify-between", selectedCity === null && "bg-primary/10 text-primary")}
                   >
-                    All Cities
+                    All cities
                     {selectedCity === null && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
@@ -396,7 +397,7 @@ const Header = () => {
                       className="py-2.5 px-3 rounded-lg hover:bg-muted text-destructive font-medium flex items-center gap-2 w-full text-left"
                     >
                       <LogOut className="w-4 h-4" />
-                      Sign Out
+                      Log out
                     </button>
                   </>
                 ) : (

@@ -1,5 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { formatShortDate } from "@/lib/dateFormat";
+import { daysToVisit, formatVisitDay } from "@/lib/eventDates";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
@@ -203,6 +204,10 @@ export default function EventTicketCheckout() {
   const checkoutUnavailable = Boolean(legacyExhibitionId && !data?.linkedEventCheckoutEnabled);
   const startDate = data?.event.startDate?.slice(0, 10);
   const endDate = data?.event.endDate?.slice(0, 10);
+  // A short event offers its days as buttons; a long one, or one without dates, a date field.
+  const visitDays = daysToVisit(startDate, endDate);
+  const onlyDay = linkedCheckoutEnabled && visitDays.length === 1 ? visitDays[0] : null;
+  useEffect(() => { if (onlyDay) setVisitDate(onlyDay); }, [onlyDay]);
   const visitDateValid = !linkedCheckoutEnabled || Boolean(
     visitDate && (!startDate || visitDate >= startDate) && (!endDate || visitDate <= endDate)
   );
@@ -477,8 +482,8 @@ export default function EventTicketCheckout() {
   if (data.ticketTypes.length === 0) return <div className="min-h-screen"><Header/><main className="container mx-auto py-20 px-4 text-center"><Ticket className="mx-auto h-12 w-12 text-muted-foreground mb-4"/><h1 className="text-2xl font-semibold">Tickets are not on sale</h1><p className="text-muted-foreground mt-2">There are no active ticket types available for this event.</p><Button asChild className="mt-6"><Link to={`/event/${data.event.id}`}>Back to event</Link></Button></main><Footer/></div>;
 
   return <div className="min-h-screen bg-muted/30"><Header/>
-    <main className="container mx-auto px-4 py-8">
-      <Link to={`/event/${data.event.id}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-6"><ArrowLeft className="h-4 w-4"/>Back to event</Link>
+    <main className={`container mx-auto px-4 pt-4 md:pt-8 ${step === "select" && basketLines.length > 0 ? "pb-28 lg:pb-8" : "pb-8"}`}>
+      <Link to={`/event/${data.event.id}`} className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground mb-2 md:mb-6"><ArrowLeft className="h-4 w-4"/>Back to event</Link>
       <div className="grid lg:grid-cols-3 gap-8">
         <div className="min-w-0 lg:col-span-2 space-y-6">
           <nav aria-label="Checkout progress">
@@ -533,7 +538,11 @@ export default function EventTicketCheckout() {
                       <button type="button" disabled={unavailable} onClick={() => chooseTicket(ticket)} className={`w-full rounded-xl p-4 text-left ${unavailable ? "cursor-not-allowed opacity-60" : ""}`}>
                         <div className="flex items-start justify-between gap-4">
                           <div><p id={`ticket-name-${ticket.id}`} className="font-semibold">{ticket.name}</p>{ticket.description && <p className="text-sm text-muted-foreground mt-1">{ticket.description}</p>}{ticket.accessZones && ticket.accessZones.length > 0 && <p className="text-sm text-muted-foreground mt-1">Works in: {ticket.accessZones.join(", ")}</p>}<p className="text-xs text-muted-foreground mt-2">{notOnSale ? "Paid tickets aren't on sale yet" : ticket.soldOut ? "Sold out" : `${ticket.remaining} available`}{ticket.lowStock && !unavailable && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}</p></div>
-                          <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
+                          <div className="shrink-0 text-right">
+                            <p className="text-lg font-bold whitespace-nowrap">{ticket.price === 0 || Number(ticket.price) === 0 ? "Free" : `₹${Number(ticket.price).toLocaleString("en-IN")}`}<ApproxPrice inr={Number(ticket.price)} /></p>
+                            {/* The whole card is the button; this shows that it is one. */}
+                            {count === 0 && !unavailable && <span aria-hidden="true" className="mt-2 inline-flex h-9 items-center gap-1.5 rounded-lg border border-primary px-3 text-sm font-medium text-primary"><Plus className="h-4 w-4" />Add</span>}
+                          </div>
                         </div>
                         <span className="sr-only">{unavailable ? "" : count > 0 ? `, ${count} in your order` : ", add to your order"}</span>
                       </button>
@@ -551,21 +560,25 @@ export default function EventTicketCheckout() {
                   })}
                 </div>
                 {basketLines.length === 0 && !checkoutUnavailable && <p className="text-sm text-muted-foreground">{registrationId ? "Choose your ticket to continue." : seatedTypes.length === data.ticketTypes.length ? "Choose your seats to continue." : "Choose one or more tickets to continue."}</p>}
-                {linkedCheckoutEnabled && <div className="rounded-xl border p-4 space-y-2">
-                  <Label htmlFor="visit-date">Visit date</Label>
-                  <Input
-                    id="visit-date"
-                    type="date"
-                    value={visitDate}
-                    min={data.event.startDate?.slice(0, 10) ?? undefined}
-                    max={data.event.endDate?.slice(0, 10) ?? undefined}
-                    onChange={(event) => setVisitDate(event.target.value)}
-                    aria-describedby="visit-date-help"
-                  />
-                  <p id="visit-date-help" className="text-xs text-muted-foreground">
-                    Choose a day within the Exhibition dates. Your selected date will appear on your ticket.
-                  </p>
-                </div>}
+                {linkedCheckoutEnabled && (visitDays.length === 1
+                  ? <p className="rounded-xl border p-4 text-sm"><span className="text-muted-foreground">Visit date</span><span className="ml-2 font-medium">{formatVisitDay(visitDays[0])}</span></p>
+                  : visitDays.length > 0
+                    ? <fieldset className="space-y-3 rounded-xl border p-4">
+                      <legend className="sr-only">Which day will you visit?</legend>
+                      <p aria-hidden="true" className="text-sm font-medium">Which day will you visit?</p>
+                      <div className="flex flex-wrap gap-2">
+                        {visitDays.map((day) => (
+                          <label key={day} className={`relative inline-flex min-h-11 cursor-pointer items-center rounded-lg border px-4 text-sm font-medium transition-colors focus-within:ring-2 focus-within:ring-ring focus-within:ring-offset-2 ${visitDate === day ? "border-primary bg-primary text-primary-foreground" : "border-border hover:bg-muted"}`}>
+                            <input type="radio" name="visit-date" value={day} checked={visitDate === day} onChange={() => setVisitDate(day)} className="sr-only" />
+                            {formatVisitDay(day)}
+                          </label>
+                        ))}
+                      </div>
+                    </fieldset>
+                    : <div className="space-y-2 rounded-xl border p-4">
+                      <Label htmlFor="visit-date">Which day will you visit?</Label>
+                      <Input id="visit-date" type="date" value={visitDate} min={startDate} max={endDate} onChange={(event) => setVisitDate(event.target.value)} />
+                    </div>)}
                 {groupTiers.length > 0 && (
                   <p className="rounded-lg border border-success/30 bg-success/5 p-3 text-sm" data-testid="group-discount-hint" aria-live="polite">
                     {nextTier
@@ -577,10 +590,9 @@ export default function EventTicketCheckout() {
                   </p>
                 )}
                 {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
-                {mobileTotal}
-                <Button className="w-full" size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
-                {basketLines.length > 0 && <div className="h-20 lg:hidden" aria-hidden="true" />}
-              </>}
+                {/* A phone has the total and Continue in the bar at the bottom as soon as something is chosen. */}
+                <Button className={basketLines.length > 0 ? "hidden w-full lg:inline-flex" : "w-full"} size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
+                              </>}
 
               {step === "select" && basketLines.length > 0 && (
                 <div role="region" aria-label="Your order" className="fixed inset-x-0 bottom-0 z-30 border-t bg-background/95 px-4 py-3 shadow-lg backdrop-blur lg:hidden">
@@ -589,7 +601,7 @@ export default function EventTicketCheckout() {
                       <p className="text-xs text-muted-foreground">{totalQuantity} ticket{totalQuantity === 1 ? "" : "s"}{lostSeats ? <span className="font-medium text-warning-ink"> · a seat was just taken</span> : ""}</p>
                       <p className="text-lg font-bold">{pricingReady ? (total <= 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}</p>
                     </div>
-                    <Button size="lg" onClick={beginCheckout} disabled={checkoutUnavailable || !visitDateValid || !pricingReady}>{pricingReady && total <= 0 ? "Review order" : "Review and pay"}</Button>
+                    <Button size="lg" onClick={beginCheckout} disabled={checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
                   </div>
                 </div>
               )}
@@ -631,13 +643,13 @@ export default function EventTicketCheckout() {
                 {total > 0 && directAvailable && !gatewayAvailable && <p className="rounded-lg border p-3 text-sm text-muted-foreground">You'll pay the organizer directly by UPI. Your tickets are issued once they confirm your payment.</p>}
                 <div className="rounded-lg border p-4 text-sm text-muted-foreground flex gap-3"><Clock className="h-4 w-4 mt-0.5 shrink-0"/>{total > 0 ? `We hold your tickets for ${holdMinutes} minutes once you continue to payment.` : "Your free tickets are reserved when you continue."}</div>
                 {user && mobileTotal}
-                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim()) || unanswered !== null || lostSeats !== null}>{submitting ? "Reserving…" : pricingReady && total <= 0 ? (totalQuantity > 1 ? "Get free tickets" : "Get free ticket") : "Continue to payment"}</Button>}</div>
+                <div className="flex gap-3"><Button variant="outline" onClick={handleBackToSelection} disabled={submitting || cancellingReservation}>{cancellingReservation ? "Releasing…" : "Back"}</Button>{user && <Button className="flex-1" onClick={createReservationAndOrder} disabled={submitting || !pricingReady || !attendee.name.trim() || !EMAIL_PATTERN.test(attendee.email.trim()) || unanswered !== null || lostSeats !== null}>{submitting ? "Holding your tickets…" : pricingReady && total <= 0 ? (totalQuantity > 1 ? "Get free tickets" : "Get free ticket") : "Continue to payment"}</Button>}</div>
               </>}
 
               {step === "payment" && directCheckout && <DirectUpiPayment orderId={confirmedOrderId} checkout={directCheckout} holdEnded={holdEnded} onStartAgain={() => { setHoldExpiresAt(null); handleBackToSelection(); }} onSubmitted={() => setHoldExpiresAt(null)} />}
               {step === "payment" && !directCheckout && <div className="py-6 text-center"><CreditCard className="mx-auto h-10 w-10 text-primary mb-3"/><h2 className="font-semibold text-lg">Complete payment</h2>
                 {holdEnded ? <div role="alert" className="mx-auto mt-3 max-w-sm rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm"><p className="font-medium">Your hold ended.</p><p className="mt-1 text-muted-foreground">Tickets may still be available. Start again to get new ones.</p><Button className="mt-3" onClick={() => { setDialogOpen(false); setHoldExpiresAt(null); handleBackToSelection(); }}>Start again</Button></div>
-                : <><p className="text-sm text-muted-foreground mt-1">Your reservation is held while the payment gateway is open.</p>{holdRemaining !== null && <p role="timer" aria-live="off" className={`mt-2 text-sm font-medium ${holdRemaining < 120000 ? "text-destructive" : "text-foreground"}`}>Held for {formatCountdown(holdRemaining)}{holdRemaining < 120000 ? " — finish soon" : ""}</p>}<Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></>}
+                : <><p className="text-sm text-muted-foreground mt-1">We are holding your tickets while you pay.</p>{holdRemaining !== null && <p role="timer" aria-live="off" className={`mt-2 text-sm font-medium ${holdRemaining < 120000 ? "text-destructive" : "text-foreground"}`}>Held for {formatCountdown(holdRemaining)}{holdRemaining < 120000 ? " — finish soon" : ""}</p>}<Button className="mt-5" onClick={() => setDialogOpen(true)}>Open payment</Button></>}
               </div>}
 
               {step === "confirmed" && group && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3 text-sm"><p>Your friends can see that this seat is taken.</p><Button asChild size="sm" variant="outline"><Link to={`/together/${group}`}>See your friends' seats</Link></Button></div>}
@@ -645,11 +657,11 @@ export default function EventTicketCheckout() {
             </CardContent>
           </Card>
         </div>
-        <aside><Card className="sticky top-24"><CardHeader><CardTitle as="h2">Order summary</CardTitle></CardHeader><CardContent className="space-y-4">
+        <aside className={basketLines.length === 0 ? "hidden lg:block" : undefined}><Card className="sticky top-24"><CardHeader><CardTitle as="h2">Order summary</CardTitle></CardHeader><CardContent className="space-y-4">
           {data.event.coverImageUrl && <img src={data.event.coverImageUrl} alt="" className="w-full h-32 rounded-lg object-cover"/>}
           <div className="space-y-2">
             {basketLines.length === 0
-              ? <p className="text-sm text-muted-foreground">No tickets chosen yet</p>
+              ? <p className="text-sm text-muted-foreground">Your tickets will show here.</p>
               : basketLines.map((line) => {
                 const lineTotal = Number(line.ticket.price) * line.quantity;
                 return <div key={line.ticket.id} className="space-y-1">
@@ -667,9 +679,9 @@ export default function EventTicketCheckout() {
             {pricingRequired && pricingQuery.isFetching && <p className="text-xs text-muted-foreground">Updating the current total…</p>}
             {pricingRequired && pricingQuery.isError && <Button variant="outline" size="sm" onClick={() => { void pricingQuery.refetch(); }}>Retry pricing</Button>}
           </div>
-          <div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}{pricingReady && <ApproxPrice inr={total} />}</span></div>
+          {basketLines.length > 0 && <><div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}{pricingReady && <ApproxPrice inr={total} />}</span></div>
           {linkedCheckoutEnabled && visitDate && <div className="rounded-lg bg-muted/50 p-3 text-sm"><span className="text-muted-foreground">Visit date</span><p className="font-medium">{formatShortDate(visitDate)}</p></div>}
-          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && !payingDirect && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Server-verified payment</p>}{step !== "confirmed" && <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? `Held for ${holdMinutes} minutes once you continue to payment` : "Reserved when you continue"}</p>}</div>
+          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && !payingDirect && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Secure payment</p>}{step !== "confirmed" && <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? `Held for ${holdMinutes} minutes once you continue to payment` : "Reserved when you continue"}</p>}</div></>}
         </CardContent></Card></aside>
       </div>
     </main>

@@ -1,6 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { MapPin } from "lucide-react";
+import { MapPin, X } from "lucide-react";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { SaveButton } from "@/components/SaveButton";
 import { getMinTicketPrice } from "@/components/ExhibitionCard";
@@ -13,8 +13,8 @@ interface EventPosterCardProps {
   /** A label the caller can stand behind (for example "Featured"); never made up per card. */
   tag?: string;
   onPrimaryClick?: () => void;
-  /** Extra controls under the card (for example "Not interested"). */
-  footer?: ReactNode;
+  /** For a suggestion the visitor may turn down: shows one small x on the picture. */
+  onHide?: () => void;
 }
 
 function dateLine(value: string | null): string {
@@ -28,7 +28,7 @@ function dateLine(value: string | null): string {
  * One event as a poster for a sideways row: a tall picture with the date on it, then the name, where, and the price.
  * The whole card is one link; the save button sits on top of the picture.
  */
-export function EventPosterCard({ exhibition, tag, onPrimaryClick, footer }: EventPosterCardProps) {
+export function EventPosterCard({ exhibition, tag, onPrimaryClick, onHide }: EventPosterCardProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const showImage = !!exhibition.coverImageUrl && !imgFailed;
   const path = getPublicDetailPath(exhibition);
@@ -73,8 +73,18 @@ export function EventPosterCard({ exhibition, tag, onPrimaryClick, footer }: Eve
           {price && <p className="mt-0.5 text-xs font-medium text-foreground">{price}</p>}
         </Link>
         {canSaveListing(exhibition) && <SaveButton exhibitionId={exhibition.id} returnTo={path} iconOnly />}
+        {onHide && (
+          <button
+            type="button"
+            onClick={onHide}
+            aria-label={`Not interested in ${exhibition.name}`}
+            title="Not interested"
+            className="absolute left-2 top-2 inline-flex h-8 w-8 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm transition-colors after:absolute after:-inset-1.5 hover:bg-background"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </button>
+        )}
       </div>
-      {footer}
     </li>
   );
 }

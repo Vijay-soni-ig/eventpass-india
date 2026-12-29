@@ -93,7 +93,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
         {filtered.length === 0 ? (
           <EmptyState icon={Store} title="No exhibitors match your search" />
         ) : (
-          <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className="grid gap-3 sm:grid-cols-2">
             {filtered.map((exhibitor) => {
               const name = exhibitor.business.companyName ?? "Unnamed exhibitor";
               const stalls = onFindStall ? exhibitor.stalls ?? [] : [];
@@ -120,13 +120,13 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
                     </div>
                   </div>
                   {(exhibitor.boothNumber || stalls.length > 0) && (
-                    <div className="mt-auto flex flex-wrap items-center justify-between gap-2">
-                      {exhibitor.boothNumber ? <Badge variant="secondary">Booth {exhibitor.boothNumber}</Badge> : <span />}
+                    <div className="mt-auto flex flex-wrap items-center gap-x-1">
+                      {exhibitor.boothNumber && <Badge variant="secondary" className="mr-1">Booth {exhibitor.boothNumber}</Badge>}
                       {routeStall && (
                         <Button
                           type="button"
                           variant="ghost"
-                          className="gap-1.5 px-2 text-primary hover:text-primary"
+                          className="gap-1.5 px-2 text-sm text-primary hover:text-primary"
                           aria-pressed={onRoute}
                           aria-label={`${routeText}, ${name}`}
                           disabled={routeFull}
@@ -141,7 +141,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
                           key={stall.id}
                           type="button"
                           variant="ghost"
-                          className="gap-1.5 px-2 text-primary hover:text-primary"
+                          className="gap-1.5 px-2 text-sm text-primary hover:text-primary"
                           onClick={() => onFindStall?.(stall.id)}
                           aria-label={`Find ${name} on the map${stall.code ? `, stall ${stall.code}` : ""}`}
                         >

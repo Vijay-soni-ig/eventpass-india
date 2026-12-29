@@ -18,10 +18,10 @@ const ForExhibitors = () => {
   const benefits = [
     { icon: Globe, title: "Reach more visitors", description: "Get discovered by visitors searching for exhibitions and events across India" },
     { icon: TrendingUp, title: "Boost sales", description: "Sell tickets and stall spaces online with secure payments" },
-    { icon: BarChart3, title: "Real-time analytics", description: "Track sales, visitor data, and revenue in your dashboard" },
-    { icon: Shield, title: "Secure platform", description: "Enterprise-grade security for all transactions" },
+    { icon: BarChart3, title: "See how you are doing", description: "Tickets, stalls and money in one dashboard" },
+    { icon: Shield, title: "Safe payments", description: "Every payment is checked before a ticket or stall is confirmed" },
     { icon: Zap, title: "Easy setup", description: "List your exhibition in minutes with our simple form" },
-    { icon: Headphones, title: "Dedicated support", description: "24/7 support team to help you succeed" },
+    { icon: Headphones, title: "Help when you need it", description: "Guides in the help center, and a support team you can write to" },
   ];
 
   return (
@@ -33,13 +33,13 @@ const ForExhibitors = () => {
       {/* Hero */}
       <MarketingHero size="large" eyebrow="For exhibitors and organizers" title="List your exhibition and reach more visitors" description={"Join our first founding organizers and exhibitors: sell tickets, manage bookings, and grow your audience with ExhibitTix."}>
           <div className="flex flex-wrap justify-center gap-4">
-            <Button asChild variant="accent" size="xl" className="gap-2">
+            <Button asChild variant="hero" size="xl" className="gap-2">
               <Link to={listExhibitionHref}>
                 <Building2 className="w-5 h-5" />
                 Create exhibition
               </Link>
             </Button>
-            <Button asChild variant="hero" size="xl">
+            <Button asChild variant="ghost" size="xl" className="text-on-brand hover:bg-primary-foreground/10 hover:text-on-brand">
               <Link to="/exhibitor-dashboard">
                 Exhibitor dashboard
               </Link>

@@ -193,8 +193,8 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
   return (
     <Tabs value={tab} onValueChange={setTab} className="w-full">
               <TabsList className="grid w-full grid-cols-2 mb-6">
-                <TabsTrigger value="login">Login</TabsTrigger>
-                <TabsTrigger value="signup">Sign Up</TabsTrigger>
+                <TabsTrigger value="login">Log in</TabsTrigger>
+                <TabsTrigger value="signup">Sign up</TabsTrigger>
               </TabsList>
 
               <TabsContent value="login">
@@ -253,7 +253,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
 
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                    Sign In
+                    Log in
                   </Button>
                 </form>
                 {googleClientId && (
@@ -267,7 +267,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
               <TabsContent value="signup">
                 <form onSubmit={signupForm.handleSubmit(handleSignup)} className="space-y-4">
                   <div className="space-y-2">
-                    <Label htmlFor="signup-name">Full Name</Label>
+                    <Label htmlFor="signup-name">Full name</Label>
                     <div className="relative">
                       <User className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
@@ -449,7 +449,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
 
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
-                    Create Account
+                    Create account
                   </Button>
                 </form>
                 {googleClientId && (

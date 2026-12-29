@@ -7,7 +7,7 @@ import { mapPublicEventToExhibition } from "@/hooks/usePublicExhibitions";
 interface EventsQueryRailProps {
   id: string;
   title: ReactNode;
-  subtitle: string;
+  subtitle?: string;
   /** The same filters the "See all" link opens, so the rail is a preview of that list. */
   params: Pick<PublicEventParams, "price" | "sort">;
   seeAllTo: string;

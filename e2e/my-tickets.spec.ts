@@ -10,7 +10,7 @@ test.describe("My Tickets", () => {
     await expect(page).toHaveURL(/\/auth\?redirect=%2Fmy-tickets$/);
     await expect(page.getByRole("heading", { name: "Welcome to ExhibitTix" })).toBeVisible();
 
-    await page.getByRole("tab", { name: "Sign Up" }).click();
+    await page.getByRole("tab", { name: "Sign up" }).click();
     await page.getByLabel("Full Name").fill("E2E Protected Route Visitor");
     await page.locator("#signup-email").fill(`e2e-protected-route-${Date.now()}@example.com`);
     await page.locator("#signup-password").fill(PASSWORD);
@@ -21,7 +21,7 @@ test.describe("My Tickets", () => {
 
     await expect(page).toHaveURL(/\/my-tickets(?:[?#].*)?$/);
     await expect(page.getByRole("heading", { name: "My Tickets" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Sign In" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Log in" })).toHaveCount(0);
 
     // A valid client session must survive a full page reload and resolve through /api/auth/me.
     await page.reload();

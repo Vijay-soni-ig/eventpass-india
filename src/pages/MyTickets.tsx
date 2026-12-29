@@ -53,21 +53,21 @@ function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today:
       <div className="flex flex-col sm:flex-row">
         {ticket.coverImageUrl && (
           <div className="shrink-0 sm:w-40">
-            <img src={ticket.coverImageUrl} alt="" aria-hidden="true" className="h-32 w-full object-cover sm:h-full" />
+            <img src={ticket.coverImageUrl} alt="" aria-hidden="true" className="h-24 w-full object-cover sm:h-full" />
           </div>
         )}
         <CardContent className="flex-1 p-5">
-          <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
+          <div className="flex justify-between gap-4 sm:items-start">
             <div className="min-w-0 flex-1">
               <div className="mb-2 flex flex-wrap items-center gap-2">
                 <StatusBadge status={badge.status} label={badge.label} />
                 {today && <StatusBadge status="live" label="Today" />}
               </div>
-              <h3 className="mb-1 truncate font-display text-lg font-semibold">{ticket.title}</h3>
+              <h3 className="mb-1 line-clamp-2 font-display text-lg font-semibold">{ticket.title}</h3>
               <div className="space-y-1 text-sm text-muted-foreground">
                 <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDay(ticket.date)}</p>
                 {(ticket.venue || ticket.city) && (
-                  <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{formatPlace(ticket.venue, ticket.city)}</span></p>
+                  <p className="flex items-center gap-2"><MapPin className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="line-clamp-2">{formatPlace(ticket.venue, ticket.city)}</span></p>
                 )}
                 <p className="flex items-center gap-2"><Ticket className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{ticket.ticketName}{ticket.quantity > 1 ? ` × ${ticket.quantity}` : ""}</p>
                 {routeStops > 0 && ticket.bucket === "upcoming" && (
@@ -81,7 +81,7 @@ function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today:
               </div>
             </div>
             {showQr && !today && (
-              <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-white">
+              <div className="hidden h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-dashed border-border bg-white sm:flex">
                 <TicketQr ticket={ticket} large={false} />
               </div>
             )}
@@ -96,7 +96,7 @@ function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today:
           )}
           <div className="mt-4 flex items-center justify-between gap-3">
             <span className="font-mono text-xs text-muted-foreground">Ref {ticket.reference}</span>
-            <Button asChild size="sm">
+            <Button asChild>
               <Link to={ticket.href} aria-label={`${showQr ? "Show ticket" : "View ticket"} for ${ticket.title}`}>{showQr ? "Show ticket" : "View ticket"}</Link>
             </Button>
           </div>

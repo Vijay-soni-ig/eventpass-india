@@ -220,7 +220,7 @@ test.describe("Full journey with new accounts", () => {
     await vis.goto(`/event/${eventId}/tickets`);
     await vis.getByRole("button", { name: /General Entry/ }).first().click();
     await expect(vis.getByText("Online ticket booking is not available")).toHaveCount(0);
-    await vis.getByLabel("Visit date").fill(isoDay(41));
+    await vis.locator(`input[name="visit-date"][value="${isoDay(41)}"]`).check({ force: true });
     await vis.getByRole("button", { name: "Continue", exact: true }).click();
     await vis.getByRole("button", { name: /^Get free ticket/ }).click();
     await expect(vis.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();

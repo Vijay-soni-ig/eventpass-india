@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Sparkles, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Sparkles } from "lucide-react";
 import { api } from "@/lib/apiClient";
 import { Rail } from "@/components/home/Rail";
+import { VisitorPersonalizationPreferences } from "@/components/home/VisitorPersonalizationPreferences";
 import { EventPosterCard } from "@/components/home/EventPosterCard";
 import { useCity } from "@/hooks/useCityContext";
 import { getPersonalizationSessionId, trackPersonalizationInteraction } from "@/hooks/usePersonalization";
@@ -43,10 +43,10 @@ export function RecommendedEventsSection() {
   if (loading || !data?.items?.length) return null;
 
   const heading = data.personalized ? "Events you may like" : data.city ? "Recommended events near " + data.city : "Recommended for you";
-  const subtitle = data.reason ? "Because of " + data.reason + "." : "Discover events selected from your interests and browsing context.";
+  const subtitle = data.reason ?? undefined;
 
-  const track = (event: Exhibition, position: number, type: "RECOMMENDATION_NOT_INTERESTED" | "RECOMMENDATION_DISMISS") => {
-    if (event.eventId) void trackPersonalizationInteraction({ eventId: event.eventId, type, metadata: { source: "recommendation", position: position + 1 } });
+  const hide = (event: Exhibition, position: number) => {
+    if (event.eventId) void trackPersonalizationInteraction({ eventId: event.eventId, type: "RECOMMENDATION_NOT_INTERESTED", metadata: { source: "recommendation", position: position + 1 } });
     setData((current) => (current ? { ...current, items: current.items.filter((item) => item.eventId !== event.eventId) } : current));
   };
 
@@ -59,7 +59,8 @@ export function RecommendedEventsSection() {
         </span>
       }
       subtitle={subtitle}
-      seeAllTo="/exhibitions"
+      seeAllTo="/events"
+      actions={<VisitorPersonalizationPreferences />}
     >
       {data.items.map((event, position) => (
         <EventPosterCard
@@ -68,16 +69,7 @@ export function RecommendedEventsSection() {
           onPrimaryClick={() => {
             if (event.eventId) void trackPersonalizationInteraction({ eventId: event.eventId, type: "CLICK", metadata: { source: "recommendation", position: position + 1 } });
           }}
-          footer={
-            <div className="mt-1 flex items-center justify-between">
-              <Button type="button" variant="ghost" size="sm" className="h-8 px-2 text-xs text-muted-foreground" aria-label={"Not interested in " + event.name} onClick={() => track(event, position, "RECOMMENDATION_NOT_INTERESTED")}>
-                Not interested
-              </Button>
-              <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" aria-label={"Dismiss " + event.name} onClick={() => track(event, position, "RECOMMENDATION_DISMISS")}>
-                <X className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </div>
-          }
+          onHide={() => hide(event, position)}
         />
       ))}
     </Rail>

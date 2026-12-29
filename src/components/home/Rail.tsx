@@ -55,22 +55,21 @@ export function Rail({ id, title, subtitle, seeAllTo, seeAllLabel = "See all", a
     "absolute top-[40%] z-10 hidden h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full border border-border bg-background text-foreground shadow-md transition-colors hover:bg-muted focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary md:flex";
 
   return (
-    <section className={cn("container mx-auto px-4 py-6 sm:py-8", className)} aria-labelledby={`${id}-heading`}>
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
-        <div className="min-w-0">
+    <section className={cn("container mx-auto px-4 py-5 sm:py-6", className)} aria-labelledby={`${id}-heading`}>
+      {/* On a phone the extra controls get a line of their own, which scrolls sideways instead of wrapping. */}
+      <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2 sm:mb-4">
+        <div className="min-w-0 flex-1">
           <h2 id={`${id}-heading`} className="font-display text-xl font-semibold sm:text-2xl">
             {title}
           </h2>
           {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
         </div>
-        <div className="flex items-center gap-3">
-          {actions}
-          {seeAllTo && (
-            <Link to={seeAllTo} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
+        {actions && <div className="order-last -mx-4 w-[calc(100%+2rem)] overflow-x-auto px-4 [scrollbar-width:none] empty:hidden sm:order-none sm:mx-0 sm:w-auto sm:px-0 [&::-webkit-scrollbar]:hidden">{actions}</div>}
+        {seeAllTo && (
+            <Link to={seeAllTo} className="inline-flex shrink-0 min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
               {seeAllLabel}
             </Link>
-          )}
-        </div>
+        )}
       </div>
 
       <div className="relative">

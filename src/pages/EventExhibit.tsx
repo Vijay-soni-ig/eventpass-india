@@ -128,7 +128,7 @@ export default function EventExhibit() {
             {canApply || application.applied ? <ExhibitorApplyCard application={application} title="Apply to exhibit" headingLevel="h2" /> : (
               <div className="rounded-2xl border bg-card p-5">
                 <h2 className="flex items-center gap-2 font-semibold"><Building2 className="h-4 w-4 text-primary" aria-hidden="true" />Exhibit with a business account</h2>
-                <p className="mt-2 text-sm text-muted-foreground">This account can't apply to exhibit. Sign in with your exhibitor account to apply.</p>
+                <p className="mt-2 text-sm text-muted-foreground">This account can't apply to exhibit. Log in with your exhibitor account to apply.</p>
                 <Button asChild variant="outline" className="mt-4 w-full"><Link to="/how-exhibitions-work">How exhibiting works</Link></Button>
               </div>
             )}

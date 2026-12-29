@@ -6,7 +6,7 @@ test.describe("Homepage positioning", () => {
   test("presents ExhibitTix as an events and exhibitions platform", async ({ page }) => {
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1, name: "ExhibitTix: find your next event in India" })).toBeAttached();
-    await expect(page.getByRole("heading", { name: "Featured events", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Most popular", exact: true })).toBeVisible();
     // One "how it works" section, not two overlapping ones.
     await expect(page.getByRole("heading", { name: "How it works", exact: true })).toHaveCount(1);
     for (const step of ["Find an event", "Book your ticket", "Scan and walk in"]) {
@@ -23,8 +23,10 @@ test.describe("Homepage positioning", () => {
     await expect(page.getByRole("heading", { name: "Free events", exact: true })).toHaveCount(0);
   });
 
-  test("the top of the page is a banner slider with pictures only, no search box or headline text", async ({ page }) => {
+  test("one search, first on the page, and under it a banner slider with pictures only", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByRole("searchbox")).toHaveCount(1);
+    await expect(page.locator("header").getByRole("textbox", { name: "Search all events" })).toBeHidden();
     const slider = page.getByRole("region", { name: "Featured events" }).first();
     await expect(slider).toBeVisible();
     await expect(slider.getByRole("searchbox")).toHaveCount(0);
@@ -37,7 +39,7 @@ test.describe("Homepage positioning", () => {
     const context = await browser.newContext({ colorScheme: "dark" });
     const page = await context.newPage();
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Featured events", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Most popular", exact: true })).toBeVisible();
     await expect(page.locator("html")).not.toHaveClass(/dark/);
     await context.close();
   });
@@ -71,7 +73,7 @@ test.describe("Homepage positioning", () => {
 
   test("offers a visible path to all events", async ({ page }) => {
     await page.goto("/");
-    const link = page.getByRole("link", { name: "Browse all events" });
+    const link = page.getByRole("link", { name: "See all" }).first();
     await expect(link).toBeVisible();
     await expect(link).toHaveAttribute("href", "/events");
     await link.click();

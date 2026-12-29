@@ -253,7 +253,7 @@ test.describe("Seat selling on the hall map", () => {
     const first = await signup(request, "bms-one", "visitor");
     await signIn(page, first.token);
     await page.goto(`/event/${eventId}/tickets`);
-    await expect(page.getByText("E2E Gold · Free")).toBeVisible();
+    await expect(page.getByText("E2E Gold", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "4 seats", exact: true }).click();
     await expect(page.getByText(/4 chosen/)).toBeVisible();
     await page.getByRole("button", { name: "Continue", exact: true }).click();
@@ -282,7 +282,7 @@ test.describe("Seat selling on the hall map", () => {
       await expect(bar).toBeVisible();
       await expect(bar.getByText("1 ticket", { exact: true })).toBeVisible();
       await expect(bar.getByText("Free")).toBeVisible();
-      await bar.getByRole("button", { name: "Review order" }).click();
+      await bar.getByRole("button", { name: "Continue" }).click();
       await expect(phone.getByRole("heading", { name: "Your details" })).toBeVisible();
     } finally {
       await context.close();

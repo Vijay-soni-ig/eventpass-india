@@ -28,7 +28,7 @@ const ResetPassword = () => {
     setError(null);
     try {
       await api.post("/api/auth/reset-password", { token, password: data.password });
-      toast.success(isNew ? "Password saved. Sign in to see your tickets." : "Password updated. Please sign in with your new password.");
+      toast.success(isNew ? "Password saved. Log in to see your tickets." : "Password updated. Please log in with your new password.");
       navigate("/auth", { replace: true });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "We couldn't reset your password. Please try again.");

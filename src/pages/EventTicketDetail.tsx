@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Armchair, ArrowLeft, Calendar, CalendarPlus, CheckCircle2, Download, FileText, MailCheck, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
+import { Armchair, ArrowLeft, Calendar, CheckCircle2, Download, FileText, Mail, MailCheck, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -12,7 +12,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, ApiError } from "@/lib/apiClient";
 import { startEmailConfirmation } from "@/lib/emailConfirmation";
-import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
+import { AddToCalendarMenu } from "@/components/tickets/AddToCalendarMenu";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, ticketShowsQr, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
 import { formatPlace } from "@/lib/place";
@@ -86,7 +86,6 @@ export default function EventTicketDetail() {
     endDate: t.visitDate ?? t.eventEndDate,
     url: `${window.location.origin}/my-tickets/event/${t.id}`,
   };
-  const googleUrl = googleCalendarUrl(calendarEvent);
   const isUpcoming = row.bucket === "upcoming";
 
   const start = clock(t.startTime);
@@ -148,12 +147,11 @@ export default function EventTicketDetail() {
     {/* The pass: a coloured header, the details, a tear line with notches, then the QR code. */}
     <article className="overflow-hidden rounded-3xl border border-border bg-card shadow-md">
       <div className="gradient-hero relative overflow-hidden px-6 pb-12 pt-6 text-on-brand">
-        <span aria-hidden="true" className="absolute -right-6 -top-8 h-32 w-32 rotate-12 bg-warning/90 [clip-path:polygon(0_0,100%_0,50%_100%)]" />
-        <span aria-hidden="true" className="absolute right-20 -top-4 h-14 w-14 -rotate-12 bg-white/20 [clip-path:polygon(0_0,100%_0,50%_100%)]" />
         <span aria-hidden="true" className="absolute -right-8 top-20 h-16 w-16 rotate-[30deg] bg-white/10 [clip-path:polygon(0_0,100%_0,50%_100%)]" />
         <div className="relative flex items-center justify-between gap-3">
           <span className="font-display text-sm font-semibold">ExhibitTix</span>
-          <StatusBadge status={badge.status} label={badge.label} />
+          {/* On its own light ground: the badge colours are made for one, not for the dark cover. */}
+          <span className="inline-flex rounded-full bg-card"><StatusBadge status={badge.status} label={badge.label} /></span>
         </div>
         <p className="relative mt-5 text-xs font-semibold uppercase tracking-wider text-on-brand/85">Entry pass · {t.ticketTypeName}</p>
         {t.seatLabel && <p className="relative mt-1 text-sm font-semibold text-on-brand">Seat: {t.seatLabel}</p>}
@@ -198,16 +196,15 @@ export default function EventTicketDetail() {
     <div className="mt-6 space-y-5">
       {t.seatLabel && (isActive || t.status === "USED") && <TicketSeatMap ticketId={t.id} />}
       {isUpcoming && (
-        <div className="flex flex-wrap gap-2 print:hidden">
-          {showsQr && t.onlineJoinUrl && <Button asChild><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
-          {showsQr && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}>{emailing ? "Sending…" : "Email me this ticket"}</Button>}
-          {showsQr && <Button type="button" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
-          {showsQr && t.googleWalletAvailable && <Button type="button" variant="outline" onClick={() => void saveToGoogleWallet()} disabled={savingToWallet}><Wallet className="mr-2 h-4 w-4" aria-hidden="true" />{savingToWallet ? "Opening Google Wallet…" : "Add to Google Wallet"}</Button>}
-          {t.seatChange?.allowed && <Button asChild variant="outline"><Link to={`/my-tickets/event/${t.id}/seat`}><Armchair className="mr-2 h-4 w-4" aria-hidden="true" />{t.seatLabel ? "Change my seat" : "Choose my seat"}</Link></Button>}
+        <div className="grid grid-cols-2 gap-2 print:hidden [&>*]:w-full [&>*]:px-2">
+          {showsQr && t.onlineJoinUrl && <Button asChild className="col-span-2"><a href={t.onlineJoinUrl} target="_blank" rel="noopener noreferrer"><Video className="mr-2 h-4 w-4" aria-hidden="true" />Join online</a></Button>}
+          {showsQr && <Button type="button" variant={t.onlineJoinUrl ? "outline" : "default"} className="col-span-2" onClick={() => void downloadPdf()} disabled={downloading}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{downloading ? "Preparing PDF…" : "Download PDF"}</Button>}
+          {showsQr && t.googleWalletAvailable && <Button type="button" variant="outline" className="col-span-2" onClick={() => void saveToGoogleWallet()} disabled={savingToWallet}><Wallet className="mr-2 h-4 w-4" aria-hidden="true" />{savingToWallet ? "Opening Google Wallet…" : "Add to Google Wallet"}</Button>}
+          {showsQr && <Button type="button" variant="outline" disabled={emailing} onClick={() => void emailAgain()}><Mail className="mr-2 h-4 w-4" aria-hidden="true" />{emailing ? "Sending…" : "Email ticket"}</Button>}
           {isActive && <TicketTransferDialog ticketId={t.id} eventTitle={t.eventTitle} />}
-          {calendarEvent.startDate && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
-          {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
-          {location && <Button asChild variant="ghost"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Get directions</a></Button>}
+          {t.seatChange?.allowed && <Button asChild variant="outline"><Link to={`/my-tickets/event/${t.id}/seat`}><Armchair className="mr-2 h-4 w-4" aria-hidden="true" />{t.seatLabel ? "Change my seat" : "Choose my seat"}</Link></Button>}
+          <AddToCalendarMenu event={calendarEvent} />
+          {location && <Button asChild variant="outline"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Get directions</a></Button>}
         </div>
       )}
 
