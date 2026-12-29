@@ -148,11 +148,14 @@ import eventMessagesRouter from "./routes/eventMessages";
 import emailUnsubscribeRouter from "./routes/emailUnsubscribe";
 import eventTicketWaitlistRouter from "./routes/eventTicketWaitlist";
 import eventSaleAlertsRouter from "./routes/eventSaleAlerts";
+import appVersionRouter from "./routes/appVersion";
 
 if (process.listenerCount("unhandledRejection") === 0) {
   process.on("unhandledRejection", (reason) => console.error("Unhandled promise rejection:", reason));
 }
 
+/** Where our own Android and iPhone apps say they come from. Nothing is let in by it: every request still needs the person's own token, and we set no cookies. */
+const APP_ORIGINS = ["https://localhost", "capacitor://localhost"];
 function getCorsOrigins(): string[] { return (process.env.CORS_ORIGINS ?? "").split(",").map((origin) => origin.trim()).filter(Boolean); }
 assertProductionStorageConfig();
 assertMalwareScanConfig();
@@ -160,7 +163,7 @@ if (process.env.NODE_ENV === "production" && getCorsOrigins().length === 0) thro
 export const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", process.env.TRUST_PROXY === "true" ? 1 : false);
-app.use(cors({ origin: (origin, callback) => { const allowedOrigins = getCorsOrigins(); if (!origin || allowedOrigins.length === 0) return callback(null, true); return callback(null, allowedOrigins.includes(origin)); }, methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Exhibitor-Business-Id", "X-Mock-Signature", "X-Razorpay-Signature"], credentials: false, maxAge: 600 }));
+app.use(cors({ origin: (origin, callback) => { const allowedOrigins = getCorsOrigins(); if (!origin || allowedOrigins.length === 0) return callback(null, true); return callback(null, allowedOrigins.includes(origin) || APP_ORIGINS.includes(origin)); }, methods: ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"], allowedHeaders: ["Content-Type", "Authorization", "Idempotency-Key", "X-Exhibitor-Business-Id", "X-Mock-Signature", "X-Razorpay-Signature"], credentials: false, maxAge: 600 }));
 app.use((_req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("X-Frame-Options", "DENY"); res.setHeader("Referrer-Policy", "no-referrer"); res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()"); res.setHeader("Content-Security-Policy", "default-src 'none'; frame-ancestors 'none'; base-uri 'none'"); if (process.env.NODE_ENV === "production") res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains"); next(); });
 app.use((req, res, next) => { const requestId = createRequestId(); const startedAt = process.hrtime.bigint(); res.setHeader("X-Request-Id", requestId); res.on("finish", () => { const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000; console.log(JSON.stringify({ event: "http_request_completed", requestId, method: req.method, path: loggedPath(req.path), status: res.statusCode, durationMs: Math.round(durationMs * 100) / 100 })); }); next(); });
 app.use("/api/webhooks/payments", express.raw({ type: "*/*", limit: "100kb" }), paymentWebhooksRouter);
@@ -171,7 +174,7 @@ app.use(express.json({ limit: "1mb" }));
 // health checks, authentication, and RBAC-protected platform administration available.
 app.use(enforcePlatformMaintenanceMode);
 if (!isS3Storage()) { app.use("/uploads/expo-record-photos", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads/exhibitor-documents", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads/participant-media-private", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads/participant-documents", (_req, res) => res.status(404).json({ error: "Not found" })); app.use("/uploads", express.static(path.join(__dirname, "..", "uploads"), { fallthrough: true, setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff") })); }
-app.use("/api/storage", storageRouter); app.get("/api/health", (_req, res) => res.json({ ok: true })); app.get("/api/health/ready", async (_req, res) => { try { await prisma.$queryRaw`SELECT 1`; const schemaChecks = await prisma.$queryRaw<Array<{ exhibitionHalls: number; floorPlanHallId: number; organizerOnboardingActivation: number; plansTable: number }>>`
+app.use("/api/storage", storageRouter); app.use("/api/app-version", appVersionRouter); app.get("/api/health", (_req, res) => res.json({ ok: true })); app.get("/api/health/ready", async (_req, res) => { try { await prisma.$queryRaw`SELECT 1`; const schemaChecks = await prisma.$queryRaw<Array<{ exhibitionHalls: number; floorPlanHallId: number; organizerOnboardingActivation: number; plansTable: number }>>`
       SELECT
         EXISTS (
           SELECT 1 FROM information_schema.tables

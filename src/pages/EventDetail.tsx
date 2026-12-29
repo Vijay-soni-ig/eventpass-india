@@ -1,4 +1,5 @@
 import { Fragment, lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
@@ -297,7 +298,7 @@ export default function EventDetail() {
 
   // This page's address without the stall or sign it may have been opened on: sharing and the calendar are about the event.
   const eventUrl = () => {
-    const url = new URL(window.location.href);
+    const url = new URL(window.location.pathname + window.location.search + window.location.hash, siteOrigin());
     url.searchParams.delete("stall");
     url.searchParams.delete("here");
     url.searchParams.delete("near");

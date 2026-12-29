@@ -143,7 +143,7 @@ export function usePublicEvents(params: PublicEventParams = {}, enabled = true) 
     retry: 1,
   });
 }
-interface PublicEventResponse { event: UniversalEventDetail; linkedExhibitionId: string | null; ended: boolean }
+export interface PublicEventResponse { event: UniversalEventDetail; linkedExhibitionId: string | null; ended: boolean }
 
 /** `offline`: with no connection, show the copy saved with the hall map (only for a page that says so). */
 export function usePublicEvent(id: string | undefined, enabled = true, offline = false) {

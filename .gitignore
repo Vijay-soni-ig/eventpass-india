@@ -43,3 +43,6 @@ server/.dev-webhook-secret
 
 # Real organizer plans used by tools/floorplan-eval (customer files, never commit)
 tools/floorplan-eval/plans/
+
+# The website built for the phone apps (npm run build:app), copied in on every app build
+mobile/www/

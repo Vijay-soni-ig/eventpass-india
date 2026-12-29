@@ -1,7 +1,7 @@
 import type { NextFunction, Request, Response } from "express";
 import { prisma } from "../lib/prisma";
 
-const BYPASS_PREFIXES = ["/api/health", "/api/auth", "/api/platform"];
+const BYPASS_PREFIXES = ["/api/health", "/api/auth", "/api/platform", "/api/app-version"];
 
 /**
  * Platform maintenance is an operational gate, not an authorization boundary.

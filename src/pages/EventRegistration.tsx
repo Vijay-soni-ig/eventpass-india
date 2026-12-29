@@ -1,4 +1,5 @@
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CheckCircle2, ArrowLeft, Users, Ticket, CalendarPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -93,7 +94,7 @@ export default function EventRegistration() {
       city: event.city,
       startDate: event.startDate,
       endDate: event.endDate,
-      url: `${window.location.origin}/event/${event.id}`,
+      url: `${siteOrigin()}/event/${event.id}`,
     };
     const googleUrl = googleCalendarUrl(calendarEvent);
     return <div className="min-h-screen bg-background"><Header/><main className="container mx-auto px-4 py-12">

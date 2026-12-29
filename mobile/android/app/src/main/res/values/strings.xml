@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">ExhibitTix</string>
+    <string name="title_activity_main">ExhibitTix</string>
+    <string name="package_name">com.exhibittix.app</string>
+    <string name="custom_url_scheme">com.exhibittix.app</string>
+</resources>

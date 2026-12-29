@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft, Check, Copy, X } from "lucide-react";
 import { toast } from "sonner";
@@ -32,7 +33,7 @@ export default function WebsiteEmbed({ eventId, title, hasStalls, onBack }: Prop
     onError: (error) => toast.error(error instanceof Error ? error.message : "Could not remove the website"),
   });
   const domains = websites.data?.domains ?? [];
-  const code = embedCode({ origin: window.location.origin, eventId, view, title });
+  const code = embedCode({ origin: siteOrigin(), eventId, view, title });
 
   const submit = (event: FormEvent) => {
     event.preventDefault();

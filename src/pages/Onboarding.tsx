@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowLeft, ArrowRight, Building2, Globe2, Image as ImageIcon, RefreshCw, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
@@ -80,7 +81,7 @@ function OrganizerOnboarding() {
   const requiredSteps = onboarding.steps.filter(s => s.required);
   const requiredComplete = requiredSteps.filter(s => s.completed).length;
   const progress = Math.round(((step+1)/STEPS.length)*100);
-  const pageUrl = form.slug ? window.location.origin + "/organizers/" + form.slug : "";
+  const pageUrl = form.slug ? siteOrigin() + "/organizers/" + form.slug : "";
   const go = (n:number) => {
     const safe = Math.max(0, Math.min(3, n));
     setStep(safe);

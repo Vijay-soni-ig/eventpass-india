@@ -1,0 +1,11 @@
+{
+  "extends": "../tsconfig.app.json",
+  "compilerOptions": {
+    "strictNullChecks": true,
+    "noImplicitAny": true,
+    "types": ["vite/client"],
+    "typeRoots": ["../node_modules/@types", "../node_modules"],
+    "paths": { "@/*": ["../src/*"] }
+  },
+  "include": ["web", "../src/vite-env.d.ts"]
+}

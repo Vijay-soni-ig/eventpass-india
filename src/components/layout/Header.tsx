@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
+import { inApp } from "@/lib/nativeApp";
 import { useAuth } from "@/hooks/useAuth";
 import { useCity } from "@/hooks/useCityContext";
 import { ProfileMenu } from "@/components/layout/ProfileMenu";
@@ -332,9 +333,9 @@ const Header = () => {
                 <Link to="/events" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   Events
                 </Link>
-                <Link to="/pricing" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
+                {!inApp && <Link to="/pricing" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   Pricing
-                </Link>
+                </Link>}
                 {/* UI-02A fix: this previously linked to `/exhibitions?view=cities`,
                     a query param ExhibitionListing.tsx never reads (its own
                     `view` state is an unrelated grid/list toggle) — a dead

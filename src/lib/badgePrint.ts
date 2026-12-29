@@ -1,4 +1,5 @@
 import { api } from "@/lib/apiClient";
+import { inApp } from "@/lib/nativeApp";
 
 export type BadgeFilter = "all" | "no" | "yes";
 export type BadgeLayout = "label" | "sheet";
@@ -24,6 +25,12 @@ export async function printBadgePdf(path: string) {
  */
 export function printPdf(blob: Blob) {
   const url = URL.createObjectURL(blob);
+  if (inApp) {
+    // The phone's share sheet, which has Print in it.
+    window.open(url, "_blank");
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    return;
+  }
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");
   frame.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0;";

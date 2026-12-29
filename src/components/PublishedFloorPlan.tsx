@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES, VISITOR_STALL_CLASSES } from "@/components/floorplan/stallStatusPalette";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Building2, Check, Clock, Download, MapPin, Milestone, Play, Radio, Share2, Square, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -221,7 +222,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
 
   const shareStall = async (stall: PublicStallSummary) => {
     if (!eventId) return;
-    const url = `${window.location.origin}${getStallPath(eventId, stall.id)}`;
+    const url = `${siteOrigin()}${getStallPath(eventId, stall.id)}`;
     const title = `${stall.exhibitor?.name ?? 'Stall'} · Stall ${stall.code ?? stall.id.slice(0, 6)}`;
     if (navigator.share) {
       // Rejects when the person closes the share sheet; nothing to do then.

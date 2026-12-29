@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, MapPin, Calendar, Navigation } from "lucide-react";
@@ -98,7 +99,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
     city: event.city,
     startDate: start,
     endDate: end,
-    url: `${window.location.origin}/event/${event.id}`,
+    url: `${siteOrigin()}/event/${event.id}`,
   };
   const stillIssuing = tickets.length === 0 && polls.current < MAX_POLLS;
 

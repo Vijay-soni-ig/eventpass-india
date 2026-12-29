@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { api, isUnreachable } from "@/lib/apiClient";
+import { answerSavedAt } from "@/lib/nativeApp";
 
 /**
  * The last hall map a visitor opened, kept on their device so it also opens in a hall with weak or no internet.
@@ -58,8 +59,12 @@ export const mapAnswers = {
 export async function getOrSaved<T>(path: string, onLate: (body: T) => void): Promise<T> {
   let settled = false;
   const fresh = api.get<T>(path).then((body) => {
-    received.set(path, { body, at: Date.now() });
-    fromSaved.delete(path);
+    // In the app an answer can come from the phone itself.
+    const savedAt = answerSavedAt(path);
+    if (savedAt === null) {
+      received.set(path, { body, at: Date.now() });
+      fromSaved.delete(path);
+    } else fromSaved.set(path, savedAt);
     notify();
     if (settled) onLate(body);
     return body;

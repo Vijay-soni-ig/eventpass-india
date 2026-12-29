@@ -25,6 +25,8 @@ const EventWorkspaceLayout = lazy(() => import("@/components/organizer/exhibitio
 const PlatformDashboardLayout = lazy(() => import("@/components/platform/layout/DashboardLayout").then((m) => ({ default: m.DashboardLayout })));
 import { RouteSeoDefaults } from "@/components/SeoHead";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { NotInApp } from "@/components/app/NotInApp";
+import { inApp } from "@/lib/nativeApp";
 import { ConfirmProvider } from "@/components/ui/confirm-dialog";
 
 const Index = lazy(() => import("./pages/Index"));
@@ -207,9 +209,11 @@ const StallShop = lazy(() => import("./pages/StallShop"));
 const StallOrder = lazy(() => import("./pages/StallOrder"));
 const StallOrders = lazy(() => import("./pages/exhibitor/stall-orders/StallOrders"));
 const BadgeDesk = lazy(() => import("./pages/BadgeDesk"));
+const AppShell = lazy(() => import("@/components/app/AppShell"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
-const queryClient = new QueryClient();
+// The app also asks while the phone has no internet: tickets and hall maps are answered from the phone itself.
+const queryClient = new QueryClient(inApp ? { defaultOptions: { queries: { networkMode: "always" }, mutations: { networkMode: "always" } } } : undefined);
 
 function RouteFallback() {
   return <div className="min-h-[40vh] flex items-center justify-center text-sm text-muted-foreground" role="status" aria-live="polite">Loading page…</div>;
@@ -252,10 +256,14 @@ const App = () => (
             <ScrollToTop />
             <OutsideBadgeDesk><EmailVerificationBanner /></OutsideBadgeDesk>
             <SourceCapture />
-            <OutsideBadgeDesk>
-              <InstallPrompt />
-              <CookieNotice />
-            </OutsideBadgeDesk>
+            {inApp ? (
+              <OutsideBadgeDesk><Suspense fallback={null}><AppShell /></Suspense></OutsideBadgeDesk>
+            ) : (
+              <OutsideBadgeDesk>
+                <InstallPrompt />
+                <CookieNotice />
+              </OutsideBadgeDesk>
+            )}
             <AnalyticsRouteGuard>
             <PageBoundary>
             <Suspense fallback={<RouteFallback />}>
@@ -311,7 +319,7 @@ const App = () => (
                 <Route path="/organizers" element={<Organizers />} />
                 <Route path="/find-organizers" element={<OrganizerDirectory />} />
                 <Route path="/organizer-demo" element={<OrganizerDemo />} />
-                <Route path="/pricing" element={<Pricing />} />
+                <Route path="/pricing" element={inApp ? <NotInApp what="Plans" /> : <Pricing />} />
 
                 {/* Printable invoice: guarded like the dashboard but rendered without its chrome so "Save as PDF" captures only the document. */}
                 <Route path="/organizer/plan/:organizerId/purchases/:purchaseId/invoice" element={<OrganizerRoute><PlanInvoicePage /></OrganizerRoute>} />
@@ -400,10 +408,10 @@ const App = () => (
                   <Route path="/organizer/team" element={<OrganizerTeam />} />
                   <Route path="/organizer/profile" element={<OrganizerPublicProfileSettings />} />
                   <Route path="/organizer/gallery" element={<OrganizerGallery />} />
-                  <Route path="/organizer/promotions" element={<OrganizerPromotions />} />
+                  <Route path="/organizer/promotions" element={inApp ? <NotInApp what="Featured places" /> : <OrganizerPromotions />} />
                   <Route path="/organizer/settings" element={<OrganizerSettings />} />
                   <Route path="/organizer/support" element={<CustomerSupport workspaceType="organizer" />} />
-                  <Route path="/organizer/plan" element={<OrganizerPlanManagement />} />
+                  <Route path="/organizer/plan" element={inApp ? <NotInApp what="Plans" /> : <OrganizerPlanManagement />} />
                 </Route>
 
                 <Route element={<PlatformRoute><PlatformDashboardLayout /></PlatformRoute>}>

@@ -99,6 +99,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/badge-desk | A self-service badge screen without a login: the secret in its link (kept as a hash, removable by the organizer) names one event; it only prints the badge of a valid ticket of that event whose QR code is scanned, once per ticket, and stops after the last day; rate-limited |
 | /api/organizer/badge-desks | The badge desks of one of the organizer's events (`scanner:use` to read, `event:update` to add or remove, under the organizer lock); the link is given once; rate-limited and audited |
 | /api/organizer/sale-line | How a busy sale of one of the organizer's events runs (`event:view` to read, `event:update` to change, read under the organizer lock); counts only, never who waits; rate-limited and audited |
+| /api/app-version | Public and read-only: the oldest phone app version this server accepts and the store link, both from server settings; no personal data |
 | /api/sale-line | The signed-in person's own place in a waiting line; a stall line only for a company they manage; the server gives the places and the ticket and stall routes check the turn themselves |
 | /api/expo-pass | The signed-in visitor's own pass, stamps and invite (own rows only); a stamp needs a checked-in ticket, a day of the event and the secret code on the stall's sign |
 | /api/saved-exhibitions | Visitor-owned saved state |

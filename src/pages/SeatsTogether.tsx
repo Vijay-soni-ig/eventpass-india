@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { Accessibility, ArrowLeft, Check, CheckCircle2, Clock, Copy, EyeOff, MessageCircle, Share2 } from "lucide-react";
@@ -58,7 +59,7 @@ export default function SeatsTogether() {
   const free = seats.filter((seat) => seat.state === "free");
   const mine = seats.filter((seat) => seat.mine && seat.state === "taken");
   const kept = new Map(seats.map((seat) => [seat.id, seat]));
-  const url = `${window.location.origin}/together/${token}`;
+  const url = `${siteOrigin()}/together/${token}`;
   const message = `Seats together for ${event.title}. Take yours before ${clock(group.expiresAt)}:`;
   const buy = (chosen: GroupSeat[]) => `/event/${event.id}/tickets?seats=${chosen.map((seat) => seat.id).join(",")}&group=${encodeURIComponent(token)}`;
   const total = free.reduce((sum, seat) => sum + seat.price, 0);

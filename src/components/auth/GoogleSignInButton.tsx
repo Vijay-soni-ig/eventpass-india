@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { inApp } from '@/lib/nativeApp';
 import { useGoogleClientId } from '@/hooks/useGoogleClientId';
 
 const GSI_SRC = 'https://accounts.google.com/gsi/client';
@@ -42,7 +43,7 @@ interface GoogleSignInButtonProps {
   text: 'signin_with' | 'signup_with';
 }
 
-/** Google's own "Sign in with Google" button. Renders nothing when Google sign-in is off or can't load. */
+/** Google's own "Sign in with Google" button. Renders nothing when Google sign-in is off or can't load, and in the app: Google refuses it there. */
 export function GoogleSignInButton({ onCredential, text }: GoogleSignInButtonProps) {
   const { data: clientId } = useGoogleClientId();
   const holder = useRef<HTMLDivElement>(null);
@@ -52,7 +53,7 @@ export function GoogleSignInButton({ onCredential, text }: GoogleSignInButtonPro
   handler.current = onCredential;
 
   useEffect(() => {
-    if (!clientId || !holder.current) return;
+    if (inApp || !clientId || !holder.current) return;
     let cancelled = false;
     const element = holder.current;
     loadGoogleScript()
@@ -83,7 +84,7 @@ export function GoogleSignInButton({ onCredential, text }: GoogleSignInButtonPro
     };
   }, [clientId, text]);
 
-  if (!clientId) return null;
+  if (!clientId || inApp) return null;
   // Collapsed (not display:none) until Google's button is drawn, so its width can still be measured.
   const className = ready ? 'flex min-h-11 w-full justify-center' : 'h-0 w-full overflow-hidden';
   return <div ref={holder} data-testid="google-sign-in" className={className} />;

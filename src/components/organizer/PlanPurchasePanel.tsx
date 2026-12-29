@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Link } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Copy, CreditCard, Gift, Link2, Share2, Sparkles } from "lucide-react";
@@ -212,7 +213,7 @@ function ReferralCard({ organizerId, referral, canManage, onChanged }: { organiz
 
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(inviteUrl(referral.code, window.location.origin));
+      await navigator.clipboard.writeText(inviteUrl(referral.code, siteOrigin()));
       toast.success("Invite link copied");
     } catch {
       toast.error("Could not copy the link.");
@@ -242,7 +243,7 @@ function ReferralCard({ organizerId, referral, canManage, onChanged }: { organiz
           <div className="flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="sm" onClick={copyLink}><Link2 className="mr-2 h-4 w-4" aria-hidden="true" />Copy invite link</Button>
             <Button asChild variant="outline" size="sm">
-              <a href={inviteWhatsAppUrl(referral.code, window.location.origin)} target="_blank" rel="noreferrer">
+              <a href={inviteWhatsAppUrl(referral.code, siteOrigin())} target="_blank" rel="noreferrer">
                 <Share2 className="mr-2 h-4 w-4" aria-hidden="true" />Share on WhatsApp<span className="sr-only"> (opens in a new tab)</span>
               </a>
             </Button>

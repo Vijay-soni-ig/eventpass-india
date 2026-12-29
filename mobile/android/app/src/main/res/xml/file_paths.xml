@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Only files a person chose to share or save, never the saved tickets; and photos taken for an upload. -->
+<paths xmlns:android="http://schemas.android.com/apk/res/android">
+    <cache-path name="shared" path="shared/" />
+    <external-files-path name="photos" path="Pictures/" />
+</paths>

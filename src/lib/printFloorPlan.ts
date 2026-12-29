@@ -1,3 +1,4 @@
+import { inApp, printHtml } from "@/lib/nativeApp";
 import { compareStallCodes } from "@/lib/stallCodes";
 
 /**
@@ -190,6 +191,7 @@ ${image}${elementSvg}${stallSvg}
  * the user to allow pop-ups).
  */
 export function startPrintWindow(): { print: (html: string) => void; close: () => void } | null {
+  if (inApp) return { print: printHtml, close: () => undefined };
   const win = window.open("", "_blank");
   if (!win) return null;
   return {

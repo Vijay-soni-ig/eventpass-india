@@ -1,4 +1,5 @@
 import { Copy, Check, Globe, Share2, Users, Building2, MessageCircle, PartyPopper } from "lucide-react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { lazy, Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -38,7 +39,7 @@ export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabl
   };
   const [onWebsite, setOnWebsite] = useState(false);
   const [copied, setCopied] = useState<Audience | null>(null);
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = siteOrigin();
   // The organizer can tag the visitor link with where it is shared, so sales can be traced back to it.
   const [source, setSource] = useState<string>("");
   const visitorUrl = tagLink(`${origin}/event/${eventId}`, source || null);

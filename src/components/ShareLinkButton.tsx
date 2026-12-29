@@ -1,11 +1,12 @@
 import { Share2 } from "lucide-react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 
 /** Shares this page: the phone's own share sheet, or a copied link where there is none. */
 export function ShareLinkButton({ title }: { title: string }) {
   const share = async () => {
-    const url = `${window.location.origin}${window.location.pathname}`;
+    const url = `${siteOrigin()}${window.location.pathname}`;
     if (navigator.share) {
       // Closing the share sheet is not an error.
       await navigator.share({ title, url }).catch(() => undefined);
