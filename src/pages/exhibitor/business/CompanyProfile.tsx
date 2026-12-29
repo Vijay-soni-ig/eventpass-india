@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { getExhibitorProfileCompletion } from "@/lib/exhibitorProfile";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { toast } from "sonner";
+import { BrochureCard } from "@/components/exhibitor/BrochureCard";
 import { useBusiness, useUpdateBusiness, useUploadLogo } from "@/hooks/exhibitor/useBusiness";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermissionForBusiness } from "@/lib/permissions";
@@ -298,6 +299,7 @@ export default function CompanyProfile() {
         </div>
       </div>
 
+      {business && <BrochureCard brochureUrl={business.brochureUrl} canManage={canManage} />}
       {business && <DirectoryListingCard business={business} canManage={canManage} />}
       {business && <FeaturedExhibitorCard business={business} canManage={canManage} />}
 

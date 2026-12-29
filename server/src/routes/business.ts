@@ -5,7 +5,8 @@ import { z } from "zod";
 import type { Prisma, User } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireExhibitorBusinessAccess } from "../middleware/auth";
-import { uploadLogo, fileUrl, handleUpload } from "../middleware/upload";
+import path from "node:path";
+import { uploadBrochure, uploadLogo, fileUrl, handleUpload } from "../middleware/upload";
 import { exhibitorBusinessIdsWithPermission, hasAnyExhibitorMembership, isPlatformAdmin } from "../lib/access";
 import { can, exhibitorCan } from "../lib/permissions";
 import { resolveExhibitorBusinessId } from "../lib/exhibitorBusiness";
@@ -213,33 +214,42 @@ router.put("/", eventMutationRateLimit, async (req, res) => {
   }
 });
 
-router.post("/logo", requireBusinessManageBeforeUpload, uploadRateLimit, handleUpload(uploadLogo, "logo"), async (req, res) => {
-  if (!req.file) {
-    return res.status(400).json({ error: "No file uploaded" });
-  }
-  const logoUrl = fileUrl(req, "business-logos", req.file.filename);
-  let businessId: string;
-  let business: Awaited<ReturnType<typeof prisma.exhibitorBusiness.update>>;
-  try {
-    const resolved = await resolveManageableBusinessId(req.user!, req.get("X-Exhibitor-Business-Id")?.trim());
-    if ("error" in resolved) {
-      await deleteStoredFile(privateStoredFileReference("business-logos", req.file.filename));
-      return res.status(resolved.status).json({ error: resolved.error });
+/** Stores an uploaded company file and points the business to it. The file goes again when the change is refused. */
+function companyFileRoute(folder: "business-logos" | "exhibitor-brochures", field: "logoUrl" | "brochureUrl") {
+  return async (req: Request, res: Response) => {
+    if (!req.file) return res.status(400).json({ error: "No file uploaded" });
+    const discard = (filename: string) => deleteStoredFile(privateStoredFileReference(folder, filename)).catch((error) => console.error(`A file in ${folder} could not be deleted:`, error));
+    const uploaded = req.file.filename;
+    let before: string | null;
+    let business: Awaited<ReturnType<typeof updateBusinessForManager>>;
+    try {
+      const resolved = await resolveManageableBusinessId(req.user!, req.get("X-Exhibitor-Business-Id")?.trim());
+      if ("error" in resolved) {
+        await discard(uploaded);
+        return res.status(resolved.status).json({ error: resolved.error });
+      }
+      before = (await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: resolved.businessId }, select: { logoUrl: true, brochureUrl: true } }))[field];
+      business = await updateBusinessForManager(req.user!, resolved.businessId, { [field]: fileUrl(req, folder, uploaded) });
+    } catch (error) {
+      await discard(uploaded);
+      if (error instanceof Error && error.message === "Business management permission changed; refresh and try again") return res.status(403).json({ error: error.message });
+      throw error;
     }
-    businessId = resolved.businessId;
-    business = await updateBusinessForManager(req.user!, businessId, { logoUrl });
-  } catch (error) {
-    await deleteStoredFile(privateStoredFileReference("business-logos", req.file.filename)).catch((cleanupError) => {
-      console.error("Failed to clean up rejected exhibitor business logo upload:", cleanupError);
-    });
-    if (error instanceof Error && error.message === "Business management permission changed; refresh and try again") {
-      return res.status(403).json({ error: error.message });
-    }
-    throw error;
-  }
-  // The database now references this file. Do not remove it if response work
-  // fails after persistence.
-  res.json({ business });
+    if (field === "brochureUrl" && before) await discard(path.posix.basename(before));
+    return res.json({ business });
+  };
+}
+
+router.post("/logo", requireBusinessManageBeforeUpload, uploadRateLimit, handleUpload(uploadLogo, "logo"), companyFileRoute("business-logos", "logoUrl"));
+router.post("/brochure", requireBusinessManageBeforeUpload, uploadRateLimit, handleUpload(uploadBrochure, "brochure"), companyFileRoute("exhibitor-brochures", "brochureUrl"));
+
+router.delete("/brochure", uploadRateLimit, async (req, res) => {
+  const resolved = await resolveManageableBusinessId(req.user!, req.get("X-Exhibitor-Business-Id")?.trim());
+  if ("error" in resolved) return res.status(resolved.status).json({ error: resolved.error });
+  const { brochureUrl } = await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: resolved.businessId }, select: { brochureUrl: true } });
+  const business = await updateBusinessForManager(req.user!, resolved.businessId, { brochureUrl: null });
+  if (brochureUrl) await deleteStoredFile(privateStoredFileReference("exhibitor-brochures", path.posix.basename(brochureUrl))).catch((error) => console.error("A brochure could not be deleted:", error));
+  return res.json({ business });
 });
 
 export default router;

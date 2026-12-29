@@ -85,6 +85,7 @@ export interface Business {
   registrationNumber: string | null;
   website: string | null;
   logoUrl: string | null;
+  brochureUrl: string | null;
   brandPrimaryColor: string | null;
   brandSecondaryColor: string | null;
   kycStatus: KycStatus;

@@ -128,6 +128,7 @@ model User {
   aiUsage                            AiUsage[]
   stallOrders                        StallOrder[]                      @relation("StallOrderVisitor")
   stallOrdersPaid                    StallOrder[]                      @relation("StallOrderPaidBy")
+  expoRecord                         ExpoRecordStall[]
 
   @@map("users")
 }
@@ -1148,6 +1149,9 @@ model ExhibitorBusiness {
   /// What the business exhibits, comma separated (see exhibitorProducts.ts). Public: hall maps and exhibitor lists.
   products            String?                       @db.VarChar(400)
   follows             ExhibitorFollow[]
+  expoRecords         ExpoRecordStall[]
+  /// A PDF that visitors can open. Public, like the logo.
+  brochureUrl         String?
 
   @@index([kycWorkflowStatus])
   @@index([directoryListed])
@@ -3072,6 +3076,7 @@ model Event {
   badgeDesks       EventBadgeDesk[]
   stallShops       StallShop[]
   saleLinePlaces   SaleLinePlace[]
+  expoRecords      ExpoRecordStall[]
 
   @@index([organizerId])
   @@index([ownerId])
@@ -5398,4 +5403,36 @@ model StallOrder {
   @@index([shopId, status, createdAt])
   @@index([userId])
   @@map("stall_orders")
+}
+
+/// A stall in a visitor's own record of an event: what they wrote and photographed there. Nobody else can see it.
+/// Stamps, stall orders and ticket scans are read where they are; a row here is only made by the visitor.
+model ExpoRecordStall {
+  id                  String            @id @default(uuid())
+  userId              String
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  eventId             String
+  event               Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  exhibitorBusinessId String
+  business            ExhibitorBusiness @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  note                String?           @db.VarChar(1000)
+  /// Taken out by the visitor. Only something that happens at the stall after this moment brings it back.
+  removedAt           DateTime?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  photos              ExpoRecordPhoto[]
+
+  @@unique([userId, eventId, exhibitorBusinessId])
+  @@map("expo_record_stalls")
+}
+
+model ExpoRecordPhoto {
+  id        String          @id @default(uuid())
+  stallId   String
+  stall     ExpoRecordStall @relation(fields: [stallId], references: [id], onDelete: Cascade)
+  fileRef   String
+  createdAt DateTime        @default(now())
+
+  @@index([stallId, createdAt])
+  @@map("expo_record_photos")
 }

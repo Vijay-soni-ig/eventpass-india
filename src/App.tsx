@@ -202,6 +202,7 @@ const ExhibitorDirectory = lazy(() => import("./pages/ExhibitorDirectory"));
 const ExhibitorProfile = lazy(() => import("./pages/ExhibitorProfile"));
 const Guides = lazy(() => import("./pages/Guides"));
 const GuideArticle = lazy(() => import("./pages/GuideArticle"));
+const MyExpo = lazy(() => import("./pages/MyExpo"));
 const StallShop = lazy(() => import("./pages/StallShop"));
 const StallOrder = lazy(() => import("./pages/StallOrder"));
 const StallOrders = lazy(() => import("./pages/exhibitor/stall-orders/StallOrders"));
@@ -297,6 +298,7 @@ const App = () => (
                 {/* Public "become an organizer" entry: any signed-in user, no dashboard shell. POST /api/exhibitions bootstraps their organizer on first use. */}
                 <Route path="/host/exhibitions/new" element={<ProtectedRoute><CreateExhibition /></ProtectedRoute>} />
                 <Route path="/account/settings" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+                <Route path="/my-expo/:eventId" element={<ProtectedRoute><MyExpo /></ProtectedRoute>} />
                 <Route path="/expo-pass/:eventId" element={<ProtectedRoute><ExpoPassPage /></ProtectedRoute>} />
                 <Route path="/stamp/:token" element={<LoginRequired action="get your stamp"><StampPage /></LoginRequired>} />
                 <Route path="/my-tickets" element={<ProtectedRoute><MyTickets /></ProtectedRoute>} />

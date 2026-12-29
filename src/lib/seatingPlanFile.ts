@@ -88,3 +88,9 @@ export async function prepareSeatPhoto(input: File): Promise<{ file: File; aspec
   if (aspect < 0.3 || aspect > 4) throw new SeatingPlanError("This photo is too long and narrow.");
   return { file: await redraw(input, size.width, size.height, PHOTO_SIDE), aspect };
 }
+
+/** A visitor's own photo: small enough for a weak signal, and drawn again, which drops the place and time a phone hides in it. */
+export async function smallerPhoto(file: File): Promise<File> {
+  const size = await readImageSize(file).catch(() => { throw new SeatingPlanError("That file isn't a picture we can read."); });
+  return redraw(file, size.width, size.height, 1600);
+}

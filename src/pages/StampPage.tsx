@@ -82,6 +82,7 @@ export default function StampPage() {
               </div>
             )}
             <Button asChild className="w-full"><Link to={`/expo-pass/${outcome.eventId}`}>{pass?.progress.unlocked ? "See my offers" : "Open my Expo Pass"}</Link></Button>
+            <Link to={`/my-expo/${outcome.eventId}`} className="inline-flex min-h-11 items-center text-sm text-primary hover:underline">Keep a note or photo of this stall</Link>
           </div>
         )}
 

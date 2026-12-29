@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { Armchair, ArrowLeft, Calendar, CheckCircle2, Clock, Download, FileText, Mail, MailCheck, MapPin, Navigation, QrCode, Video, Wallet } from "lucide-react";
+import { Armchair, ArrowLeft, Calendar, CheckCircle2, ChevronRight, Clock, Download, FileText, Mail, MailCheck, MapPin, Navigation, NotebookPen, QrCode, Video, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -200,6 +200,13 @@ export default function EventTicketDetail() {
 
     <div className="mt-6 space-y-5">
       {showsQr && <ExpoPassLink eventId={t.eventId} />}
+      {(isActive || t.status === "USED") && (
+        <Link to={`/my-expo/${t.eventId}`} className="flex min-h-16 items-center gap-3 rounded-xl border border-border bg-card p-4 hover:bg-muted/50 print:hidden">
+          <NotebookPen className="h-6 w-6 shrink-0 text-primary" aria-hidden="true" />
+          <span className="min-w-0 flex-1"><span className="block font-medium">My expo record</span><span className="block text-sm text-muted-foreground">Stalls you visited, with your notes and photos</span></span>
+          <ChevronRight className="h-5 w-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </Link>
+      )}
       {t.seatLabel && (isActive || t.status === "USED") && <TicketSeatMap ticketId={t.id} />}
       {isUpcoming && (
         <div className="grid grid-cols-2 gap-2 print:hidden [&>*]:w-full [&>*]:px-2">
