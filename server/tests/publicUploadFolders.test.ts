@@ -5,7 +5,7 @@ import test from "node:test";
 import { isPublicStorageKey } from "../src/lib/storage";
 
 /** Folders whose files are only ever sent after a permission check. */
-const PRIVATE_FOLDERS = ["exhibitor-documents", "participant-documents", "participant-media-private"];
+const PRIVATE_FOLDERS = ["exhibitor-documents", "expo-record-photos", "participant-documents", "participant-media-private"];
 
 test("every upload folder is either publicly readable or known to be private", () => {
   const source = fs.readFileSync(path.join(process.cwd(), "src", "middleware", "upload.ts"), "utf8");

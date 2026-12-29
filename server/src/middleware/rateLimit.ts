@@ -696,3 +696,23 @@ export const stallShopWriteRateLimit = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many changes. Please wait a minute and try again." },
 });
+
+/** A visitor writing notes and adding photos while walking through the hall. */
+export const expoRecordRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 150,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many changes. Please wait a few minutes and try again." },
+});
+
+/** Every photo of the record is its own request. */
+export const expoRecordPhotoRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 900,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many photos at once. Please wait a few minutes and try again." },
+});

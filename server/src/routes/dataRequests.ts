@@ -4,6 +4,7 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
+import { deleteRecordFiles } from "../lib/expoRecord";
 import { revokeAllUserSessions } from "../lib/authSession";
 import { sendEmailToAddress } from "../lib/notificationProviders";
 import { emailProven, ownOrders, ownTickets } from "../lib/unprovenEmail";
@@ -22,7 +23,7 @@ export const dataRequestsAdminRouter = Router();
 
 dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (req, res) => {
   const userId = req.user!.id;
-  const [user, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets, newsletter, eventFeedback] = await Promise.all([
+  const [user, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets, newsletter, eventFeedback, expoRecord, stallOrders] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
@@ -58,10 +59,13 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
       select: { email: true, source: true, consentText: true, consentAt: true, unsubscribedAt: true },
     }),
     prisma.eventFeedback.findMany({ where: { userId }, select: { eventId: true, rating: true, comment: true, createdAt: true, updatedAt: true }, orderBy: { createdAt: "desc" } }),
+    // The photos themselves are in the record's own download; here is when each was added.
+    prisma.expoRecordStall.findMany({ where: { userId, removedAt: null }, select: { eventId: true, note: true, createdAt: true, updatedAt: true, business: { select: { companyName: true } }, photos: { select: { createdAt: true } } }, orderBy: { createdAt: "desc" } }),
+    prisma.stallOrder.findMany({ where: { userId }, select: { number: true, customerName: true, lines: true, total: true, status: true, createdAt: true, shop: { select: { eventId: true, business: { select: { companyName: true } } } } }, orderBy: { createdAt: "desc" } }),
   ]);
   await logAudit({ actorUserId: userId, action: "privacy.data_exported", entityType: "User", entityId: userId });
   res.setHeader("Content-Disposition", 'attachment; filename="my-exhibittix-data.json"');
-  res.json({ exportedAt: new Date().toISOString(), user, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents, newsletter, eventFeedback });
+  res.json({ exportedAt: new Date().toISOString(), user, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents, newsletter, eventFeedback, expoRecord, stallOrders });
 });
 
 dataRightsRouter.get("/data-requests", requireAuth, async (req, res) => {
@@ -126,7 +130,11 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
 
   const userId = request.userId;
   const originalEmail = request.user.email;
+  const photos = await prisma.expoRecordPhoto.findMany({ where: { stall: { userId } }, select: { fileRef: true } });
   await prisma.$transaction(async (tx) => {
+    // The person's own notes and photos are nobody else's record: they go completely.
+    await tx.expoRecordStall.deleteMany({ where: { userId } });
+    await tx.stallOrder.updateMany({ where: { userId }, data: { customerName: "Erased" } });
     await tx.user.update({
       where: { id: userId },
       data: {
@@ -167,6 +175,7 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
     await revokeAllUserSessions(userId, tx);
     await tx.dataRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", resolvedById: req.user!.id, resolvedAt: new Date() } });
   });
+  await deleteRecordFiles(photos.map((photo) => photo.fileRef));
   await logAudit({ actorUserId: req.user!.id, action: "privacy.erasure_completed", entityType: "DataRequest", entityId: request.id, metadata: { userId } });
   // Confirm to the person at the address they used (it is no longer on the account). Best effort.
   const mail = await sendEmailToAddress({

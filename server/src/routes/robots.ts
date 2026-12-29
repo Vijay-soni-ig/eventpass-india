@@ -12,6 +12,7 @@ export function buildRobotsTxt(siteUrl = SITE_URL): string {
     "Disallow: /onboarding",
     "Disallow: /dashboard",
     "Disallow: /my-tickets",
+    "Disallow: /my-expo/",
     "Disallow: /together/",
     "Disallow: /badge-desk",
     "Disallow: /stall/",

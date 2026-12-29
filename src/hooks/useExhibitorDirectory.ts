@@ -5,6 +5,7 @@ export interface DirectoryBusiness {
   id: string;
   companyName: string;
   logoUrl: string | null;
+  brochureUrl: string | null;
   website: string | null;
   businessType: string | null;
   directoryTagline: string | null;

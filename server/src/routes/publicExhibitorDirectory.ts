@@ -23,6 +23,7 @@ const PUBLIC_SELECT = {
   directoryTagline: true,
   directoryCity: true,
   products: true,
+  brochureUrl: true,
 } as const;
 
 /** Prisma filter for businesses that may be shown. */

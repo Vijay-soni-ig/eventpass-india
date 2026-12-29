@@ -1,5 +1,5 @@
 import { Link, useParams } from "react-router-dom";
-import { BadgeCheck, Building2, Globe, MapPin } from "lucide-react";
+import { BadgeCheck, Building2, FileText, Globe, MapPin } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import SeoHead from "@/components/SeoHead";
@@ -83,6 +83,7 @@ const ExhibitorProfile = () => {
               </div>
               <div className="flex flex-wrap items-center gap-3">
                 <FollowExhibitorButton id={b.id} name={b.companyName} returnTo={`/exhibitor-directory/${b.id}`} />
+                {b.brochureUrl && <Button asChild variant="outline" className="gap-2"><a href={b.brochureUrl} target="_blank" rel="noopener noreferrer"><FileText className="h-4 w-4" aria-hidden="true" />Brochure</a></Button>}
                 {b.website && <Button asChild variant="outline" className="gap-2"><a href={b.website} target="_blank" rel="noopener noreferrer nofollow"><Globe className="h-4 w-4" aria-hidden="true" />Website</a></Button>}
                 <ShareLinkButton title={b.companyName} />
                 {!!b.followerCount && <p className="text-sm text-muted-foreground">{followerCountLabel(b.followerCount)}</p>}
