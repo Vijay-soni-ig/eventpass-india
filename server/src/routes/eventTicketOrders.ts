@@ -282,7 +282,7 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
       // Registration tickets take a promo code too; it is checked here under the Event lock.
       // A group discount for several tickets applies here too; it never combines with a code.
       const discount = await resolveTicketDiscount(tx, { eventId: current.eventId, userId: current.userId, quantity: current.quantity, subtotal, promoCode: parsed.data.promoCode, now: new Date() });
-      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: discount.discountAmount });
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: current.event.ticketProcessingFeePaidBy, discountAmount: discount.discountAmount }, tx);
       const isFree = breakdown.totalAmount === 0;
       const payment = await tx.payment.create({ data: { ...pricingBreakdownToPaymentData(breakdown), currency: current.currency, provider: isFree ? FREE_PAYMENT_PROVIDER : checkoutAccount.provider.name, paymentAccountId: isFree ? null : checkoutAccount.paymentAccountId, collectedForOrganizerId: isFree ? null : checkoutAccount.collectedForOrganizerId, status: "created" } });
       paymentId = payment.id;
@@ -495,7 +495,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
       const totalQuantity = tickets.reduce((sum, { quantity }) => sum + quantity, 0);
       const discount = await resolveTicketDiscount(tx, { eventId, userId, quantity: totalQuantity, subtotal, promoCode: request.promoCode, now });
       // No gateway takes a fee on money paid straight to the organizer.
-      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct, discountAmount: discount.discountAmount });
+      const breakdown = await calculatePricing(subtotal, { processingFeePaidBy: event.ticketProcessingFeePaidBy, noProcessingFee: direct, discountAmount: discount.discountAmount }, tx);
       // A code that takes the whole price off makes a free order: no gateway, no UPI step.
       // Free from the start or made free by a code: either way nothing is charged and no gateway is involved.
       const isFree = breakdown.totalAmount === 0;

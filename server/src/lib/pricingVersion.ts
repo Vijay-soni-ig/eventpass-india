@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import type { PricingVersion } from "@prisma/client";
+import type { Prisma, PricingVersion } from "@prisma/client";
 
 /**
  * Resolves the single PricingVersion new payments should be created against
@@ -7,9 +7,13 @@ import type { PricingVersion } from "@prisma/client";
  * getPaymentProvider()'s cache) — a future admin action changing which
  * version is active must take effect on the very next payment, not after a
  * process restart.
+ *
+ * Inside a transaction, pass its client. Reading through the global client there needs a second pooled
+ * connection while the first holds the Event lock; when buyers waiting on that lock hold the rest of the
+ * pool, nobody can finish and every checkout times out.
  */
-export async function getActivePricingVersion(): Promise<PricingVersion> {
-  const version = await prisma.pricingVersion.findFirst({
+export async function getActivePricingVersion(db: Prisma.TransactionClient = prisma): Promise<PricingVersion> {
+  const version = await db.pricingVersion.findFirst({
     where: { active: true, effectiveFrom: { lte: new Date() } },
     orderBy: { effectiveFrom: "desc" },
   });

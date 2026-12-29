@@ -1,5 +1,5 @@
 import { getActivePricingVersion } from "./pricingVersion";
-import type { FeePayer, ProcessingFeePayer } from "@prisma/client";
+import type { FeePayer, Prisma, ProcessingFeePayer } from "@prisma/client";
 
 export interface PricingBreakdown {
   baseAmount: number;
@@ -70,8 +70,8 @@ function round2(value: number): number {
  * `ticketType.price * quantity` read fresh from the database) — this
  * function never accepts or trusts anything from a client request.
  */
-export async function calculatePricing(baseAmount: number, options: PricingOptions = {}): Promise<PricingBreakdown> {
-  const pricingVersion = await getActivePricingVersion();
+export async function calculatePricing(baseAmount: number, options: PricingOptions = {}, db?: Prisma.TransactionClient): Promise<PricingBreakdown> {
+  const pricingVersion = await getActivePricingVersion(db);
   // "split" has no ratio configured anywhere, and the previous handling
   // charged the buyer the fee AND deducted it from the organizer while
   // recording it once. Refuse it outright rather than double-charge.
