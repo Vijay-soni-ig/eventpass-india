@@ -26,6 +26,7 @@ import { WhatToExpect } from "@/components/exhibition/WhatToExpect";
 import { EventScheduleSection } from "@/components/exhibition/EventScheduleSection";
 import { mergeSchedule } from "@/lib/scheduleTimeline";
 import { EventGallery } from "@/components/exhibition/EventGallery";
+import { StallsForYou } from "@/components/exhibition/StallsForYou";
 import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
 import { useMyRouteSync } from "@/hooks/useMyRouteSync";
 import { EventGoodToKnow } from "@/components/events/EventGoodToKnow";
@@ -588,6 +589,7 @@ export default function EventDetail() {
 
 
             {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 short:scroll-mt-4 space-y-4 empty:hidden">
+              <StallsForYou eventId={event.id} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
               {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
               {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} schedule={schedule} timeZone={event.timezone} />}

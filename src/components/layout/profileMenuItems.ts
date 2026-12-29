@@ -78,7 +78,7 @@ export function getProfileMenu(user: AppUser): ProfileMenuSections {
       { label: "Booking history", to: "/my-tickets", icon: History },
       { label: "Inbox", to: "/notifications", icon: Inbox },
       { label: "Saved events", to: "/saved-events", icon: Bookmark },
-      { label: "Interested", to: "/interested", icon: Star },
+      { label: "My interests", to: "/interested", icon: Star },
       { label: "Following", to: "/following", icon: Heart },
     ],
     host,

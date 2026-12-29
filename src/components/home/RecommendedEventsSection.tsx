@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { Sparkles } from "lucide-react";
 import { api } from "@/lib/apiClient";
 import { Rail } from "@/components/home/Rail";
-import { VisitorPersonalizationPreferences } from "@/components/home/VisitorPersonalizationPreferences";
+import { Button } from "@/components/ui/button";
+import { InterestsDialog } from "@/components/account/InterestsDialog";
+import { useAuth } from "@/hooks/useAuth";
 import { EventPosterCard } from "@/components/home/EventPosterCard";
 import { useCity } from "@/hooks/useCityContext";
 import { getPersonalizationSessionId, trackPersonalizationInteraction } from "@/hooks/usePersonalization";
@@ -12,6 +15,8 @@ interface RecommendationResponse { items: Exhibition[]; personalized: boolean; r
 
 export function RecommendedEventsSection() {
   const { city } = useCity();
+  const { user } = useAuth();
+  const [editing, setEditing] = useState(false);
   const [data, setData] = useState<RecommendationResponse | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -48,6 +53,12 @@ export function RecommendedEventsSection() {
   const hide = (event: Exhibition, position: number) => {
     if (event.eventId) void trackPersonalizationInteraction({ eventId: event.eventId, type: "RECOMMENDATION_NOT_INTERESTED", metadata: { source: "recommendation", position: position + 1 } });
     setData((current) => (current ? { ...current, items: current.items.filter((item) => item.eventId !== event.eventId) } : current));
+    // Someone signed in finds it again under My interests, Not for me.
+    if (user && event.eventId) {
+      void api.post(`/api/event-interests/${event.eventId}`, { choice: "NOT_FOR_ME" })
+        .then(() => toast("We won't suggest it again. Find it in My interests."))
+        .catch(() => undefined);
+    }
   };
 
   return (
@@ -60,7 +71,7 @@ export function RecommendedEventsSection() {
       }
       subtitle={subtitle}
       seeAllTo="/events"
-      actions={<VisitorPersonalizationPreferences />}
+      actions={user ? <><Button type="button" variant="outline" size="sm" onClick={() => setEditing(true)}>What I look for</Button><InterestsDialog open={editing} onOpenChange={setEditing} /></> : undefined}
     >
       {data.items.map((event, position) => (
         <EventPosterCard
