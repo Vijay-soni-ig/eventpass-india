@@ -242,6 +242,11 @@ test.describe("Universal Event ticket management", () => {
       await expect(gateway).toBeHidden();
       await expect(visitorPage.getByRole("heading", { name: "3 tickets confirmed" })).toBeVisible({ timeout: 20_000 });
       await expect(visitorPage.getByText("E2E Free Pass × 1, E2E Paid Pass × 2")).toBeVisible();
+      // One code lets one person in, so all three are here, each different.
+      const codes = visitorPage.getByRole("img", { name: /^QR code for / });
+      await expect(codes).toHaveCount(3);
+      expect(new Set(await codes.evaluateAll((images) => images.map((image) => image.getAttribute("src")))).size).toBe(3);
+      await expect(visitorPage.getByText("Ticket 3 of 3")).toBeVisible();
 
       // Confirmation is a server-backed paid checkout result, not a client-only
       // dialog state; the ticket must be visible to the visitor afterwards.

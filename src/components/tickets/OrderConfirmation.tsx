@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CalendarPlus, Check, MapPin, Calendar, Navigation } from "lucide-react";
@@ -18,15 +18,54 @@ interface Props {
 }
 
 const MAX_POLLS = 15;
+/** Codes shown before "Show all": a family's order fits, a 100-ticket one does not load them all at once. */
+const CODES_SHOWN_FIRST = 6;
+
+/** One ticket's QR code. Shares its cache with the ticket page and My tickets. */
+function TicketCode({ ticket, eventTitle, position, count }: { ticket: EventTicketRow; eventTitle: string; position: number; count: number }) {
+  const qrQuery = useQuery({
+    queryKey: ["event-ticket-qr", ticket.id],
+    queryFn: () => api.get<{ qrImage: string; ticketCode: string }>(`/api/event-tickets/${ticket.id}/qr`),
+    retry: 1,
+  });
+  return (
+    <div className="flex flex-col items-center rounded-lg border-2 border-dashed border-border bg-card p-3">
+      {count > 1 && (
+        <p className="mb-2 text-center text-sm">
+          <span className="font-semibold">Ticket {position} of {count}</span>
+          <span className="block text-muted-foreground">{ticket.ticketTypeName}{ticket.seatLabel ? ` · ${ticket.seatLabel}` : ""}</span>
+        </p>
+      )}
+      {qrQuery.data?.qrImage ? (
+        <>
+          <img src={qrQuery.data.qrImage} alt={`QR code for ${eventTitle}, ticket ${qrQuery.data.ticketCode}`} className="h-52 w-52 rounded-lg bg-white p-2" />
+          <p className="mt-1 font-mono text-xs text-muted-foreground">{qrQuery.data.ticketCode}</p>
+        </>
+      ) : qrQuery.isLoading ? (
+        <p role="status" className="py-16 text-sm text-muted-foreground">Preparing your QR code…</p>
+      ) : (
+        <p className="py-10 text-center text-sm text-muted-foreground">Your QR code will be in My tickets in a moment.</p>
+      )}
+      {/* The ticket's own page has its PDF and "Send to someone else". One ticket has the main button for this. */}
+      {count > 1 && (
+        <Button asChild variant="link" size="sm">
+          <Link to={`/my-tickets/event/${ticket.id}`} aria-label={`Open ticket ${position} of ${count}`}>Open ticket</Link>
+        </Button>
+      )}
+    </div>
+  );
+}
 
 /**
  * Shown once the server has verified the order. Tickets are issued server-side when the
- * payment is confirmed, so poll briefly until they appear; the QR shown here is fetched from
- * the server, never generated in the browser.
+ * payment is confirmed, so poll briefly until they appear. Every ticket has its own QR code and
+ * lets one person in, so an order for several shows them all; each is fetched from the server,
+ * never generated in the browser.
  */
 export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const polls = useRef(0);
+  const [showAll, setShowAll] = useState(false);
 
   // Move focus to the result so keyboard and screen-reader users land on it.
   useEffect(() => {
@@ -43,14 +82,8 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
     refetchInterval: (query) => ((query.state.data?.length ?? 0) > 0 || polls.current >= MAX_POLLS ? false : 2000),
   });
   const tickets = ticketsQuery.data ?? [];
-  const firstActive = tickets.find((ticket) => ticket.status === "ACTIVE");
-
-  const qrQuery = useQuery({
-    queryKey: ["event-ticket-qr", firstActive?.id],
-    queryFn: () => api.get<{ qrImage: string; ticketCode: string }>(`/api/event-tickets/${firstActive!.id}/qr`),
-    enabled: Boolean(firstActive),
-    retry: 1,
-  });
+  const active = tickets.filter((ticket) => ticket.status === "ACTIVE");
+  const shown = showAll ? active : active.slice(0, CODES_SHOWN_FIRST);
 
   const start = visitDate ?? event.startDate;
   const end = visitDate ?? event.endDate;
@@ -76,7 +109,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
         {tickets.length > 1 ? `${tickets.length} tickets confirmed` : "Ticket confirmed"}
       </h2>
       <p className="mt-2 text-muted-foreground">
-        {isFree ? "You're on the list." : "Payment received and verified."} Show the QR code at the entrance.
+        {isFree ? "You're on the list." : "Payment received and verified."} {active.length > 1 ? "Each person needs their own QR code at the entrance." : "Show the QR code at the entrance."}
       </p>
 
       <div className="mx-auto mt-6 max-w-md rounded-xl border border-border p-5 text-left">
@@ -85,24 +118,28 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />{formatEventDays(start, end)}</p>
         {location && <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{location}</p>}
 
-        <div className="mt-4 flex flex-col items-center rounded-lg border-2 border-dashed border-border bg-white p-3" aria-live="polite">
-          {qrQuery.data?.qrImage ? (
-            <>
-              <img src={qrQuery.data.qrImage} alt={`QR code for ${event.title}, ticket ${qrQuery.data.ticketCode}`} className="h-48 w-48" />
-              <p className="mt-1 font-mono text-xs text-muted-foreground">{qrQuery.data.ticketCode}</p>
-            </>
-          ) : stillIssuing || qrQuery.isLoading ? (
-            <p role="status" className="py-16 text-sm text-muted-foreground">Preparing your QR code…</p>
+        <div className="mt-4 space-y-4" aria-live="polite">
+          {active.length > 0 ? (
+            shown.map((ticket, index) => <TicketCode key={ticket.id} ticket={ticket} eventTitle={event.title} position={index + 1} count={active.length} />)
           ) : (
-            <p className="py-10 text-center text-sm text-muted-foreground">Your QR code will be in My tickets in a moment.</p>
+            <div className="flex flex-col items-center rounded-lg border-2 border-dashed border-border bg-card p-3">
+              {stillIssuing ? (
+                <p role="status" className="py-16 text-sm text-muted-foreground">Preparing your QR code…</p>
+              ) : (
+                <p className="py-10 text-center text-sm text-muted-foreground">Your QR code will be in My tickets in a moment.</p>
+              )}
+            </div>
           )}
         </div>
-        {tickets.length > 1 && <p className="mt-2 text-center text-xs text-muted-foreground">Each attendee's QR code is in My tickets.</p>}
+        {shown.length < active.length && (
+          <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => setShowAll(true)}>Show all {active.length} QR codes</Button>
+        )}
+        {active.length > 1 && <p className="mt-2 text-center text-xs text-muted-foreground">These QR codes are also in My tickets.</p>}
       </div>
 
       <div className="mt-6 flex flex-wrap justify-center gap-2">
         {/* Until the ticket is there the button opens the list, and says so. */}
-        <Button asChild>{firstActive ? <Link to={`/my-tickets/event/${firstActive.id}`}>View my ticket</Link> : <Link to="/my-tickets">Go to My tickets</Link>}</Button>
+        <Button asChild>{active.length === 1 ? <Link to={`/my-tickets/event/${active[0].id}`}>View my ticket</Link> : <Link to="/my-tickets">Go to My tickets</Link>}</Button>
         {start && <Button type="button" variant="outline" onClick={() => downloadEventIcs(calendarEvent)}><CalendarPlus className="mr-2 h-4 w-4" aria-hidden="true" />Add to calendar</Button>}
         {googleUrl && <Button asChild variant="ghost"><a href={googleUrl} target="_blank" rel="noopener noreferrer">Google Calendar</a></Button>}
         {location && <Button asChild variant="ghost"><a href={mapsSearchUrl(location)} target="_blank" rel="noopener noreferrer"><Navigation className="mr-2 h-4 w-4" aria-hidden="true" />Directions</a></Button>}
