@@ -466,6 +466,7 @@ export default function PlatformSupport() {
                 <SelectItem value="demo_request">Demo requests</SelectItem>
                 <SelectItem value="support">Support</SelectItem>
                 <SelectItem value="event_report">Event reports</SelectItem>
+                <SelectItem value="expo_claim">Expo claims</SelectItem>
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={(v) => { setPage(1); setStatusFilter(v as SupportTicketStatus | "all"); }}>
@@ -565,6 +566,7 @@ export default function PlatformSupport() {
                       <p className="text-sm font-medium">{t.subject}</p>
                       {t.kind === "demo_request" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Demo</span>}
                       {t.kind === "event_report" && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-destructive">Report</span>}
+                      {t.kind === "expo_claim" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Claim</span>}
                     </div>
                     <p className="text-xs text-muted-foreground">
                       #{t.id.slice(0, 8)} · {t.companyName ? `${t.companyName} · ${t.requesterName ?? t.requesterEmail ?? "Unknown requester"}` : t.requesterName ?? t.requesterEmail ?? "Unknown requester"}

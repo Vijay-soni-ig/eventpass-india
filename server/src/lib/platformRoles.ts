@@ -31,7 +31,7 @@ export const PLATFORM_AREAS: PlatformArea[] = [
   area("exhibitors", "Exhibitors and KYC review", ["/exhibitors"], "view", "view"),
   area("visitors", "Visitors", ["/visitors"], "view", "view"),
   area("events", "Events, exhibitions, reviews, reported comments and venues", ["/events", "/exhibitions", "/event-reviews", "/comment-reports", "/venues"], "view", "view"),
-  area("catalogue", "Categories, languages, formats and cities", ["/event-categories", "/event-languages", "/event-formats", "/cities"], "view", "view"),
+  area("catalogue", "Categories, languages, formats, cities and the expo calendar", ["/event-categories", "/event-languages", "/event-formats", "/cities", "/expo-calendar"], "view", "view"),
   area("promotion", "Homepage banners and featured listings", ["/homepage-banners", "/featured-listings"], "view", "view"),
   area("payments", "Payments, subscriptions and plans in use", ["/payments", "/subscriptions", "/plans"], "view", "view", false),
   area("plan_purchases", "Plan purchases and their refunds", ["/plan-purchases"], "view", "manage"),

@@ -1,3 +1,4 @@
+import { ScrollToTop } from "@/components/ScrollToTop";
 import { SourceCapture } from "@/components/SourceCapture";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { EmailVerificationBanner } from "@/components/EmailVerificationBanner";
@@ -137,6 +138,9 @@ const PlatformExhibitions = lazy(() => import("./pages/platform/Exhibitions"));
 const PlatformEventCategories = lazy(() => import("./pages/platform/EventCategories"));
 const PlatformEventLanguages = lazy(() => import("./pages/platform/EventLanguages"));
 const PlatformEventFormats = lazy(() => import("./pages/platform/EventFormats"));
+const ExpoCalendar = lazy(() => import("./pages/ExpoCalendar"));
+const ExpoListing = lazy(() => import("./pages/ExpoListing"));
+const PlatformExpoCalendar = lazy(() => import("./pages/platform/ExpoCalendar"));
 const PlatformCities = lazy(() => import("./pages/platform/Cities"));
 const PlatformExhibitionDetail = lazy(() => import("./pages/platform/exhibitions/ExhibitionDetail"));
 const PlatformExhibitors = lazy(() => import("./pages/platform/Exhibitors"));
@@ -230,6 +234,7 @@ const App = () => (
           <Sonner />
           <BrowserRouter>
             <RouteSeoDefaults />
+            <ScrollToTop />
             <EmailVerificationBanner />
             <SourceCapture />
             <InstallPrompt />
@@ -391,6 +396,7 @@ const App = () => (
                   <Route path="/platform/event-categories" element={<PlatformEventCategories />} />
                   <Route path="/platform/event-languages" element={<PlatformEventLanguages />} />
                   <Route path="/platform/event-formats" element={<PlatformEventFormats />} />
+                  <Route path="/platform/expo-calendar" element={<PlatformExpoCalendar />} />
                   <Route path="/platform/cities" element={<PlatformCities />} />
                   <Route path="/platform/banners" element={<PlatformHomepageBanners />} />
                   <Route path="/platform/featured" element={<PlatformFeaturedListings />} />
@@ -441,6 +447,8 @@ const App = () => (
                 <Route path="/changelog" element={<Changelog />} />
                 <Route path="/invite" element={<InviteOrganizers />} />
                 <Route path="/integrations" element={<Integrations />} />
+                <Route path="/expo-calendar" element={<ExpoCalendar />} />
+                <Route path="/expo-calendar/:slug" element={<ExpoListing />} />
                 <Route path="/exhibitor-directory" element={<ExhibitorDirectory />} />
                 <Route path="/exhibitor-directory/:id" element={<ExhibitorProfile />} />
                 <Route path="/guides" element={<Guides />} />
