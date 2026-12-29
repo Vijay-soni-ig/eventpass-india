@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, beforeEach, test } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { aiCostPaise, monthStart } from "../src/lib/ai/gateway";
-import { checkedDraft, numbersIn, type ExpoAnswer } from "../src/lib/ai/expoDraft";
+import { checkedDraft, numbersIn, type ExpoAnswer, type ExpoDraft } from "../src/lib/ai/expoDraft";
 import { bootstrapOrganizer, cleanupOrganizers, setSubscription } from "./helpers/entitlementFixtures";
 import { startTestServer } from "./helpers/testServer";
 
@@ -95,8 +95,9 @@ let owner: Awaited<ReturnType<typeof bootstrapOrganizer>>;
 let second: Awaited<ReturnType<typeof bootstrapOrganizer>>;
 let third: Awaited<ReturnType<typeof bootstrapOrganizer>>;
 let service: http.Server;
-let requests: { url: string; body: any }[] = [];
-let reply: (body: any) => { status: number; json: unknown };
+type Sent = { messages: Array<{ content: Array<{ type: string }> }> };
+let requests: { url: string; body: Sent }[] = [];
+let reply: (body: Sent) => { status: number; json: unknown };
 const env = { key: process.env.ANTHROPIC_API_KEY, url: process.env.ANTHROPIC_BASE_URL };
 let settingsBefore: number | null = null;
 
@@ -113,7 +114,7 @@ async function read(fields: { text?: string; pictures?: Buffer[] }, token = owne
   if (fields.text !== undefined) form.set("text", fields.text);
   for (const picture of fields.pictures ?? []) form.append("pictures", new Blob([new Uint8Array(picture)], { type: "image/png" }), "page.png");
   const res = await fetch(`${baseUrl}/api/organizer/ai/expo-draft`, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
-  return { status: res.status, body: (await res.json()) as any };
+  return { status: res.status, body: (await res.json()) as { draft: ExpoDraft; error: string; code: string } };
 }
 const offered = async () => ((await (await fetch(`${baseUrl}/api/organizer/ai`, { headers: { Authorization: `Bearer ${owner.token}` } })).json()) as { expoDraft: boolean }).expoDraft;
 
@@ -225,7 +226,7 @@ test("halls and questions are saved with the exhibition, as a draft", async () =
     headers: { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` },
     body: JSON.stringify({ name: `From a brochure ${ts}`, halls: ["Hall A", "Hall B", "Hall A"], faqs: [{ question: "Parking?", answer: "Yes" }] }),
   });
-  const body = (await res.json()) as any;
+  const body = (await res.json()) as { exhibition: { id: string } };
   assert.equal(res.status, 201, JSON.stringify(body));
   const saved = await prisma.exhibition.findUniqueOrThrow({ where: { id: body.exhibition.id }, include: { halls: { orderBy: { sortOrder: "asc" } }, faqs: true } });
   assert.deepEqual([saved.status, saved.halls.map((h) => h.name), saved.faqs[0].answer], ["draft", ["Hall A", "Hall B"], "Yes"]);
