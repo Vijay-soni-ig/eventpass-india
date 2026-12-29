@@ -1,9 +1,12 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import type { Exhibition } from "@/types/exhibitor";
 
 export interface VisitorPreference {
   preferredCategoryIds: string[];
   preferredCities: string[];
+  /** What they want to find at an expo, such as "packing machines". */
+  lookingFor: string[];
 }
 
 const SESSION_KEY = "exhibittix:personalization-session";
@@ -62,6 +65,28 @@ export function useSaveVisitorPreferences() {
     onSuccess: ({ preference }) => {
       queryClient.setQueryData(["visitor-personalization-preferences"], preference);
       queryClient.invalidateQueries({ queryKey: ["personalization-recommendations"] });
+      queryClient.invalidateQueries({ queryKey: ["event-suggested-stalls"] });
     },
+  });
+}
+
+/** Forget what this person looked at: on the server, and the id this browser used before they signed in. */
+export function useClearViewingHistory() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () => api.delete<{ cleared: number }>("/api/personalization/history"),
+    onSuccess: () => {
+      try { window.localStorage.removeItem(SESSION_KEY); } catch { /* storage is off: there is no id to remove */ }
+      queryClient.invalidateQueries({ queryKey: ["personalization-recommendations"] });
+    },
+  });
+}
+
+/** Events picked for this visitor, for a page they come back to (nothing is left out for having been shown before). */
+export function usePickedForYou(limit = 6) {
+  return useQuery({
+    queryKey: ["personalization-recommendations", "mine", limit],
+    queryFn: () => api.get<{ items: Exhibition[] }>(`/api/personalization/recommendations?limit=${limit}&includeShown=true`),
+    retry: 1,
   });
 }

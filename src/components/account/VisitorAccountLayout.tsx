@@ -12,13 +12,13 @@ import { cn } from "@/lib/utils";
 const NAV: Array<{ to: string; label: string; short: string; icon: LucideIcon }> = [
   { to: "/my-tickets", label: "My tickets", short: "Tickets", icon: Ticket },
   { to: "/saved-events", label: "Saved events", short: "Saved", icon: Bookmark },
-  { to: "/interested", label: "Interested", short: "Interested", icon: Star },
+  { to: "/interested", label: "My interests", short: "Interests", icon: Star },
   { to: "/following", label: "Following", short: "Following", icon: Heart },
   { to: "/account/support", label: "Support", short: "Support", icon: HelpCircle },
 ];
 
 /**
- * The one frame for every visitor account page (tickets, saved, interested, following, support), so moving
+ * The one frame for every visitor account page (tickets, saved, interests, following, support), so moving
  * between them never changes the layout. A side card on a desktop; on a phone the same links become a row of
  * pills across the top.
  */

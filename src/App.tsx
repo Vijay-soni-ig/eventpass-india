@@ -44,7 +44,7 @@ const LegacyBookingRoute = lazy(() => import("./pages/LegacyBookingRoute"));
 const StallBookingFlow = lazy(() => import("./pages/StallBookingFlow"));
 const AccountSettings = lazy(() => import("./pages/AccountSettings"));
 const Dashboard = lazy(() => import("./pages/Dashboard"));
-const InterestedEvents = lazy(() => import("./pages/InterestedEvents"));
+const MyInterests = lazy(() => import("./pages/MyInterests"));
 const FollowingOrganizers = lazy(() => import("./pages/FollowingOrganizers"));
 const AccountSupport = lazy(() => import("./pages/AccountSupport"));
 const MyTickets = lazy(() => import("./pages/MyTickets"));
@@ -270,7 +270,7 @@ const App = () => (
                 <Route path="/book/:id" element={<LegacyBookingRoute />} />
                 <Route path="/book-stall/:id" element={<StallBookingFlow />} />
                 <Route path="/saved-events" element={<ProtectedRoute><Dashboard /></ProtectedRoute>} />
-                <Route path="/interested" element={<ProtectedRoute><InterestedEvents /></ProtectedRoute>} />
+                <Route path="/interested" element={<ProtectedRoute><MyInterests /></ProtectedRoute>} />
                 <Route path="/following" element={<ProtectedRoute><FollowingOrganizers /></ProtectedRoute>} />
                 <Route path="/account/support" element={<ProtectedRoute><AccountSupport /></ProtectedRoute>} />
                 {/* Backward-compatible alias for existing bookmarks/links. A visitor starts on their tickets. */}

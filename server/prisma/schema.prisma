@@ -2950,6 +2950,8 @@ model VisitorPreference {
   user                 User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   preferredCategoryIds String[] @default([])
   preferredCities      String[] @default([])
+  /// What the visitor wants to find at an expo, such as "packing machines". Matched to what exhibitors show.
+  lookingFor           String[] @default([])
   createdAt            DateTime @default(now())
   updatedAt            DateTime @updatedAt
 
@@ -4631,13 +4633,21 @@ model EventCheckoutAnswer {
 
 /// A signed-in visitor saying "I'm interested" in a public event. Unlike a save (a private bookmark of an
 /// exhibition) it works for every event, and only the count is public: "290+ interested".
+enum EventInterestChoice {
+  INTERESTED
+  GOING
+  NOT_FOR_ME
+}
+
+/// A visitor's own answer about an event. Only how many said Interested or Going is ever shown to others.
 model EventInterest {
-  id        String   @id @default(uuid())
-  eventId   String   @map("event_id")
-  event     Event    @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_interests_event_fkey")
-  userId    String   @map("user_id")
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, map: "event_interests_user_fkey")
-  createdAt DateTime @default(now()) @map("created_at")
+  id        String              @id @default(uuid())
+  eventId   String              @map("event_id")
+  event     Event               @relation(fields: [eventId], references: [id], onDelete: Cascade, map: "event_interests_event_fkey")
+  userId    String              @map("user_id")
+  user      User                @relation(fields: [userId], references: [id], onDelete: Cascade, map: "event_interests_user_fkey")
+  choice    EventInterestChoice @default(INTERESTED)
+  createdAt DateTime            @default(now()) @map("created_at")
 
   @@unique([eventId, userId])
   @@index([userId, createdAt])

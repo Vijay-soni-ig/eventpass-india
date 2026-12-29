@@ -1,6 +1,8 @@
 import { Router } from "express";
 import { z } from "zod";
+import { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
+import { logAudit } from "../lib/audit";
 import { optionalAuth, requireAuth, requirePlatformAdmin } from "../middleware/auth";
 import { interactionRateLimit, profileMutationRateLimit, publicSearchRateLimit } from "../middleware/rateLimit";
 import { calculateRecommendationConversionMetrics } from "../lib/personalizationAttribution";
@@ -9,6 +11,7 @@ import {
   recommendationImpressionCutoff,
   recommendationHistoryIdentity,
 } from "../lib/personalizationGuards";
+import { MAX_LOOKING_FOR, MAX_LOOKING_FOR_LENGTH } from "../lib/stallSuggestions";
 import {
   decayedInteractionWeight,
   diversifyRecommendations,
@@ -33,11 +36,15 @@ const recommendationQuerySchema = z.object({
   city: z.string().trim().max(100).optional(),
   sessionId: z.string().trim().min(8).max(128).optional(),
   limit: z.coerce.number().int().min(1).max(12).default(6),
+  /** "true" on My interests: a list the visitor comes back to, so events shown before are not left out. */
+  includeShown: z.enum(["true", "false"]).default("false"),
 });
 
 const preferenceSchema = z.object({
   preferredCategoryIds: z.array(z.string().uuid()).max(10).default([]),
   preferredCities: z.array(z.string().trim().min(1).max(100)).max(10).default([]),
+  // Left out by an older page: what is saved stays as it is.
+  lookingFor: z.array(z.string().trim().min(1).max(MAX_LOOKING_FOR_LENGTH)).max(MAX_LOOKING_FOR).optional(),
 });
 
 const analyticsQuerySchema = z.object({
@@ -126,6 +133,7 @@ router.get("/preferences", requireAuth, async (req, res) => {
     preference: preference ?? {
       preferredCategoryIds: [],
       preferredCities: [],
+      lookingFor: [],
     },
   });
 });
@@ -142,24 +150,36 @@ router.put("/preferences", requireAuth, profileMutationRateLimit, async (req, re
   }
 
   const cities = [...new Set(parsed.data.preferredCities.map((city) => city.trim()).filter(Boolean))];
+  const seen = new Set<string>();
+  const lookingFor = parsed.data.lookingFor?.map((text) => text.replace(/\s+/g, " ")).filter((text) => !seen.has(text.toLowerCase()) && seen.add(text.toLowerCase()));
   const preference = await prisma.visitorPreference.upsert({
     where: { userId: req.user!.id },
-    create: { userId: req.user!.id, preferredCategoryIds: parsed.data.preferredCategoryIds, preferredCities: cities },
-    update: { preferredCategoryIds: parsed.data.preferredCategoryIds, preferredCities: cities },
+    create: { userId: req.user!.id, preferredCategoryIds: parsed.data.preferredCategoryIds, preferredCities: cities, lookingFor: lookingFor ?? [] },
+    update: { preferredCategoryIds: parsed.data.preferredCategoryIds, preferredCities: cities, lookingFor },
   });
 
   res.json({ preference });
 });
 
+/**
+ * Forget what this person looked at. The rows stay as plain counts for event totals, with nothing left that says who
+ * it was. Their answers, saved events and tickets are theirs to change where they are shown, so they stay.
+ */
+router.delete("/history", requireAuth, profileMutationRateLimit, async (req, res) => {
+  const { count } = await prisma.visitorEventInteraction.updateMany({ where: { userId: req.user!.id }, data: { userId: null, sessionId: null, metadata: Prisma.DbNull } });
+  await logAudit({ actorUserId: req.user!.id, action: "visitor.history_cleared", entityType: "User", entityId: req.user!.id, metadata: { count } });
+  res.json({ cleared: count });
+});
+
 router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, res) => {
   const parsed = recommendationQuerySchema.safeParse(req.query);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid recommendation query" });
-  const { city, sessionId, limit } = parsed.data;
+  const { city, sessionId, limit, includeShown } = parsed.data;
   const now = new Date();
 
   const identityWhere = recommendationHistoryIdentity(req.user?.id, sessionId);
 
-  const [history, registrations, purchases, saved, preference] = await Promise.all([
+  const [history, registrations, purchases, saved, preference, answers] = await Promise.all([
     identityWhere
       ? prisma.visitorEventInteraction.findMany({
           where: { ...identityWhere, eventId: { not: null }, createdAt: { gte: new Date(now.getTime() - 180 * 24 * 60 * 60 * 1000) } },
@@ -189,6 +209,12 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
     req.user
       ? prisma.visitorPreference.findUnique({ where: { userId: req.user.id } })
       : Promise.resolve(null),
+    req.user
+      ? prisma.eventInterest.findMany({
+          where: { userId: req.user.id },
+          select: { eventId: true, choice: true, event: { select: { categoryId: true, city: true, organizerId: true } } },
+        })
+      : Promise.resolve([]),
   ]);
 
   const negativeEventIds = new Set(
@@ -201,6 +227,8 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
   const knownEventIds = new Set<string>([
     ...registrations.map((x) => x.eventId),
     ...purchases.map((x) => x.eventId),
+    // Already answered: in My interests, or not for them.
+    ...answers.map((x) => x.eventId),
     ...saved.flatMap((x) => x.exhibition.eventId ? [x.exhibition.eventId] : []),
   ]);
   const recentRecommendationCutoff = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
@@ -222,6 +250,7 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
 
   registrations.forEach((x) => addProfile(x.event, 7));
   purchases.forEach((x) => addProfile(x.event, 10));
+  answers.forEach((x) => { if (x.choice !== "NOT_FOR_ME") addProfile(x.event, x.choice === "GOING" ? 8 : 6); });
 
   for (const categoryId of preference?.preferredCategoryIds ?? []) {
     categoryWeights.set(categoryId, (categoryWeights.get(categoryId) ?? 0) + 15);
@@ -300,7 +329,7 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
   }
 
   const scored = candidates
-    .filter((event) => !knownEventIds.has(event.id) && !negativeEventIds.has(event.id) && !recentlyShownEventIds.has(event.id))
+    .filter((event) => !knownEventIds.has(event.id) && !negativeEventIds.has(event.id) && (includeShown === "true" || !recentlyShownEventIds.has(event.id)))
     .map((event) => {
       const result = scoreRecommendation(
         event,
@@ -356,7 +385,7 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
 
   res.json({
     items,
-    personalized: Boolean((req.user && (history.length || registrations.length || purchases.length || saved.length || preference)) || preferredCity),
+    personalized: Boolean((req.user && (history.length || registrations.length || purchases.length || saved.length || answers.length || preference)) || preferredCity),
     reason: selected[0] ? reasonText(selected[0].reasonCodes, selected[0].event) : null,
     city: city ?? preferredCity,
     profile: {

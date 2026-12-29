@@ -1501,7 +1501,7 @@ router.get("/events", eventListRateLimit, async (req, res) => {
     : [];
   const savedByExhibition = new Map(savedGroups.map((group) => [group.exhibitionId, group._count._all]));
   const interestGroups = events.length
-    ? await prisma.eventInterest.groupBy({ by: ["eventId"], where: { eventId: { in: events.map((event) => event.id) } }, _count: { _all: true } })
+    ? await prisma.eventInterest.groupBy({ by: ["eventId"], where: { eventId: { in: events.map((event) => event.id) }, choice: { not: "NOT_FOR_ME" } }, _count: { _all: true } })
     : [];
   const interestByEvent = new Map(interestGroups.map((group) => [group.eventId, group._count._all]));
   const ratingByEvent = await publicRatings(events.map((event) => event.id));
@@ -1601,7 +1601,7 @@ router.get("/events/:id", eventPageRateLimit, async (req, res) => {
   // The page's "View organizer" link and Follow button need a public organizer page; without one both led to a 404.
   const organizerPublic = { ...organizerPublicFields, slug: organizerPagePublic ? organizerPublicFields.slug : null };
   const [interestedCount, followerCount, madeWithBadge, ratings, testimonials] = await Promise.all([
-    prisma.eventInterest.count({ where: { eventId: event.id } }),
+    prisma.eventInterest.count({ where: { eventId: event.id, choice: { not: "NOT_FOR_ME" } } }),
     prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
     showsMadeWithBadge(event.organizer.id),
     publicRatings([event.id]),
