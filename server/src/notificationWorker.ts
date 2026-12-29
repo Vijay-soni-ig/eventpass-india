@@ -8,6 +8,7 @@ import { runFeedbackDigestTick, runFeedbackReminderTick, runFeedbackRequestTick 
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
 import { runOrganizerNudgeTick } from "./lib/organizerNudges";
 import { runOrganizerPendingReminderTick } from "./lib/organizerPendingReminders";
+import { runExhibitorFollowerTick } from "./lib/exhibitorFollowers";
 import { runOrganizerDailySummaryTick, runOrganizerStockAlertTick } from "./lib/organizerAlerts";
 import { runAdminDigestTick } from "./lib/adminDigest";
 import { runWaitlistTick } from "./lib/ticketWaitlist";
@@ -115,6 +116,13 @@ async function main(): Promise<void> {
           if (told > 0) console.log(JSON.stringify({ event: "waitlist_notices_queued", workerId, count: told }));
         } catch (error) {
           console.error(JSON.stringify({ event: "waitlist_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // An exhibitor somebody follows got a place at an expo.
+        try {
+          const told = await runExhibitorFollowerTick();
+          if (told > 0) console.log(JSON.stringify({ event: "exhibitor_follower_notices_queued", workerId, count: told }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "exhibitor_follower_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         // "Notify me when sales open": one email each once an event's tickets go on sale.
         try {

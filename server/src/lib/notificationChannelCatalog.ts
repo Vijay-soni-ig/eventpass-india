@@ -37,6 +37,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EVENT_DATE_CHANGED", audience: "attendee", label: "Date changes", description: "An event from an organizer you follow moves to new dates", recipientChannels: ALL },
   { eventType: "EVENT_TICKETS_AVAILABLE", audience: "attendee", label: "Tickets on sale", description: "Tickets open for an event from an organizer you follow", recipientChannels: ALL },
   { eventType: "ORGANIZER_PROFILE_UPDATED", audience: "attendee", label: "Organizer updates", description: "An organizer you follow updates their profile", recipientChannels: ALL },
+  { eventType: "EXHIBITOR_JOINS_EVENT", audience: "attendee", label: "Exhibitors you follow", description: "An exhibitor you follow gets a place at an expo", recipientChannels: ALL },
   { eventType: "REGISTRATION_SUBMITTED", audience: "attendee", label: "Registration received", description: "Your registration for an event was received", recipientChannels: ALL },
   { eventType: "REGISTRATION_CONFIRMED", audience: "attendee", label: "Registration confirmed", description: "Your registration for an event was confirmed", recipientChannels: ALL },
   { eventType: "REGISTRATION_CANCELLED", audience: "attendee", label: "Registration cancelled", description: "Your registration for an event was cancelled", recipientChannels: ALL },

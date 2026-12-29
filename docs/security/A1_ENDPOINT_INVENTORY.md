@@ -89,6 +89,7 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/organizer/featured | Organizer paid Featured listing: scoped to organizers the caller has `event:view` on for reading; buying needs the owner (`plan:purchase`), is financially rate-limited, the browser names only the event and a pack (the price comes from the server pack list), one live listing per event, opens the payment on the platform gateway account and goes live only after the signed payment confirmation |
 | /api/exhibitor/featured | Exhibitor paid Featured spot in the public directory: scoped to businesses the caller can manage (`exhibitorBusiness:manage`; another business is a 404), financially rate-limited, the browser names only a pack (the price comes from the server pack list), the business must already be listed, verified and not suspended, one live listing per business, payment on the platform gateway account, live only after the signed payment confirmation |
 | /api/organizers | Public organizer/follow relationship |
+| /api/exhibitor-follows | Signed-in person follows a listed exhibitor (own rows only) |
 | /api/saved-exhibitions | Visitor-owned saved state |
 | /api/notifications | User-owned notification state |
 | /api/platform | Super-admin platform boundary |

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { Search, Store, BadgeCheck, MapPin, Plus, Check } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -111,7 +112,7 @@ export function ExhibitorDirectory({ exhibitionId, onFindStall }: { exhibitionId
                     </Avatar>
                     <div className="min-w-0">
                       <p className="flex items-start gap-1 font-semibold">
-                        <span className="min-w-0 break-words">{name}</span>
+                        <span className="min-w-0 break-words">{exhibitor.business.hasPage ? <Link to={`/exhibitor-directory/${exhibitor.business.id}`} className="hover:text-primary hover:underline">{name}</Link> : name}</span>
                         {exhibitor.business.kycStatus === "verified" && (
                           <BadgeCheck className="mt-0.5 h-4 w-4 shrink-0 text-success-ink" aria-label="Verified exhibitor" />
                         )}

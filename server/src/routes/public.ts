@@ -551,7 +551,7 @@ router.get("/exhibitions/:id/exhibitors", eventPageRateLimit, async (req, res) =
         id: true,
         boothNumber: true,
         business: {
-          select: { id: true, companyName: true, businessType: true, logoUrl: true, kycStatus: true, products: true, suspended: true },
+          select: { id: true, companyName: true, businessType: true, logoUrl: true, kycStatus: true, products: true, suspended: true, directoryListed: true, kycWorkflowStatus: true },
         },
         // Where to find them: only stalls that are actually theirs (paid for), by public stall code.
         stalls: { where: { status: "sold" }, select: { id: true, code: true }, orderBy: { code: "asc" } },
@@ -561,9 +561,10 @@ router.get("/exhibitions/:id/exhibitors", eventPageRateLimit, async (req, res) =
   ]);
 
   // A suspended business keeps its name in the list, but not its badge or its own words.
-  const exhibitors = participations.map(({ business: { suspended, ...business }, ...participation }) => ({
+  const exhibitors = participations.map(({ business: { suspended, directoryListed, kycWorkflowStatus, ...business }, ...participation }) => ({
     ...participation,
-    business: suspended ? { ...business, kycStatus: "pending" as const, products: null } : business,
+    // hasPage: they have a public page of their own to open (the same rule as listedBusinessWhere).
+    business: suspended ? { ...business, kycStatus: "pending" as const, products: null, hasPage: false } : { ...business, hasPage: directoryListed && kycWorkflowStatus === "verified" && !!business.companyName },
   }));
 
   res.json({ exhibitors, total, page, pageSize: EXHIBITORS_PAGE_SIZE });

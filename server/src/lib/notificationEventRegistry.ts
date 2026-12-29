@@ -399,6 +399,13 @@ async function withAlertChannels(userIds: string[]): Promise<ResolvedNotificatio
   }));
 }
 
+/** Everyone who follows the exhibitor when the notice goes out. */
+async function resolveExhibitorFollowers(payload: Record<string, unknown>): Promise<ResolvedNotificationRecipient[]> {
+  if (typeof payload.exhibitorBusinessId !== "string") return [];
+  const rows = await prisma.exhibitorFollow.findMany({ where: { exhibitorBusinessId: payload.exhibitorBusinessId, user: { suspended: false } }, select: { userId: true } });
+  return withAlertChannels(rows.map((row) => row.userId));
+}
+
 /** An application to a hall event names its participation; one to any other event names its organizer. */
 async function resolveApplicationRecipients(payload: Record<string, unknown>, participationId: string): Promise<ResolvedNotificationRecipient[]> {
   if (payload.eventParticipation === true) return organizerTeamAlertRecipients(payload, "eventExhibitor:manage");
@@ -468,6 +475,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   ORGANIZER_TICKET_SOLD: { eventType: "ORGANIZER_TICKET_SOLD", resolveRecipients: teamWith("payment:view") },
   ORGANIZER_TICKETS_LOW: { eventType: "ORGANIZER_TICKETS_LOW", resolveRecipients: teamWith("ticketType:manage") },
   ORGANIZER_STALLS_LOW: { eventType: "ORGANIZER_STALLS_LOW", resolveRecipients: teamWith("stall:manage") },
+  EXHIBITOR_JOINS_EVENT: { eventType: "EXHIBITOR_JOINS_EVENT", resolveRecipients: resolveExhibitorFollowers },
   ORGANIZER_DAILY_SUMMARY: { eventType: "ORGANIZER_DAILY_SUMMARY", resolveRecipients: teamWith("payment:view") },
   EVENT_REVIEW_APPROVED: { eventType: "EVENT_REVIEW_APPROVED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_REVIEW_REJECTED: { eventType: "EVENT_REVIEW_REJECTED", resolveRecipients: resolveEventModerationRecipients },

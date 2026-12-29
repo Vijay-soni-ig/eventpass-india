@@ -76,6 +76,7 @@ const FOUNDATION_EVENTS = [
   "ORGANIZER_TICKETS_LOW",
   "ORGANIZER_STALLS_LOW",
   "ORGANIZER_DAILY_SUMMARY",
+  "EXHIBITOR_JOINS_EVENT",
 ] as const;
 
 test("notification event registry covers every foundation event", () => {

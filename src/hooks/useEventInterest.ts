@@ -57,6 +57,8 @@ export interface SuggestedStall {
   companyName: string | null;
   logoUrl: string | null;
   boothNumber: string | null;
+  /** Their public page, when they have one. */
+  pageId: string | null;
   stall: { id: string; code: string | null } | null;
   /** The product that matched what the visitor looks for. */
   matched: string;

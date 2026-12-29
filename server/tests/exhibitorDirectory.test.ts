@@ -57,14 +57,30 @@ test("exhibitor directory: opt-in, verified only, brand fields only, upcoming ev
   assert.equal((await list("?city=Surat")).businesses.some((b) => b.id === business.id), false);
   assert.equal((await fetch(`${baseUrl}/api/public/exhibitor-directory?limit=1000`)).status, 400);
 
+  // Approved but nothing paid: that is between them and the organizer, so it is not on the page yet.
+  const early = (await (await fetch(`${baseUrl}/api/public/exhibitor-directory/${business.id}`)).json()) as { events: unknown[] };
+  assert.equal(early.events.length, 0, "only confirmed places are public");
+  await prisma.exhibitionExhibitor.update({ where: { id: ex.participationId }, data: { status: "confirmed", confirmedAt: new Date() } });
+
   const detail = (await (await fetch(`${baseUrl}/api/public/exhibitor-directory/${business.id}`)).json()) as { business: Listed; events: Array<{ id: string }> };
   assert.equal(detail.business.id, business.id);
   assert.ok(detail.events.some((e) => e.id === exhibition.eventId), "shows the upcoming event they are in");
   assert.ok(!JSON.stringify(detail).includes("Secret street"));
 
+  // A finished expo moves to the past ones; on its last day it is still on.
+  type Page = { events: Array<{ id: string }>; pastEvents: Array<{ id: string }> };
+  const read = async () => (await (await fetch(`${baseUrl}/api/public/exhibitor-directory/${business.id}`)).json()) as Page;
+  const today = new Date(`${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}T00:00:00.000Z`);
+  await prisma.event.update({ where: { id: exhibition.eventId! }, data: { startDate: today, endDate: today } });
+  assert.equal((await read()).events.length, 1, "still on during the last day");
+  const before2 = new Date(today.getTime() - 86_400_000);
+  await prisma.event.update({ where: { id: exhibition.eventId! }, data: { startDate: before2, endDate: before2 } });
+  const done = await read();
+  assert.deepEqual([done.events.length, done.pastEvents.length], [0, 1]);
+
   // An event that is no longer public drops off their page.
   await prisma.event.update({ where: { id: exhibition.eventId! }, data: { visibility: "private" } });
-  assert.equal(((await (await fetch(`${baseUrl}/api/public/exhibitor-directory/${business.id}`)).json()) as { events: unknown[] }).events.length, 0);
+  assert.equal(((await (await fetch(`${baseUrl}/api/public/exhibitor-directory/${business.id}`)).json()) as { pastEvents: unknown[] }).pastEvents.length, 0);
 
   // Not verified, suspended or opted out: gone.
   await prisma.exhibitorBusiness.update({ where: { id: business.id }, data: { kycWorkflowStatus: "under_review" } });

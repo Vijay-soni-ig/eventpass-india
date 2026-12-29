@@ -14,6 +14,8 @@ export interface PublicExhibitor {
     kycStatus: KycStatus;
     /** What they exhibit, comma separated; null when they have not said. */
     products?: string | null;
+    /** They have a public page of their own to open. */
+    hasPage?: boolean;
   };
   /** Stalls this exhibitor has paid for; used to find them on the map. */
   stalls?: Array<{ id: string; code: string | null }>;

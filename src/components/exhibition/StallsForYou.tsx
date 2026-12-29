@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { MapPin, Sparkles } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
@@ -39,7 +40,7 @@ export function StallsForYou({ eventId, onFindStall }: { eventId: string; onFind
                     <AvatarFallback className="rounded-xl font-display font-semibold">{name.charAt(0)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words font-semibold">{name}</p>
+                    <p className="break-words font-semibold">{row.pageId ? <Link to={`/exhibitor-directory/${row.pageId}`} className="hover:text-primary hover:underline">{name}</Link> : name}</p>
                     <p className="break-words text-sm text-muted-foreground">Shows {row.matched}</p>
                     {place && (stallId && onFindStall ? (
                       <Button type="button" variant="ghost" className="-ml-2 gap-1.5 px-2 text-primary hover:text-primary" aria-label={`Find ${name} on the map, ${place}`} onClick={() => onFindStall(stallId)}>
