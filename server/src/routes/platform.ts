@@ -1778,7 +1778,7 @@ const supportListQuerySchema = z.object({
   status: z.enum(SUPPORT_STATUSES).optional(),
   priority: z.enum(SUPPORT_PRIORITIES).optional(),
   category: z.enum(SUPPORT_CATEGORIES).optional(),
-  kind: z.enum(["support", "demo_request", "event_report"]).optional(),
+  kind: z.enum(["support", "demo_request", "event_report", "expo_claim"]).optional(),
   assignedToUserId: z.string().uuid().optional(),
   unassigned: z.enum(["true"]).optional(),
   page: z.coerce.number().int().min(1).default(1),

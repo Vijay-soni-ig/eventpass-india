@@ -4,6 +4,7 @@ import {
   Landmark,
   Banknote,
   Calendar,
+  CalendarDays,
   Tags,
   Languages,
   LayoutList,
@@ -53,6 +54,7 @@ export const platformNavItems: NavItem[] = [
 
   { label: "All events", icon: Calendar, path: "/platform/events", section: "Events & content" },
   { label: "Exhibitions", icon: Calendar, path: "/platform/exhibitions", section: "Events & content" },
+  { label: "Expo calendar", icon: CalendarDays, path: "/platform/expo-calendar", section: "Events & content" },
   { label: "Event reviews", icon: ShieldCheck, path: "/platform/event-reviews", section: "Events & content" },
   { label: "Reported comments", icon: MessageSquareWarning, path: "/platform/comment-reports", section: "Events & content" },
   { label: "Homepage banners", icon: GalleryHorizontal, path: "/platform/banners", section: "Events & content" },
@@ -91,6 +93,7 @@ export const PLATFORM_TAB_GROUPS: TabGroup[] = [
   { label: "Events", members: [
     { label: "All events", path: "/platform/events" },
     { label: "Exhibition sales", path: "/platform/exhibitions" },
+    { label: "Expo calendar", path: "/platform/expo-calendar" },
     { label: "Event reviews", path: "/platform/event-reviews" },
     { label: "Reported comments", path: "/platform/comment-reports" },
     { label: "Venues", path: "/platform/venues" },
@@ -164,6 +167,7 @@ export const NAV_AREA: Record<string, string> = {
   "/platform/event-languages": "catalogue",
   "/platform/event-formats": "catalogue",
   "/platform/cities": "catalogue",
+  "/platform/expo-calendar": "catalogue",
   "/platform/payments": "payments",
   "/platform/subscriptions": "payments",
   "/platform/purchases": "plan_purchases",

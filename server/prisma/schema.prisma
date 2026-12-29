@@ -2344,6 +2344,8 @@ enum SupportTicketKind {
   demo_request
   /// A signed-in visitor reporting a published event (scam, misleading, offensive...).
   event_report
+  /// Someone saying an expo in the public calendar is theirs.
+  expo_claim
 }
 
 enum SupportTicketStatus {
@@ -2593,11 +2595,51 @@ model EventCategory {
   events           Event[]         @relation("EventCategoryEvents")
   // Events whose genre this is (a genre is a sub-category of the event's category).
   genreEvents      Event[]         @relation("EventGenreEvents")
+  expoListings     ExpoListing[]
 
   @@index([parentCategoryId])
   @@index([active])
   @@index([active, sortOrder])
   @@map("event_categories")
+}
+
+enum ExpoListingStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+/// An expo in the public calendar that is NOT run on ExhibitTix: facts and a link to its own website only.
+/// Kept apart from Event on purpose: nothing here can be booked, paid for or counted as an event of ours.
+model ExpoListing {
+  id            String            @id @default(uuid())
+  slug          String            @unique
+  name          String            @db.VarChar(160)
+  startDate     DateTime          @db.Date
+  endDate       DateTime          @db.Date
+  venue         String?           @db.VarChar(200)
+  city          String            @db.VarChar(80)
+  state         String?           @db.VarChar(80)
+  organizerName String?           @db.VarChar(160)
+  /// What is shown there, in our own words.
+  summary       String?           @db.VarChar(600)
+  officialUrl   String            @db.VarChar(500)
+  /// The page the dates were read from.
+  sourceUrl     String            @db.VarChar(500)
+  /// The day a person or our check last saw these dates on the source page.
+  checkedAt     DateTime          @db.Date
+  status        ExpoListingStatus @default(DRAFT)
+  categoryId    String?
+  category      EventCategory?    @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  /// Set once the organizer runs it here: the calendar then shows the event, not this listing.
+  eventId       String?           @unique
+  event         Event?            @relation(fields: [eventId], references: [id], onDelete: SetNull)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([status, endDate])
+  @@index([categoryId])
+  @@map("expo_listings")
 }
 
 // Platform-level city catalogue (managed by Super Admin). Drives the homepage
@@ -2887,6 +2929,7 @@ model Event {
   seatGroups       EventSeatGroup[]
   seatLayout       EventSeatLayout?
   counterSales     EventCounterSale[]
+  expoListing      ExpoListing?
 
   @@index([organizerId])
   @@index([ownerId])
