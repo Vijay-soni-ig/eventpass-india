@@ -16,7 +16,7 @@ import { logAudit } from "../lib/audit";
 import { parseVisitorScope, visitorEventOptions } from "../lib/organizerVisitors";
 import { MAX_PAYMENT_EXPORT_ROWS, PAYMENT_PAGE_SIZE, PAYMENT_TYPES, PAYMENT_VIEWS, buildPaymentsCsv, countPayments, listPayments, paymentSummary, type PaymentFilters } from "../lib/organizerPaymentList";
 import { listOrganizerDisputes } from "../lib/paymentDisputes";
-import { RefundRequestError, claimApproval, decideRefundRequestSchema, claimDecline, listOrganizerRefundRequests, loadDecidableRequest, recordDecision, releaseApproval } from "../lib/refundRequests";
+import { RefundRequestError, claimApproval, refundApprovedRequest, decideRefundRequestSchema, claimDecline, listOrganizerRefundRequests, loadDecidableRequest, recordDecision, releaseApproval } from "../lib/refundRequests";
 import { auditDirectDecision, decideDirectTicketPayment, DIRECT_PAYMENT_PROVIDER, DirectPaymentError } from "../lib/directPayments";
 
 const router = Router();
@@ -107,14 +107,7 @@ router.post("/refund-requests/:id/decision", financialMutationRateLimit, async (
     if (!(await claimApproval(request.id, req.user!.id))) return res.status(409).json({ error: "This request was already decided" });
     try {
       const organizerId = request.organizerId;
-      const { refund } = await requestRefund({
-        paymentId: request.paymentId,
-        reason: "CUSTOMER_REQUEST",
-        reasonNote: request.reason.slice(0, 1000),
-        idempotencyKey: `refund-request-${request.id}`,
-        requestedByUserId: req.user!.id,
-        eventTicketId: request.eventTicketId ?? undefined,
-      }, async (tx) => {
+      const { refund } = await refundApprovedRequest(request, req.user!.id, async (tx) => {
         if (!(await lockAndCheckOrganizerPaymentPermission(tx, organizerId, req.user!, "payment:manage"))) throw new OrganizerPaymentAccessError();
         if (await findPaymentOrganizerId(request.paymentId, tx) !== organizerId) throw new OrganizerPaymentAccessError();
       });

@@ -29,6 +29,14 @@ const REGISTRATION_EVENTS = [
   "REGISTRATION_CANCELLED",
 ] as const;
 
+const STALL_PLAN_EVENTS = [
+  "ORGANIZER_STALL_PLAN_MISSED",
+  "ORGANIZER_STALL_PLAN_RELEASED",
+  "STALL_INSTALMENT_REMINDER",
+  "STALL_INSTALMENT_PAID",
+  "STALL_PLAN_RELEASED",
+] as const;
+
 const ORGANIZER_ALERTS = [
   "EXHIBITOR_APPLICATION_SUBMITTED",
   "ORGANIZER_STALL_PAID",
@@ -102,6 +110,7 @@ test("notification template registry contains every foundation event", () => {
     "ORGANIZER_NUDGE_PUBLISH",
     "ORGANIZER_PENDING_REMINDER",
     ...ORGANIZER_ALERTS,
+    ...STALL_PLAN_EVENTS,
   ].sort());
 
   for (const eventType of FOLLOWER_EVENTS) {
@@ -132,6 +141,7 @@ test("notification template registry contains every foundation event", () => {
     assert.deepEqual(template.channels, ["IN_APP"]);
   }
 
+  for (const eventType of STALL_PLAN_EVENTS) assert.deepEqual(getNotificationTemplate(eventType)?.channels, ["IN_APP", "EMAIL"]);
   for (const eventType of ORGANIZER_ALERTS) assert.deepEqual(getNotificationTemplate(eventType)?.channels, ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"]);
 
   assert.deepEqual(getNotificationTemplate("EXHIBITOR_JOINS_EVENT")?.channels, ["IN_APP", "EMAIL", "PUSH"]);

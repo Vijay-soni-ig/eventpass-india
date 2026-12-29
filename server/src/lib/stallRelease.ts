@@ -16,18 +16,19 @@ import { processStallWaitlist } from "./stallWaitlist";
 export const PAYMENT_ABANDONED_MS = 60 * 60 * 1000;
 
 /** Not settled. "failed" counts too: the order could not be opened and the booking was never put back. */
-const UNSETTLED = new Set(["created", "pending", "failed"]);
+export const UNSETTLED_PAYMENT = ["created", "pending", "failed"] as const;
+const UNSETTLED = new Set<string>(UNSETTLED_PAYMENT);
 const PAYMENT_SELECT = { id: true, status: true, providerOrderId: true, paymentAccountId: true } as const;
 
-type OrderLookup = (payment: { id: string; providerOrderId: string | null; paymentAccountId: string | null }) => Promise<Array<{ status: string }>>;
+export type OrderLookup = (payment: { id: string; providerOrderId: string | null; paymentAccountId: string | null }) => Promise<Array<{ status: string }>>;
 
-const askProvider: OrderLookup = async (payment) => {
+export const askProvider: OrderLookup = async (payment) => {
   if (!payment.providerOrderId) return [];
   return (await getProviderForPayment(payment)).fetchOrderPayments(payment.providerOrderId);
 };
 
 /** True only when the gateway says it holds no money for this payment. No answer counts as "may hold money". */
-async function gatewayHoldsNothing(payment: Parameters<OrderLookup>[0], lookUp: OrderLookup): Promise<boolean> {
+export async function gatewayHoldsNothing(payment: Parameters<OrderLookup>[0], lookUp: OrderLookup): Promise<boolean> {
   try {
     return !(await lookUp(payment)).some((attempt) => attempt.status === "captured" || attempt.status === "authorized");
   } catch (error) {
@@ -41,7 +42,7 @@ async function gatewayHoldsNothing(payment: Parameters<OrderLookup>[0], lookUp: 
  * "money_may_be_in" means the exhibitor may just have paid: nothing is touched.
  */
 export async function closeOpenStallPayment(participationId: string, lookUp: OrderLookup = askProvider): Promise<"closed" | "money_may_be_in"> {
-  // Only the latest attempt can be open: starting another retires the one before it.
+  // Only the latest attempt can be open: starting another retires the one before it. (Parts of a plan come after "confirmed".)
   const latest = await prisma.stallBooking.findFirst({ where: { exhibitionExhibitorId: participationId }, orderBy: { createdAt: "desc" }, select: { payment: { select: PAYMENT_SELECT } } });
   const payment = latest?.payment;
   if (!payment || !UNSETTLED.has(payment.status)) return "closed";

@@ -7,6 +7,7 @@ import { organizerCan } from "./permissions";
 import { lockOrganizerForEntitlement } from "./entitlementService";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { getRefundTotals, requestRefund, RefundError } from "./refundService";
+import { endStallSchedules } from "./stallPaymentPlans";
 import { logAudit } from "./audit";
 
 /**
@@ -330,6 +331,8 @@ export async function cancelEvent(params: { eventId: string; user: User; reason?
           data: { status: "cancelled" },
         });
       }
+      // Nobody pays the rest of a plan for an event that is off. What they paid goes back like any stall payment.
+      await endStallSchedules(tx, { stall: { is: { exhibitionId: exhibition.id } } });
       // Confirmed (paid) participations are released by the refund pipeline when
       // their refund succeeds, exactly like a manual stall refund.
     }

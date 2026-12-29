@@ -9,6 +9,7 @@ import { applyAddOnRefund } from "./addOnSettlement";
 import { applyBannerRefund } from "./bannerSettlement";
 import { applyFeaturedRefund } from "./featuredSettlement";
 import { takeBackKeptSeats } from "./keptBackSeats";
+import { LIVE_STALL_BOOKING, endStallSchedules } from "./stallPaymentPlans";
 import { postRefundDebit, postRefundFee } from "./organizerLedger";
 
 type RefundAuthorization = (tx: Prisma.TransactionClient) => Promise<void>;
@@ -420,6 +421,9 @@ export async function finalizeRefundSuccess(
     const stallBooking = await tx.stallBooking.findUnique({ where: { paymentId: payment.id } });
     if (stallBooking) {
       await tx.stallBooking.update({ where: { id: stallBooking.id }, data: { paymentStatus: newStatus } });
+      if (newStatus === "refunded") {
+        await tx.stallInstalment.updateMany({ where: { paidPaymentId: payment.id }, data: { status: "REFUNDED" } });
+      }
       // Only a FULL refund releases the stall/participation. Serialize this
       // inventory mutation with stall selection, withdrawal and expiry, and
       // release only if the stall is still sold for this exact participation.
@@ -433,6 +437,8 @@ export async function finalizeRefundSuccess(
             exhibitionExhibitorId: stallBooking.exhibitionExhibitorId,
             id: { not: stallBooking.id },
             payment: { is: { status: { in: ["paid", "partially_refunded"] } } },
+            // Money kept from a payment plan that has ended holds no stall.
+            AND: [LIVE_STALL_BOOKING],
           },
           select: { id: true },
         });
@@ -450,6 +456,7 @@ export async function finalizeRefundSuccess(
               where: { id: stallBooking.exhibitionExhibitorId, status: "confirmed" },
               data: { status: "cancelled" },
             });
+            await endStallSchedules(tx, { participationId: stallBooking.exhibitionExhibitorId, stallId: stallBooking.stallId });
           }
         }
       }

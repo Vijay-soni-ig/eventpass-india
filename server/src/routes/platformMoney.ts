@@ -9,7 +9,7 @@ import { listFlaggedStuckPayments } from "../lib/stuckPayments";
 import { requestRefund, RefundError } from "../lib/refundService";
 import {
   RefundRequestError,
-  claimApproval,
+  claimApproval, refundApprovedRequest,
   claimDecline,
   decideRefundRequestSchema,
   recordDecision,
@@ -135,14 +135,7 @@ router.post("/refund-requests/:id/decision", platformAdminMutationRateLimit, asy
     }
     if (!(await claimApproval(request.id, req.user!.id))) return res.status(409).json({ error: "This request was already decided" });
     try {
-      const { refund } = await requestRefund({
-        paymentId: request.paymentId,
-        reason: "CUSTOMER_REQUEST",
-        reasonNote: request.reason.slice(0, 1000),
-        idempotencyKey: `refund-request-${request.id}`,
-        requestedByUserId: req.user!.id,
-        eventTicketId: request.eventTicketId ?? undefined,
-      });
+      const { refund } = await refundApprovedRequest(request, req.user!.id);
       await recordDecision(request, { decidedByUserId: req.user!.id, approved: true, note: parsed.data.note, refundId: refund.id });
       await logAudit({ actorUserId: req.user!.id, action: "platform.refund_request_approved", entityType: "RefundRequest", entityId: request.id, metadata: { organizerId: request.organizerId, refundId: refund.id, note: parsed.data.note } });
       return res.json({ status: "APPROVED", refundId: refund.id });

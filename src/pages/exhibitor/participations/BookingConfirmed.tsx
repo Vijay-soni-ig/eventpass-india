@@ -7,9 +7,35 @@ import { ApiError } from "@/lib/apiClient";
 import { useParticipationInvoice, useParticipationPass } from "@/hooks/exhibitor/useBookingDocuments";
 import { useAuth } from "@/hooks/useAuth";
 import { hasExhibitorPermission } from "@/lib/permissions";
+import { useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { formatMoney } from "@/lib/money";
+import { nextPart, planDay } from "@/lib/stallPlan";
 
 const money = (value: number) => formatMoney(value, { fixed: true });
+
+/** The stall is theirs, but later payments are still to come, so there is no pass yet. */
+function PartPaid({ id }: { id: string | undefined }) {
+  const participation = useParticipations().data?.find((item) => item.id === id);
+  const plan = participation?.paymentPlan;
+  const next = plan && nextPart(plan);
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-5 py-6 text-center">
+      <div className="mx-auto flex h-20 w-20 items-center justify-center rounded-full bg-success/10"><CheckCircle2 className="h-10 w-10 text-success-ink" aria-hidden="true" /></div>
+      <div className="space-y-2">
+        <h1 className="font-display text-page-title">Payment received</h1>
+        <p className="text-sm text-muted-foreground">Stall {participation?.stalls?.[0]?.code ?? ""} at {participation?.exhibition?.name ?? "the event"} is yours.</p>
+      </div>
+      {plan && next && (
+        <dl className="space-y-3 rounded-2xl border border-border bg-card p-5 text-left text-sm shadow-sm">
+          <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Paid so far</dt><dd className="font-semibold text-success-ink">{formatMoney(plan.paid)} of {formatMoney(plan.total)}</dd></div>
+          <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Next payment</dt><dd className="text-right font-medium">{formatMoney(next.amount)} by {planDay(next.dueOn)}</dd></div>
+        </dl>
+      )}
+      <p className="text-sm text-muted-foreground">We remind you before each date. Your entry pass is ready when everything is paid.</p>
+      <Button asChild className="h-12 w-full sm:w-auto"><Link to="/exhibitor-dashboard/participations">View bookings</Link></Button>
+    </div>
+  );
+}
 
 /**
  * "Booking Confirmed": shown after a verified payment and reachable again from My Bookings.
@@ -27,6 +53,7 @@ export default function BookingConfirmed() {
 
   if (passQuery.isError) {
     const status = passQuery.error instanceof ApiError ? passQuery.error.status : 0;
+    if (passQuery.error instanceof ApiError && passQuery.error.body?.code === "PLAN_NOT_COMPLETE") return <PartPaid id={id} />;
     if (status === 409) {
       return (
         <div className="mx-auto max-w-2xl space-y-4 py-10 text-center">
@@ -70,7 +97,7 @@ export default function BookingConfirmed() {
         <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Exhibition</dt><dd className="text-right font-medium">{pass.exhibitionName}</dd></div>
         <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Booking ID</dt><dd className="font-mono text-xs">{pass.bookingId.slice(0, 8).toUpperCase()}</dd></div>
         <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Stall</dt><dd className="font-medium">{pass.stallCode ?? "—"}</dd></div>
-        {invoice && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Amount Paid</dt><dd className="font-semibold text-success-ink">{money(invoice.total)}</dd></div>}
+        {invoice && !invoice.plan && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Amount Paid</dt><dd className="font-semibold text-success-ink">{money(invoice.total)}</dd></div>}
       </dl>
 
       <div className="grid grid-cols-2 gap-3">

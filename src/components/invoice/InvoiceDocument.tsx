@@ -46,12 +46,14 @@ function Party({ title, party }: { title: string; party: InvoiceParty }) {
  * A printable invoice. It renders outside the dashboard chrome so the browser's
  * "Save as PDF" captures just the document (with the ₹ symbol rendered correctly).
  */
-export function InvoiceDocument({ invoice, subtitle, place, backTo }: {
+export function InvoiceDocument({ invoice, subtitle, place, backTo, note }: {
   invoice: InvoiceDocumentData;
   subtitle: string;
   /** Omit for invoices that are not tied to a venue (a plan purchase). */
   place?: { venue: string | null; city: string | null; startDate: string | null; endDate: string | null };
   backTo: string;
+  /** One line under the total, e.g. what is still to pay. */
+  note?: string;
 }) {
   return (
     <div className="min-h-screen bg-muted/30 p-4 print:bg-white print:p-0">
@@ -116,6 +118,7 @@ export function InvoiceDocument({ invoice, subtitle, place, backTo }: {
           <div className="flex justify-between border-t pt-2 text-base font-semibold"><dt>Total</dt><dd className="tabular-nums">{money(invoice.total)} {invoice.currency}</dd></div>
           {invoice.refunded > 0 && <div className="flex justify-between text-muted-foreground"><dt>Refunded</dt><dd className="tabular-nums">−{money(invoice.refunded)}</dd></div>}
         </dl>
+        {note && <p className="text-sm text-muted-foreground">{note}</p>}
 
         <footer className="border-t pt-4 text-xs text-muted-foreground">
           This is a computer-generated document for payment received through ExhibitTix. Reference {invoice.invoiceNumber}.

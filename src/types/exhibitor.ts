@@ -226,6 +226,8 @@ export interface StallBooking {
   exhibition?: Exhibition;
   stall?: Stall;
   payment?: Payment;
+  /** Set when this pays one part of a payment plan. */
+  instalment?: { number: number; schedule: { _count: { instalments: number } } } | null;
   addOnItems?: Array<{
     id: string;
     exhibitionAddOnId: string | null;

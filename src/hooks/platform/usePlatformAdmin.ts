@@ -1246,6 +1246,8 @@ export interface PlatformSettingsData {
   requireEventReview: boolean;
   /** What AI help may cost in a month, in rupees. Null or 0 = AI help is off. */
   aiMonthlyLimitInr: number | null;
+  /** Organizers may let exhibitors pay for a stall in parts. */
+  stallPaymentPlansEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string | null;
   updatedAt: string;

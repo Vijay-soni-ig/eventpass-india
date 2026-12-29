@@ -43,6 +43,8 @@ export interface StallInvoice {
   discount: number;
   total: number;
   refunded: number;
+  /** Set when the stall is paid in parts: the whole price and where it stands, before any payment fee. */
+  plan: { part: number; parts: number; stallTotal: number; paid: number; left: number } | null;
 }
 
 export interface InvoiceSource {
@@ -62,6 +64,7 @@ export interface InvoiceSource {
   refundedAmount: Money;
   stall: { code: string | null; stallType: string | null; size: string | null; price: Money };
   addOns: Array<{ name: string; quantity: number; unitPrice: Money; lineTotal: Money }>;
+  plan?: { part: number; total: Money; parts: Array<{ number: number; amount: Money; paid: boolean }> } | null;
   exhibition: { name: string; venue: string | null; city: string | null; startDate: Date | null; endDate: Date | null };
   seller: InvoiceParty;
   buyer: InvoiceParty;
@@ -103,9 +106,15 @@ export function buildStallInvoice(source: InvoiceSource): StallInvoice {
   const payment = invoicePayment(source);
   // Prices can change between booking and payment (e.g. a pricing rule). Never show lines that
   // disagree with the subtotal actually charged: put any difference on its own line.
-  const lines = balanceLines([
+  const { plan } = source;
+  const partName = plan ? (plan.part === 0 ? "deposit" : `payment ${plan.part + 1} of ${plan.parts.length}`) : null;
+  const stallName = ["Exhibition stall", source.stall.code, [source.stall.stallType, source.stall.size].filter(Boolean).join(" ")].filter(Boolean).join(" — ");
+  const lines = partName ? [{
+    description: `${stallName}${source.addOns.length ? ` with ${source.addOns.map((item) => (item.quantity > 1 ? `${item.name} × ${item.quantity}` : item.name)).join(", ")}` : ""}: ${partName}`,
+    quantity: 1, unitPrice: payment.subtotal, amount: payment.subtotal,
+  }] : balanceLines([
     {
-      description: ["Exhibition stall", source.stall.code, [source.stall.stallType, source.stall.size].filter(Boolean).join(" ")].filter(Boolean).join(" — "),
+      description: stallName,
       quantity: 1,
       unitPrice: round2(num(source.stall.price)),
       amount: round2(num(source.stall.price)),
@@ -135,5 +144,10 @@ export function buildStallInvoice(source: InvoiceSource): StallInvoice {
     discount: payment.discount,
     total: payment.total,
     refunded: payment.refunded,
+    plan: plan ? {
+      part: plan.part, parts: plan.parts.length, stallTotal: round2(num(plan.total)),
+      paid: round2(plan.parts.filter((row) => row.paid).reduce((sum, row) => sum + num(row.amount), 0)),
+      left: round2(plan.parts.filter((row) => !row.paid).reduce((sum, row) => sum + num(row.amount), 0)),
+    } : null,
   };
 }

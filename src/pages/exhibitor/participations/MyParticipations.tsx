@@ -18,6 +18,7 @@ import {
   useApplyToExhibition,
   useConfirmFreeBooking,
   useInitiatePayment,
+  usePayInstalment,
   useCancelParticipation,
   useReleaseStall,
   type Participation,
@@ -34,6 +35,7 @@ import { displayBookingStatus, groupBookings, holdsUnpaidStall, stallBookingClos
 import { BookingWizard, type AddOnSelection, type BookingReview, type InitiateResult } from "@/components/exhibitor/BookingWizard";
 import type { Payment, PaymentOrder } from "@/hooks/usePayments";
 import { formatShortDate } from "@/lib/dateFormat";
+import { StallPlanProgress } from "@/components/exhibitor/StallPlanProgress";
 import { BookingProgress } from "@/components/exhibitor/BookingProgress";
 import { formatMoney } from "@/lib/money";
 
@@ -86,6 +88,7 @@ export default function MyParticipations() {
   // Only block in the UI when the active business is known; the server decides per participation.
   const bookingBlock = getBookingBlock(businessQuery.data);
   const initiatePayment = useInitiatePayment();
+  const payInstalment = usePayInstalment();
   const cancelParticipation = useCancelParticipation();
   const releaseStall = useReleaseStall();
   const confirmFree = useConfirmFreeBooking();
@@ -134,10 +137,10 @@ export default function MyParticipations() {
 
   // Resolves true when the booking was prepared (or was already paid), false when it failed,
   // so the wizard knows whether to let the user adjust add-ons and try again.
-  const startPayment = (id: string, addOns: AddOnSelection[], promoCode?: string): Promise<InitiateResult> =>
+  const startPayment = (id: string, addOns: AddOnSelection[], promoCode?: string, plan?: boolean): Promise<InitiateResult> =>
     new Promise((resolve) => {
-      initiatePayment.mutate({ id, addOns, promoCode }, {
-        onSuccess: ({ booking, payment, order, alreadyPaid, free }) => {
+      initiatePayment.mutate({ id, addOns, promoCode, plan }, {
+        onSuccess: ({ booking, payment, order, alreadyPaid, free, plan: schedule }) => {
           if (alreadyPaid) {
             toast.success("This booking is already paid.");
             closeWizard();
@@ -151,7 +154,7 @@ export default function MyParticipations() {
             resolve({ ok: false });
             return;
           }
-          setBookingReview({ booking, payment, order });
+          setBookingReview({ booking, payment, order, plan: schedule });
           resolve({ ok: true });
         },
         onError: (err) => {
@@ -170,6 +173,15 @@ export default function MyParticipations() {
           resolve({ ok: false });
         },
       });
+    });
+
+  const payPart = (participationId: string, instalmentId: string) =>
+    payInstalment.mutate({ id: participationId, instalmentId }, {
+      onSuccess: ({ payment, order }) => {
+        payingParticipationId.current = participationId;
+        setGateway({ payment, order });
+      },
+      onError: (err) => toast.error(err instanceof Error ? err.message : "The payment page could not be opened. Please try again."),
     });
 
   const handlePay = (participation: Participation) => {
@@ -376,7 +388,7 @@ export default function MyParticipations() {
 
                 <BookingProgress status={p.status} />
 
-                {(closed || !["confirmed", "approved"].includes(p.status)) && <p className="text-sm text-muted-foreground">{closed && ["applied", "approved", "stall_pending", "stall_reserved", "payment_pending"].includes(p.status) ? closed : statusCopy[p.status]}</p>}
+                {(closed || !["confirmed", "approved"].includes(p.status)) && p.paymentPlan?.status !== "RELEASED" && <p className="text-sm text-muted-foreground">{closed && ["applied", "approved", "stall_pending", "stall_reserved", "payment_pending"].includes(p.status) ? closed : statusCopy[p.status]}</p>}
 
                 {p.reviewNote && (
                   <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
@@ -412,6 +424,17 @@ export default function MyParticipations() {
                   </div>
                 )}
 
+                {p.paymentPlan && (
+                  <StallPlanProgress
+                    participationId={p.id}
+                    plan={p.paymentPlan}
+                    canPay={canManage && !closed}
+                    canSeeReceipts={canViewFinancials(p.exhibitorBusinessId)}
+                    paying={payInstalment.isPending && payInstalment.variables?.id === p.id}
+                    onPay={(instalmentId) => payPart(p.id, instalmentId)}
+                  />
+                )}
+
                 {p.status === "confirmed" && (
                   <div className={cn("grid grid-cols-2 gap-3", key === "upcoming" && "sm:grid-cols-3")}>
                     {key === "upcoming" && (
@@ -419,10 +442,13 @@ export default function MyParticipations() {
                         <Link to={`/exhibitor-dashboard/participations/${p.id}/booth`}><Paintbrush className="w-4 h-4 mr-2" aria-hidden="true" />Booth design</Link>
                       </Button>
                     )}
-                    <Button asChild variant="outline" className="h-11">
-                      <Link to={`/exhibitor-dashboard/participations/${p.id}/confirmed`}><QrCode className="w-4 h-4 mr-2" aria-hidden="true" />QR Code</Link>
-                    </Button>
-                    {canViewFinancials(p.exhibitorBusinessId) ? (
+                    {/* A stall paid in parts has its pass once everything is paid, and an invoice on every part. */}
+                    {(!p.paymentPlan || p.paymentPlan.status === "COMPLETED") && (
+                      <Button asChild variant="outline" className={cn("h-11", p.paymentPlan && "col-span-2 sm:col-span-1")}>
+                        <Link to={`/exhibitor-dashboard/participations/${p.id}/confirmed`}><QrCode className="w-4 h-4 mr-2" aria-hidden="true" />QR Code</Link>
+                      </Button>
+                    )}
+                    {p.paymentPlan ? null : canViewFinancials(p.exhibitorBusinessId) ? (
                       <Button asChild variant="outline" className="h-11">
                         <Link to={`/exhibitor-dashboard/participations/${p.id}/invoice`}><FileText className="w-4 h-4 mr-2" aria-hidden="true" />Invoice</Link>
                       </Button>
@@ -463,7 +489,7 @@ export default function MyParticipations() {
           onChooseAgain={() => { closeWizard(); setStallPickerId(wizardFor.id); void refetch(); }}
           resuming={wizardFor.status === "payment_pending"}
           onClose={closeWizard}
-          onInitiate={(selections, promoCode) => startPayment(wizardFor.id, selections, promoCode)}
+          onInitiate={(selections, promoCode, plan) => startPayment(wizardFor.id, selections, promoCode, plan)}
           onPay={() => {
             if (!bookingReview?.order) return;
             payingParticipationId.current = wizardFor.id;

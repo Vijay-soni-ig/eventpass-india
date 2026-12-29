@@ -24,7 +24,7 @@ function applicationRound(participation: { createdAt: Date; invitedAt: Date }): 
   return again ? `v${participation.invitedAt.getTime()}` : "v1";
 }
 
-async function enqueueParticipationNotification(
+export async function enqueueParticipationNotification(
   tx: Prisma.TransactionClient,
   params: {
     type: string;
@@ -145,7 +145,7 @@ export async function enqueueBoothDesignReviewed(tx: Prisma.TransactionClient, p
   });
 }
 
-async function enqueueStallPaymentNotification(tx: Prisma.TransactionClient, participationId: string, paymentId: string, actorUserId: string | null, outcome: "confirmed" | "failed"): Promise<void> {
+async function enqueueStallPaymentNotification(tx: Prisma.TransactionClient, participationId: string, paymentId: string, actorUserId: string | null, outcome: "confirmed" | "failed", more = ""): Promise<void> {
   const participation = await loadParticipationContext(tx, participationId);
   const stall = await tx.stall.findFirst({ where: { exhibitionExhibitorId: participationId }, select: { code: true } });
   const stallLabel = stall?.code ? ` (stall ${stall.code})` : "";
@@ -158,14 +158,14 @@ async function enqueueStallPaymentNotification(tx: Prisma.TransactionClient, par
     actorUserId,
     title: confirmed ? "Stall booking confirmed" : "Stall payment unsuccessful",
     message: confirmed
-      ? `Your payment was verified and your booking for "${participation.exhibition.name}"${stallLabel} is confirmed.`
+      ? `Your payment was verified and your booking for "${participation.exhibition.name}"${stallLabel} is confirmed.${more ? ` ${more}` : ""}`
       : `Your payment for "${participation.exhibition.name}"${stallLabel} could not be completed. Your reservation is available for another payment attempt.`,
     actionUrl: "/exhibitor-dashboard/participations",
   });
 }
 
-export async function enqueueStallBookingConfirmed(tx: Prisma.TransactionClient, participationId: string, paymentId: string, actorUserId: string | null): Promise<void> {
-  await enqueueStallPaymentNotification(tx, participationId, paymentId, actorUserId, "confirmed");
+export async function enqueueStallBookingConfirmed(tx: Prisma.TransactionClient, participationId: string, paymentId: string, actorUserId: string | null, more = ""): Promise<void> {
+  await enqueueStallPaymentNotification(tx, participationId, paymentId, actorUserId, "confirmed", more);
 }
 
 export async function enqueueStallPaymentFailed(tx: Prisma.TransactionClient, participationId: string, paymentId: string, actorUserId: string | null): Promise<void> {
