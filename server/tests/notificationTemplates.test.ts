@@ -50,6 +50,7 @@ const EXHIBITOR_LIFECYCLE_EVENTS = [
 
 test("notification template registry contains every foundation event", () => {
   assert.deepEqual(Object.keys(NOTIFICATION_TEMPLATES).sort(), [
+    "EXHIBITOR_JOINS_EVENT",
     ...FOLLOWER_EVENTS,
     ...REGISTRATION_EVENTS,
     ...EXHIBITOR_KYC_EVENTS,
@@ -132,6 +133,8 @@ test("notification template registry contains every foundation event", () => {
   }
 
   for (const eventType of ORGANIZER_ALERTS) assert.deepEqual(getNotificationTemplate(eventType)?.channels, ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"]);
+
+  assert.deepEqual(getNotificationTemplate("EXHIBITOR_JOINS_EVENT")?.channels, ["IN_APP", "EMAIL", "PUSH"]);
 
   const whatsappCampaignTemplate = getNotificationTemplate("WHATSAPP_CAMPAIGN");
   assert.ok(whatsappCampaignTemplate);

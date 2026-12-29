@@ -4,11 +4,15 @@ import type { Prisma } from "@prisma/client";
 import { prisma } from "../lib/prisma";
 import { publicSearchRateLimit } from "../middleware/rateLimit";
 import { liveFeaturedExhibitorWhere } from "../lib/featuredSettlement";
+import { PUBLIC_EVENT_STATUSES } from "../lib/eventLifecycle";
+import { localDay } from "../lib/eventDays";
 import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 
 // The public exhibitor directory. A business appears only when its owner switched it on, its KYC is verified, it is not
 // suspended and it has a name. Only brand fields are returned; tax, bank, address and owner details never leave here.
 const router = Router();
+
+const MAX_PAST = 12;
 
 const PUBLIC_SELECT = {
   id: true,
@@ -74,22 +78,32 @@ router.get("/exhibitor-directory", publicSearchRateLimit, async (req, res) => {
 });
 
 router.get("/exhibitor-directory/:id", publicSearchRateLimit, async (req, res) => {
-  const now = new Date();
-  const business = await prisma.exhibitorBusiness.findFirst({ where: { id: req.params.id, ...listedBusinessWhere }, select: PUBLIC_SELECT });
+  const business = await prisma.exhibitorBusiness.findFirst({ where: { id: req.params.id, ...listedBusinessWhere }, select: { ...PUBLIC_SELECT, _count: { select: { follows: true } } } });
   if (!business) return res.status(404).json({ error: "Exhibitor not found" });
-  // Upcoming public events they have been accepted into.
-  const rows = await prisma.exhibitionExhibitor.findMany({
-    where: {
-      exhibitorBusinessId: business.id,
-      status: { in: ["approved", "stall_pending", "stall_reserved", "payment_pending", "confirmed"] },
-      exhibition: { event: { is: { status: "PUBLISHED", visibility: "public", archivedAt: null, OR: [{ endDate: null }, { endDate: { gte: now } }] } } },
-    },
-    select: { exhibition: { select: { event: { select: { id: true, title: true, startDate: true, endDate: true, city: true } } } } },
-    take: 50,
-  });
-  const events = rows.map((r) => r.exhibition.event).filter((e): e is NonNullable<typeof e> => e !== null).sort((a, b) => (a.startDate?.getTime() ?? 0) - (b.startDate?.getTime() ?? 0));
+  // Public expos where their place is confirmed. An application, or a stall not paid yet, is between them and the organizer.
+  const event = { status: { in: [...PUBLIC_EVENT_STATUSES] }, visibility: "public" as const, archivedAt: null };
+  const eventSelect = { id: true, title: true, startDate: true, endDate: true, city: true, venue: true } as const;
+  const [inHalls, others] = await Promise.all([
+    prisma.exhibitionExhibitor.findMany({
+      where: { exhibitorBusinessId: business.id, status: "confirmed", exhibition: { event: { is: event } } },
+      select: { stalls: { where: { status: "sold" }, select: { code: true }, orderBy: { code: "asc" } }, exhibition: { select: { event: { select: eventSelect } } } },
+      orderBy: { confirmedAt: "desc" },
+      take: 200,
+    }),
+    prisma.eventExhibitorParticipation.findMany({ where: { exhibitorBusinessId: business.id, status: "CONFIRMED", event }, select: { event: { select: eventSelect } }, orderBy: { confirmedAt: "desc" }, take: 200 }),
+  ]);
+  const byId = new Map<string, { id: string; title: string; startDate: Date | null; endDate: Date | null; city: string | null; venue: string | null; stalls: string[] }>();
+  for (const row of others) byId.set(row.event.id, { ...row.event, stalls: [] });
+  for (const row of inHalls) if (row.exhibition.event) byId.set(row.exhibition.event.id, { ...row.exhibition.event, stalls: row.stalls.map((stall) => stall.code).filter((code): code is string => !!code) });
+  // Dates are whole days, so an expo is still on during its last day.
+  const today = new Date(`${localDay(new Date(), "Asia/Kolkata")}T00:00:00.000Z`).getTime();
+  const over = (e: { startDate: Date | null; endDate: Date | null }) => { const last = e.endDate ?? e.startDate; return !!last && last.getTime() < today; };
+  const all = [...byId.values()].sort((a, b) => (a.startDate?.getTime() ?? 0) - (b.startDate?.getTime() ?? 0));
+  const events = all.filter((e) => !over(e));
+  const pastEvents = all.filter(over).reverse().slice(0, MAX_PAST);
   const featured = (await prisma.featuredListing.count({ where: { AND: [liveFeaturedExhibitorWhere(), { exhibitorBusinessId: business.id }] } })) > 0;
-  return res.json({ business: { ...business, featured }, events });
+  const { _count, ...brand } = business;
+  return res.json({ business: { ...brand, featured, followerCount: _count.follows }, events, pastEvents });
 });
 
 export default router;

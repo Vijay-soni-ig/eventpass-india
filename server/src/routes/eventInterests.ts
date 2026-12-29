@@ -86,11 +86,17 @@ router.get("/:eventId/stalls", async (req, res) => {
     select: {
       id: true,
       boothNumber: true,
-      business: { select: { companyName: true, businessType: true, products: true, logoUrl: true } },
+      business: { select: { companyName: true, businessType: true, products: true, logoUrl: true, id: true, directoryListed: true, kycWorkflowStatus: true } },
       stalls: { where: { status: "sold" }, select: { id: true, code: true }, orderBy: { code: "asc" }, take: 1 },
     },
   });
-  const candidates = rows.map(({ business, stalls, ...row }) => ({ ...row, ...business, stall: stalls[0] ?? null }));
+  const candidates = rows.map(({ business: { id: businessId, directoryListed, kycWorkflowStatus, ...business }, stalls, ...row }) => ({
+    ...row,
+    ...business,
+    // Their own public page, when they have one.
+    pageId: directoryListed && kycWorkflowStatus === "verified" ? businessId : null,
+    stall: stalls[0] ?? null,
+  }));
   return res.json({ lookingFor, exhibitors, stalls: suggestStalls(lookingFor, candidates, SUGGESTED_STALLS) });
 });
 

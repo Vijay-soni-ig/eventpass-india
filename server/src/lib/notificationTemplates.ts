@@ -414,6 +414,10 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     key: "organizer-stalls-low", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Few stalls left", "Your exhibition has few stalls left.", "/organizer/exhibitions"),
   },
+  EXHIBITOR_JOINS_EVENT: {
+    key: "exhibitor-joins-event", version: 1, channels: ["IN_APP", "EMAIL", "PUSH"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "An exhibitor you follow has a new place", "An exhibitor you follow will be at an expo.", "/following"),
+  },
   ORGANIZER_DAILY_SUMMARY: {
     key: "organizer-daily-summary", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Yesterday on ExhibitTix", "Your summary for yesterday is ready.", "/organizer"),

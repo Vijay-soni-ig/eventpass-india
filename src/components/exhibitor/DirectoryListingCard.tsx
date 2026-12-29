@@ -24,14 +24,15 @@ export function DirectoryListingCard({ business, canManage }: { business: Busine
   return (
     <section className="space-y-4 rounded-lg border p-6" aria-labelledby="directory-heading">
       <div>
-        <h2 id="directory-heading" className="font-display text-lg font-semibold">Public exhibitor directory</h2>
+        <h2 id="directory-heading" className="font-display text-lg font-semibold">Your public page</h2>
         <p className="text-sm text-muted-foreground">
-          Be found by organizers and visitors. We show only your business name, logo, website, business type, what you exhibit, the line and city below, and the upcoming public events you are exhibiting at. Visitors also see your line and website on your stall on the hall map. Your address, GST, PAN and bank details are never shown.
+          Visitors and organizers find you here, and people who follow you hear when you get a place at an expo. We show your business name, logo, website, business type, what you exhibit, the line and city below, and the public expos where your place is confirmed. Your address, GST, PAN and bank details are never shown.
         </p>
+        {business.directoryListed && verified && <Link to={`/exhibitor-directory/${business.id}`} className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline">See my page</Link>}
       </div>
       <div className="flex items-center gap-3">
         <Switch id="directory-listed" aria-labelledby="directory-listed-label" checked={listed} onCheckedChange={setListed} disabled={!canManage} />
-        <Label id="directory-listed-label" htmlFor="directory-listed">List my business in the directory</Label>
+        <Label id="directory-listed-label" htmlFor="directory-listed">Show my page</Label>
       </div>
       {listed && !verified && (
         <p className="text-sm text-muted-foreground">
@@ -52,11 +53,11 @@ export function DirectoryListingCard({ business, canManage }: { business: Busine
         <Button
           disabled={update.isPending}
           onClick={() => update.mutate({ directoryListed: listed, directoryTagline: tagline.trim(), directoryCity: city.trim() }, {
-            onSuccess: () => toast.success(listed ? "Directory listing saved." : "You are not listed in the directory."),
+            onSuccess: () => toast.success(listed ? "Your page is saved." : "Your page is hidden."),
             onError: (err) => toast.error(err instanceof Error ? err.message : "Could not save."),
           })}
         >
-          {update.isPending ? "Saving..." : "Save directory listing"}
+          {update.isPending ? "Saving..." : "Save my page"}
         </Button>
       )}
     </section>

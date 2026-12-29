@@ -82,6 +82,7 @@ model User {
   supportTicketsAssigned             SupportTicket[]                   @relation("SupportTicketAssignee")
   supportTicketMessages              SupportTicketMessage[]
   organizerFollows                   OrganizerFollow[]
+  exhibitorFollows                   ExhibitorFollow[]
   savedExhibitions                   SavedExhibition[]
   eventInterests                     EventInterest[]
   organizerGalleryMediaCreated       OrganizerGalleryMedia[]
@@ -886,6 +887,20 @@ model OrganizerFollow {
   @@map("organizer_follows")
 }
 
+/// A person who follows an exhibitor's public page. Told once per expo it gets a place at (lib/exhibitorFollowers.ts).
+model ExhibitorFollow {
+  id                  String            @id @default(uuid())
+  exhibitorBusinessId String
+  business            ExhibitorBusiness @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  userId              String
+  user                User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt           DateTime          @default(now())
+
+  @@unique([exhibitorBusinessId, userId])
+  @@index([userId])
+  @@map("exhibitor_follows")
+}
+
 model SavedExhibition {
   id           String     @id @default(uuid())
   exhibitionId String
@@ -999,6 +1014,7 @@ enum NotificationType {
   ORGANIZER_TICKETS_LOW
   ORGANIZER_STALLS_LOW
   ORGANIZER_DAILY_SUMMARY
+  EXHIBITOR_JOINS_EVENT
 }
 
 model Notification {
@@ -1116,6 +1132,7 @@ model ExhibitorBusiness {
   directoryCity       String?                       @db.VarChar(120)
   /// What the business exhibits, comma separated (see exhibitorProducts.ts). Public: hall maps and exhibitor lists.
   products            String?                       @db.VarChar(400)
+  follows             ExhibitorFollow[]
 
   @@index([kycWorkflowStatus])
   @@index([directoryListed])
