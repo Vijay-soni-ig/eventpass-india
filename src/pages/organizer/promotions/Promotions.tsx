@@ -171,7 +171,7 @@ function RequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
           <DialogHeader>
             <DialogTitle>Book a homepage banner</DialogTitle>
             <DialogDescription>
-              Your picture goes in the banner at the top of the homepage and opens your event. Pick where, for how long and which position. We check the picture first; you pay only once it is approved, and the position is held for you while you do.
+              Your picture goes in the large banner on the homepage, right under the search and opens your event. Pick where, for how long and which position. We check the picture first; you pay only once it is approved, and the position is held for you while you do.
             </DialogDescription>
           </DialogHeader>
 
@@ -396,7 +396,7 @@ export default function Promotions() {
       <SectionTabs group="promote" />
       <PageHeader
         title="Feature your event"
-        description="Book a spot in the banner at the top of the homepage. You pay only after we approve your picture."
+        description="Book a spot in the large banner on the homepage, right under the search. You pay only after we approve your picture."
         actions={
           canRequest ? (
             <Button onClick={() => setRequestOpen(true)}>

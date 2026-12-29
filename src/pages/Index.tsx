@@ -309,6 +309,9 @@ const Index = () => {
                 <Link to="/how-exhibitions-work">Learn how it works</Link>
               </Button>
             </div>
+            <p className="mt-4 text-sm text-on-brand">
+              Already listed? <Link to="/organizer/promotions" className="inline-block py-1 font-medium underline underline-offset-4">Promote your event</Link>
+            </p>
           </div>
         </Reveal>
       </main>

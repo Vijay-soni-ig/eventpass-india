@@ -348,7 +348,7 @@ export default function HomepageBanners() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Homepage banners" description="Review the pictures organizers book for the top of the homepage, set the prices and refund when needed." />
+      <PageHeader title="Homepage banners" description="Review the pictures organizers book for the homepage banner, set the prices and refund when needed." />
 
       <RateCard />
 
