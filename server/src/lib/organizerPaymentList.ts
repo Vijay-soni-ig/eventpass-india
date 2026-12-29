@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client";
 import type { VisitorScope } from "./organizerVisitors";
 import { escapeCsvCell } from "./csv";
+import { indiaDay, periodCondition, type ReportGroup, type ReportPeriod } from "./reportPeriod";
 
 /**
  * The organizer's Payments list, filtered, counted, totalled and paged in the database. Two kinds of payment:
@@ -13,7 +14,10 @@ export const MAX_PAYMENT_EXPORT_ROWS = 10000;
 export const PAYMENT_VIEWS = ["all", "paid", "refunded", "not_completed"] as const;
 export type PaymentView = (typeof PAYMENT_VIEWS)[number];
 
-export type PaymentFilters = { organizerIds: string[]; scope: VisitorScope; search?: string; view: PaymentView };
+export const PAYMENT_TYPES = ["order", "stall"] as const;
+export type PaymentType = (typeof PAYMENT_TYPES)[number];
+
+export type PaymentFilters = { organizerIds: string[]; scope: VisitorScope; search?: string; view: PaymentView; period?: ReportPeriod | null; type?: PaymentType };
 
 export type OrganizerPaymentRow = {
   key: string;
@@ -109,13 +113,15 @@ function scoped(filters: PaymentFilters, withSearchAndView: boolean) {
   return Prisma.sql`
     SELECT v.* FROM (${paymentsSource(filters.organizerIds)}) v
      WHERE ${scopeCondition(filters.scope)}
+       AND ${periodCondition(Prisma.sql`v."createdAt"`, filters.period)}
+       AND ${filters.type ? Prisma.sql`v.type = ${filters.type}` : Prisma.sql`TRUE`}
        AND ${withSearchAndView ? searchCondition(filters.search) : Prisma.sql`TRUE`}
        AND ${withSearchAndView ? viewCondition(filters.view) : Prisma.sql`TRUE`}
   `;
 }
 
 /**
- * Tile counts and money for the chosen event (search and the selected tile don't change them). Money is over
+ * Tile counts and money for the chosen event, dates and kind (search and the selected tile don't change them). Money is over
  * payments that went through: received, refunded, and what is left.
  */
 export async function paymentSummary(db: Queryable, filters: PaymentFilters) {
@@ -136,6 +142,20 @@ export async function paymentSummary(db: Queryable, filters: PaymentFilters) {
     counts: { all: Number(row?.all ?? 0), paid: Number(row?.paid ?? 0), refunded: Number(row?.refunded ?? 0), not_completed: Number(row?.not_completed ?? 0) } as Record<PaymentView, number>,
     totals: { received, refunded, net: round(received - refunded) },
   };
+}
+
+/** Money by day, event or kind, over the same payments as the totals above. */
+export async function groupPayments(db: Queryable, filters: PaymentFilters, by: "day" | "event" | "type"): Promise<Array<ReportGroup & { refunded: number }>> {
+  const [key, label] = {
+    day: [indiaDay(Prisma.sql`f."createdAt"`), indiaDay(Prisma.sql`f."createdAt"`)],
+    event: [Prisma.sql`f."eventKey"`, Prisma.sql`f."eventName"`],
+    type: [Prisma.sql`f.type`, Prisma.sql`f.type`],
+  }[by];
+  const rows = await db.$queryRaw<Array<{ key: string; label: string; received: Prisma.Decimal; refunded: Prisma.Decimal }>>(Prisma.sql`
+    SELECT ${key} AS key, ${label} AS label, sum(f.amount) AS received, sum(f."refundedAmount") AS refunded
+      FROM (${scoped(filters, false)}) f WHERE f.status IN ('paid', 'refunded', 'partially_refunded') GROUP BY 1, 2
+  `);
+  return rows.map((row) => ({ key: row.key, label: row.label, value: Number(row.received), refunded: Number(row.refunded) }));
 }
 
 export async function countPayments(db: Queryable, filters: PaymentFilters): Promise<number> {

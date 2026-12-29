@@ -1,5 +1,6 @@
 import { Link, useSearchParams } from "react-router-dom";
 import { Target, TrendingUp, CheckCircle2, XCircle, List } from "lucide-react";
+import { ReportLimitsNote } from "@/components/organizer/ReportLimitsNote";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { visitorEventFromParams } from "@/lib/visitorList";
@@ -26,7 +27,7 @@ function ChartTooltip({ active, payload, label }: { active?: boolean; payload?: 
 export default function OrganizerLeadAnalytics() {
   const [searchParams, setSearchParams] = useSearchParams();
   const event = visitorEventFromParams(searchParams);
-  const { data, isLoading, isError, refetch } = useLeadAnalytics(event);
+  const { data, isLoading, isError, refetch } = useLeadAnalytics(event, searchParams);
   const setEvent = (value: string) => {
     const next = new URLSearchParams(searchParams);
     next.delete("exhibitionId");
@@ -73,6 +74,8 @@ export default function OrganizerLeadAnalytics() {
           ))}
         </SelectContent>
       </Select>
+
+      <ReportLimitsNote what="leads" />
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard title="Total leads" value={data.totalLeads} icon={Target} />

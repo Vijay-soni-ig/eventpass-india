@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { prisma } from "../lib/prisma";
+import { eventSalesBySource } from "../lib/salesBySource";
 import { eventTypeSales } from "../lib/organizerTicketTypes";
 
 const TREND_DAYS = 30;
@@ -111,22 +112,8 @@ router.get("/:id", async (req, res) => {
       ])
     : [null, null];
 
-  // Paid orders by the link the buyer came from. Untagged orders are "direct".
-  const sourceRows = await prisma.eventTicketOrder.groupBy({
-    by: ["source"],
-    where: { eventId: event.id, status: "PAID" },
-    _count: { _all: true },
-    _sum: { quantity: true, totalAmount: true },
-  });
+  const salesBySource = await eventSalesBySource(event.id, canSeeFinancials);
   const timezone = safeTimezone(event.timezone);
-  const salesBySource = sourceRows
-    .map((row) => ({
-      source: row.source,
-      orders: row._count._all,
-      tickets: row._sum.quantity ?? 0,
-      revenue: canSeeFinancials ? Number(row._sum.totalAmount ?? 0) : null,
-    }));
-  salesBySource.sort((a, b) => b.orders - a.orders);
 
   // Tickets sold per day (paid orders, by when they were placed) over the last 30 days.
   const days = lastDays(timezone);

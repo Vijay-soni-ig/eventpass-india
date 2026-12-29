@@ -1,15 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 import { FileText, FileUp, Loader2, Sparkles } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useOrganizerAi } from "@/hooks/organizer/useAskEvent";
 import { api, ApiError } from "@/lib/apiClient";
 import { BrochureError, readBrochureFile, type ExpoDraft } from "@/lib/brochure";
 
 /** Fills the form from a brochure. Shows nothing at all when AI help is off: the form below works on its own. */
 export function BrochureStart({ onDraft }: { onDraft: (draft: ExpoDraft) => void }) {
-  const offered = useQuery({ queryKey: ["organizer-ai"], queryFn: () => api.get<{ expoDraft: boolean }>("/api/organizer/ai"), retry: false, staleTime: 60_000 });
+  const offered = useOrganizerAi();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [reading, setReading] = useState<string | null>(null);

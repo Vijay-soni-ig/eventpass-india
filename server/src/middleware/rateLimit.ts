@@ -75,6 +75,16 @@ export const assistantRateLimit = rateLimit({
   message: { error: "You have asked several questions. Please wait a few minutes and try again." },
 });
 
+/** An organizer's questions about their own events. They ask several in a row; the daily limit is checked separately. */
+export const askEventRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "You have asked several questions. Please wait a few minutes and try again." },
+});
+
 /** Image uploads — more expensive per-request (disk I/O, 5MB body) than a plain JSON PUT. */
 export const uploadRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,

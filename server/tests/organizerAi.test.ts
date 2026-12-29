@@ -118,6 +118,8 @@ async function read(fields: { text?: string; pictures?: Buffer[] }, token = owne
 }
 const offered = async () => ((await (await fetch(`${baseUrl}/api/organizer/ai`, { headers: { Authorization: `Bearer ${owner.token}` } })).json()) as { expoDraft: boolean }).expoDraft;
 
+let answerAfterMs = 0;
+
 before(async () => {
   service = http.createServer((req, res) => {
     let data = "";
@@ -126,7 +128,7 @@ before(async () => {
       const body = JSON.parse(data);
       requests.push({ url: req.url!, body });
       const { status, json } = reply(body);
-      res.writeHead(status, { "content-type": "application/json", "x-should-retry": "false" }).end(JSON.stringify(json));
+      setTimeout(() => res.writeHead(status, { "content-type": "application/json", "x-should-retry": "false" }).end(JSON.stringify(json)), answerAfterMs);
     });
   });
   await new Promise<void>((resolve) => service.listen(0, "127.0.0.1", resolve));
@@ -187,7 +189,10 @@ test("off without a limit or without a key, and nothing is sent", async () => {
 test("requests at the same moment cannot pass the monthly limit together", async () => {
   // Room for one request at its most expensive, not for two.
   await limit(50);
+  // Slow answers, so that all three are waiting at once even on a busy machine; a finished one gives its hold back.
+  answerAfterMs = 2_000;
   const results = await Promise.all([read({ text: BROCHURE }), read({ text: BROCHURE }), read({ text: BROCHURE })]);
+  answerAfterMs = 0;
   assert.equal(requests.length <= 2, true);
   const refused = results.filter((r) => r.body.code === "AI_LIMIT_REACHED");
   assert.equal(refused.length >= 1, true, JSON.stringify(results.map((r) => r.status)));
