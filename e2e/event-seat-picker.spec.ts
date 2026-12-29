@@ -111,8 +111,9 @@ test.describe("Seat selling on the hall map", () => {
     await page.getByRole("button", { name: /Continue to payment|Get free ticket/ }).click();
     await expect(page.getByRole("heading", { name: /tickets? confirmed/i })).toBeVisible({ timeout: 30_000 });
     await expect(page.getByRole("link", { name: "Go to My tickets" })).toBeVisible();
-    // The ticket itself names the seat.
-    await page.getByRole("link", { name: "View my ticket" }).click();
+    // Two seats, two tickets: each has its own code and link, and the ticket itself names the seat.
+    await expect(page.getByRole("img", { name: /^QR code for / })).toHaveCount(2);
+    await page.getByRole("link", { name: "Open ticket 1 of 2" }).click();
     await expect(page.getByText(/Seat: Stalls, row A, seat [12]/)).toBeVisible({ timeout: 15_000 });
 
     // The server now holds those seats for this buyer.
