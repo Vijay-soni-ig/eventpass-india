@@ -67,7 +67,7 @@ export default function CreateEvent() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         <button type="button" onClick={() => navigate("/organizer/exhibitions/new")} className="flex flex-col items-start rounded-xl border border-primary/40 bg-primary/5 p-5 text-left transition hover:border-primary focus:outline-none focus:ring-2 focus:ring-primary">
           <Calendar className="mb-3 h-6 w-6 text-primary" /><h3 className="font-semibold">Exhibition</h3><p className="mt-1 text-sm text-muted-foreground">Stalls, exhibitors, floor plans, tickets, and check-in.</p>
-          <span className="mt-4 inline-flex items-center text-sm font-medium text-primary">Use Exhibition workflow <ArrowRight className="ml-1 h-4 w-4" /></span>
+          <span className="mt-4 inline-flex items-center text-sm font-medium text-primary">Create an exhibition <ArrowRight className="ml-1 h-4 w-4" /></span>
         </button>
         {EVENT_TYPES.map((type) => { const Icon = type.icon; return <button key={type.value} type="button" onClick={() => chooseType(type.value)}
           className="flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left transition hover:border-primary/50 focus:outline-none focus:ring-2 focus:ring-primary">

@@ -10,27 +10,30 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { ApiError } from "@/lib/apiClient";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
-import { useDecideRefundRequest, usePlatformMoneyIssues, type MoneyRefundRequest } from "@/hooks/platform/usePlatformMoney";
+import { useDecideRefundRequest, usePlatformMoneyIssues, type MoneyIssues, type MoneyRefundRequest } from "@/hooks/platform/usePlatformMoney";
 
 function Section({ title, count, hint, children }: { title: string; count: number; hint: string; children: React.ReactNode }) {
+  if (count === 0) {
+    return (
+      <section className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-3" aria-labelledby={`money-${title.replace(/\W+/g, "-")}`}>
+        <h2 id={`money-${title.replace(/\W+/g, "-")}`} className="text-sm font-medium">{title}</h2>
+        <p className="flex shrink-0 items-center gap-1.5 text-sm text-muted-foreground"><CheckCircle2 className="h-4 w-4 text-success-ink" aria-hidden="true" />Nothing to do</p>
+      </section>
+    );
+  }
   return (
     <section className="space-y-3" aria-labelledby={`money-${title.replace(/\W+/g, "-")}`}>
       <div>
         <h2 id={`money-${title.replace(/\W+/g, "-")}`} className="text-base font-semibold flex items-center gap-2">
           {title}
-          <span className={count > 0 ? "text-xs rounded-full bg-warning/15 text-warning-ink px-2 py-0.5" : "text-xs rounded-full bg-secondary text-muted-foreground px-2 py-0.5"}>{count}</span>
+          <span className="rounded-full bg-warning/15 px-2 py-0.5 text-xs text-warning-ink">{count}</span>
         </h2>
         <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
-      {count === 0 ? (
-        <p className="bg-card border border-border rounded-xl p-4 text-sm text-muted-foreground flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />Nothing to do here.</p>
-      ) : (
-        <ul className="bg-card border border-border rounded-xl divide-y divide-border">{children}</ul>
-      )}
+      <ul className="bg-card border border-border rounded-xl divide-y divide-border">{children}</ul>
     </section>
   );
 }
@@ -68,15 +71,29 @@ function DecideDialog({ request, decision, onClose }: { request: MoneyRefundRequ
   );
 }
 
+type Finding = MoneyIssues["reconciliation"]["findings"][number];
+
+/** The same problem on many payments is one line, with the payments under Details. */
+function groupFindings(findings: Finding[]) {
+  const groups = new Map<string, { first: Finding; count: number; paymentIds: string[] }>();
+  for (const finding of findings) {
+    const key = `${finding.code}|${finding.message}`;
+    const group = groups.get(key) ?? { first: finding, count: 0, paymentIds: [] };
+    group.count += 1;
+    if (finding.paymentId && !group.paymentIds.includes(finding.paymentId)) group.paymentIds.push(finding.paymentId);
+    groups.set(key, group);
+  }
+  return [...groups.values()];
+}
+
 /** Super Admin: every money problem that needs a person, in one place. */
 export default function PlatformMoneyProblems() {
   const { data, isLoading, isError, refetch } = usePlatformMoneyIssues();
   const [deciding, setDeciding] = useState<{ request: MoneyRefundRequest; decision: "APPROVE" | "DECLINE" } | null>(null);
 
   return (
-    <div className="space-y-8">
-      <PlatformBreadcrumb page="Money problems" />
-      <PageHeader title="Money problems" description="Card disputes, payments charged but not confirmed, mismatched records and refund requests waiting for an answer." />
+    <div className="space-y-6">
+      <PageHeader title="Money problems" description="Everything about money that needs a person to look at it." />
 
       {isLoading ? (
         <LoadingState label="Checking payments..." />
@@ -84,7 +101,7 @@ export default function PlatformMoneyProblems() {
         <ErrorState description="Couldn't load money problems." onRetry={() => refetch()} />
       ) : (
         <>
-          <Section title="Refund requests waiting" count={data.refundRequests.length} hint="Customers asked their organizer for a refund. You can decide when the organizer is away or suspended.">
+          <Section title="Refund requests waiting" count={data.refundRequests.length} hint="Decide only when the organizer is away or suspended.">
             {data.refundRequests.map((r) => (
               <li key={r.id} className="p-4 flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="flex-1 min-w-0 space-y-0.5">
@@ -104,7 +121,7 @@ export default function PlatformMoneyProblems() {
             ))}
           </Section>
 
-          <Section title="Card disputes" count={data.disputes.length} hint="The customer's bank questioned a payment. Send evidence from the Razorpay dashboard before the reply date; the amount is held back from the organizer meanwhile.">
+          <Section title="Card disputes" count={data.disputes.length} hint="The customer's bank questioned a payment. Send proof from the Razorpay dashboard before the reply date.">
             {data.disputes.map((d) => (
               <li key={d.id} className="p-4 space-y-0.5">
                 <div className="flex items-center gap-2 flex-wrap">
@@ -121,7 +138,7 @@ export default function PlatformMoneyProblems() {
             ))}
           </Section>
 
-          <Section title="Charged but not confirmed" count={data.stuckPayments.length} hint="The gateway took the money but we never heard back. Resend the payment.captured webhook from the Razorpay dashboard and it confirms normally (or refunds if the hold lapsed).">
+          <Section title="Charged but not confirmed" count={data.stuckPayments.length} hint="Razorpay took the money but never told us. Send the payment.captured message again from the Razorpay dashboard.">
             {data.stuckPayments.map((p) => (
               <li key={p.id} className="p-4 text-sm flex flex-wrap items-center gap-x-3 gap-y-1">
                 <AlertTriangle className="h-4 w-4 text-destructive shrink-0" aria-hidden="true" />
@@ -132,15 +149,18 @@ export default function PlatformMoneyProblems() {
             ))}
           </Section>
 
-          <Section title="Records that don't match" count={data.reconciliation.findings.length} hint={`Checked ${data.reconciliation.scannedPayments.toLocaleString("en-IN")} payments from the last 30 days: ${data.reconciliation.critical} critical, ${data.reconciliation.warning} warnings.${data.reconciliation.truncated ? " Showing the first 200." : ""}`}>
-            {data.reconciliation.findings.map((f, i) => (
-              <li key={`${f.code}-${f.paymentId}-${i}`} className="p-4 text-sm space-y-0.5">
-                <div className="flex items-center gap-2">
+          <Section title="Records that don't match" count={data.reconciliation.findings.length} hint={`${data.reconciliation.scannedPayments.toLocaleString("en-IN")} payments checked from the last 30 days.${data.reconciliation.truncated ? " Showing the first 200." : ""}`}>
+            {groupFindings(data.reconciliation.findings).map(({ first: f, count, paymentIds }) => (
+              <li key={`${f.code}-${f.message}`} className="p-4 text-sm space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className={f.severity === "CRITICAL" ? "text-xs rounded-full bg-destructive/10 text-destructive px-2 py-0.5" : "text-xs rounded-full bg-warning/15 text-warning-ink px-2 py-0.5"}>{f.severity === "CRITICAL" ? "Critical" : "Warning"}</span>
-                  <span className="text-xs text-muted-foreground">{f.code}</span>
+                  <p>{f.message}{count > 1 && <span className="text-muted-foreground"> · {count} payments</span>}</p>
                 </div>
-                <p>{f.message}</p>
-                {f.paymentId && <p className="text-xs text-muted-foreground font-mono break-all">Payment {f.paymentId}</p>}
+                <details className="text-xs text-muted-foreground">
+                  <summary className="cursor-pointer hover:underline">Details</summary>
+                  <p className="mt-1 break-all font-mono">{f.code}</p>
+                  {paymentIds.map((id) => <p key={id} className="break-all font-mono">Payment {id}</p>)}
+                </details>
               </li>
             ))}
           </Section>

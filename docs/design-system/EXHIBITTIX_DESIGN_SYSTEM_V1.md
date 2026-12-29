@@ -174,3 +174,16 @@ Use these shared components. Do not rebuild them per page.
 3. If it replaces legacy usage, migrate the call sites and run
    `node scripts/verify-design-tokens.mjs --update` to lower the baseline.
 4. Update `e2e/design-system.spec.ts` only when a canonical token value intentionally changes.
+
+## 10. Keep it simple
+
+Every screen is for someone in a hurry. Check a new or changed screen against these:
+
+1. One filled blue button per screen: the thing most people came to do. Everyday extras are outlined, and anything used now and then goes in one "More actions" (`...`) menu. Cancel, archive and refund always sit in that menu and ask first.
+2. A table row has at most one button and one `...` menu. On a phone, mark the menu button with `data-row-menu` so it sits in the card's corner.
+3. Say a thing once. No status in words beside a badge that says it, no breadcrumb above tabs that say it.
+4. Show what needs doing; fold what is finished or empty into one line.
+5. Plain words, sentence case. Codes and ids go under "Details".
+6. Dates read as words ("8 Mar 2027", "13–16 Feb 2027"), in date boxes too: always use `Input type="date"`.
+7. Say an error once, where it happened, with the way out next to it.
+8. Number boxes start empty with an example, not with a made-up value.

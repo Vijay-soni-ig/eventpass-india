@@ -202,7 +202,7 @@ test.describe("Exhibitor stall picker recovery", () => {
     await page.goto("/exhibitor-dashboard/sales");
     await expect(page.getByRole("heading", { name: "Sales", exact: true })).toBeVisible();
     await expect(page.getByText("Gross Paid")).toBeVisible();
-    await expect(page.getByText("Net Stall Spend")).toBeVisible();
+    await expect(page.getByText("Net stall spend")).toBeVisible();
     await expect(page.getByText("₹10,000")).toBeVisible();
     await expect(page.getByText("₹9,500")).toBeVisible();
     await expect(page.getByText("₹500", { exact: true }).first()).toBeVisible();
@@ -225,7 +225,7 @@ test.describe("Exhibitor stall picker recovery", () => {
     });
 
     await page.goto("/exhibitor-dashboard");
-    await expect(page.getByText("Net Stall Spend")).toBeVisible();
+    await expect(page.getByText("Net stall spend")).toBeVisible();
     await expect(page.getByText("Owners and admins only", { exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Confirmed exhibitions", exact: true })).toBeVisible();
     await expect(page.getByText("Could not load your exhibitor dashboard. Your data has not been changed.")).toHaveCount(0);

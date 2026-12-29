@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { Archive, ImageIcon, Pencil, Plus, RotateCcw, Search } from "lucide-react";
 import { toast } from "sonner";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -85,7 +84,6 @@ export default function Cities() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Cities" />
       <PageHeader
         title="Cities"
         description="Landmark photos shown on the homepage city tiles. Use a photo of the city itself, never an event photo."

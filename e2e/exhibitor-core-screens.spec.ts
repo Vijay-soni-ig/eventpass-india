@@ -35,8 +35,8 @@ test.describe("Exhibitor core screens", () => {
     await page.goto("/exhibitor-dashboard");
 
     await expect(page.getByRole("heading", { name: "Exhibitor dashboard", exact: true })).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText("Net Stall Spend", { exact: true })).toBeVisible();
-    await expect(page.getByText("Confirmed Stalls", { exact: true })).toBeVisible();
+    await expect(page.getByText("Net stall spend", { exact: true })).toBeVisible();
+    await expect(page.getByText("Confirmed stalls", { exact: true })).toBeVisible();
 
     const workspaceNav = page.getByRole("navigation", { name: "Workspace navigation" });
     // Sales is a tab of My bookings, and Documents a tab of My business.

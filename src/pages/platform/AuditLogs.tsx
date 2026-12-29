@@ -1,6 +1,5 @@
 import { PhoneFilters } from "@/components/ui/phone-filters";
 import { useEffect, useState } from "react";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { ScrollText, Search } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -13,6 +12,7 @@ import { Download } from "lucide-react";
 import { exportAuditLogsCsv } from "@/lib/platformExports";
 import { usePlatformAuditLogs } from "@/hooks/platform/usePlatformAdmin";
 import { formatDateTime } from "@/lib/dateFormat";
+import { auditActionLabel } from "@/lib/auditActionLabel";
 
 const PAGE_SIZE = 25;
 
@@ -70,8 +70,7 @@ export default function PlatformAuditLogs() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Audit logs" />
-      <PageHeader title="Audit logs" description="Every privileged and cross-cutting action recorded on the platform" />
+      <PageHeader title="Audit logs" description="Who did what on the platform, and when" />
 
       <div className="flex flex-col lg:flex-row gap-3">
         <div className="relative flex-1">
@@ -105,7 +104,7 @@ export default function PlatformAuditLogs() {
               <div key={log.id} className="p-4">
                 <div className="flex items-start justify-between gap-4">
                   <div>
-                    <p className="font-medium text-sm">{log.action}</p>
+                    <p className="font-medium text-sm">{auditActionLabel(log.action)}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
                       {log.entityType}
                       {log.entityId ? ` · ${log.entityId.slice(0, 8)}` : ""}
@@ -114,12 +113,13 @@ export default function PlatformAuditLogs() {
                   </div>
                   <span className="text-xs text-muted-foreground whitespace-nowrap">{formatDateTime(log.createdAt)}</span>
                 </div>
-                {log.metadata !== null && log.metadata !== undefined && (
-                  <details className="mt-2">
-                    <summary className="cursor-pointer text-xs text-primary hover:underline">Details</summary>
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-xs text-primary hover:underline">Details</summary>
+                  <p className="mt-2 font-mono text-xs text-muted-foreground">{log.action}</p>
+                  {log.metadata !== null && log.metadata !== undefined && (
                     <pre className="mt-2 max-h-64 overflow-auto rounded-md bg-muted/50 p-3 text-xs">{JSON.stringify(log.metadata, null, 2)}</pre>
-                  </details>
-                )}
+                  )}
+                </details>
               </div>
             ))}
           </div>

@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowRight, Check, Circle } from "lucide-react";
+import { ArrowRight, Circle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
 import { cn } from "@/lib/utils";
@@ -15,9 +16,11 @@ interface OnboardingChecklistProps {
 // them so a new exhibitor knows what to do next instead of landing on an
 // unexplained dashboard.
 export function OnboardingChecklist({ onboarding }: OnboardingChecklistProps) {
+  const [showAll, setShowAll] = useState(false);
   if (!hasPendingExhibitorOnboarding(onboarding)) return null;
 
   const completed = onboarding.steps.filter((step) => step.completed).length;
+  const left = onboarding.steps.length - completed;
   const nextKey = onboarding.nextStepKey;
 
   return (
@@ -34,7 +37,7 @@ export function OnboardingChecklist({ onboarding }: OnboardingChecklistProps) {
       <Progress value={onboarding.percent} aria-label="Setup progress" />
 
       <ol className="space-y-1.5">
-        {onboarding.steps.map((step) => {
+        {onboarding.steps.filter((step) => !step.completed).slice(0, showAll ? undefined : 2).map((step) => {
           const isNext = step.key === nextKey;
           return (
             <li
@@ -44,32 +47,28 @@ export function OnboardingChecklist({ onboarding }: OnboardingChecklistProps) {
                 isNext ? "bg-primary/5 border border-primary/20" : "bg-muted/40"
               )}
             >
-              {step.completed ? (
-                <span className="w-5 h-5 rounded-full bg-success/20 text-success-ink flex items-center justify-center shrink-0">
-                  <Check className="w-3 h-3" aria-hidden="true" />
-                  <span className="sr-only">Completed</span>
-                </span>
-              ) : (
-                <Circle className="w-5 h-5 text-muted-foreground shrink-0" aria-hidden="true" />
-              )}
+              <Circle className="w-5 h-5 text-muted-foreground shrink-0" aria-hidden="true" />
               <div className="min-w-0 flex-1">
-                <p className={cn("text-sm font-medium", step.completed && "text-muted-foreground")}>
+                <p className="text-sm font-medium">
                   {step.title}
                   {!step.required && <span className="ml-2 text-xs font-normal text-muted-foreground">Optional</span>}
                 </p>
-                {!step.completed && <p className="text-xs text-muted-foreground">{step.description}</p>}
+                <p className="text-xs text-muted-foreground">{step.description}</p>
               </div>
-              {!step.completed && (
-                <Button asChild size="sm" variant={isNext ? "default" : "ghost"} className="h-11 md:h-8 text-xs shrink-0 gap-1">
+                              <Button asChild size="sm" variant={isNext ? "default" : "ghost"} className="h-11 md:h-8 text-xs shrink-0 gap-1">
                   <Link to={step.href}>
                     {isNext ? "Continue" : "Open"} <ArrowRight className="w-3 h-3" aria-hidden="true" />
                   </Link>
                 </Button>
-              )}
             </li>
           );
         })}
       </ol>
+      {left > 2 && (
+        <Button type="button" variant="ghost" size="sm" className="h-11 md:h-8" aria-expanded={showAll} onClick={() => setShowAll((value) => !value)}>
+          {showAll ? "Show less" : `Show ${left - 2} more ${left - 2 === 1 ? "step" : "steps"}`}
+        </Button>
+      )}
     </section>
   );
 }

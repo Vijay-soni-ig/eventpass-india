@@ -14,7 +14,6 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import {
@@ -429,7 +428,6 @@ export default function PlatformSupport() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Support" />
 
       <PageHeader
         title="Support" description="Manage organizer, exhibitor and platform support requests."

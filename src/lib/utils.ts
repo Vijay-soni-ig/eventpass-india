@@ -34,12 +34,6 @@ export function formatPercent(value: number, digits = 1) {
   return `${sign}${value.toFixed(digits)}%`;
 }
 
-/** Turns a raw audit-log action like "subscription.plan_changed" into "Subscription plan changed". */
-export function formatActionLabel(action: string) {
-  const words = action.replace(/[._]/g, " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
-
 /** Resolves legacy local-upload URLs to the current browser origin. */
 export function resolveAssetUrl(value: string | null | undefined): string | undefined {
   if (!value) return undefined;

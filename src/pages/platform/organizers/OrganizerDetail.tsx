@@ -2,7 +2,8 @@ import { StackTable } from "@/components/ui/stack-table";
 import { useState } from "react";
 import { useParams, Link } from "react-router-dom";
 import { ArrowLeft, ShieldAlert, ShieldCheck, Calendar, Users, Ticket, DollarSign, Pencil, Store } from "lucide-react";
-import { formatActionLabel, formatCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
+import { auditActionLabel } from "@/lib/auditActionLabel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -381,7 +382,7 @@ export default function PlatformOrganizerDetail() {
               {auditLogs.map((log) => (
                 <div key={log.id} className="p-4 flex items-center justify-between">
                   <div>
-                    <p className="font-medium text-sm">{formatActionLabel(log.action)}</p>
+                    <p className="font-medium text-sm">{auditActionLabel(log.action)}</p>
                     <p className="text-xs text-muted-foreground">
                       {log.entityType}
                       {log.actorUser ? ` · by ${log.actorUser.fullName ?? log.actorUser.email}` : ""}

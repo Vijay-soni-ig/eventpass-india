@@ -69,7 +69,7 @@ test.describe("Universal Event ticket management", () => {
     const eventId = page.url().split("/").pop() as string;
 
     // --- Open ticket management from the event workspace ------------------------------------
-    await page.getByRole("link", { name: "Manage tickets" }).click();
+    await page.getByRole("navigation", { name: "Event workspace sections" }).getByRole("link", { name: "Tickets" }).click();
     await expect(page).toHaveURL(new RegExp(`/organizer/events/${eventId}/tickets$`));
     await expect(page.getByRole("navigation", { name: "breadcrumb" }).locator('[aria-current="page"]').filter({ hasText: "Tickets" })).toBeVisible();
     await expect(page.getByText("No ticket types yet")).toBeVisible();
@@ -169,7 +169,7 @@ test.describe("Universal Event ticket management", () => {
     const publicTickets = async () => ((await (await request.get(`/api/public/events/${eventId}/tickets`)).json()).ticketTypes as Array<{ name: string; price: string; remaining: number }>);
     expect((await publicTickets()).map((t) => t.name)).toEqual(["E2E Free Pass"]);
 
-    await page.getByRole("link", { name: "Manage tickets" }).click();
+    await page.getByRole("navigation", { name: "Event workspace sections" }).getByRole("link", { name: "Tickets" }).click();
     await page.getByRole("switch", { name: "Available for sale: E2E Paid Pass" }).click();
     await expect(row("E2E Paid Pass")).toContainText("On sale");
     let visible = await publicTickets();

@@ -53,7 +53,7 @@ export default function MyBusiness() {
 
   const businessSections = [
     {
-      title: "Company Profile",
+      title: "Company profile",
       description: "Company name, business type, address and logo",
       icon: Building2,
       path: "/exhibitor-dashboard/business/profile",
@@ -68,7 +68,7 @@ export default function MyBusiness() {
       status: kycStatus === "verified" ? "complete" : "kyc",
     },
     {
-      title: "Bank Setup",
+      title: "Bank details",
       description: bankDone
         ? "Bank details saved. Verification and payouts are not available yet."
         : "Add bank account details. Verification and payouts are not available yet.",
@@ -77,7 +77,7 @@ export default function MyBusiness() {
       status: bankDone ? "complete" : "incomplete",
     },
     {
-      title: "Team & Roles",
+      title: "Team and roles",
       description: "Manage team members and their access permissions",
       icon: Users,
       path: "/exhibitor-dashboard/business/team",
@@ -85,8 +85,8 @@ export default function MyBusiness() {
       stats: { total: members.length, active: activeMembers, invited: invitedMembers },
     },
   ].filter((section) =>
-    (section.title !== "Team & Roles" || canViewMembers) &&
-    (section.title !== "Bank Setup" || canManageBusiness)
+    (section.title !== "Team and roles" || canViewMembers) &&
+    (section.title !== "Bank details" || canManageBusiness)
   );
 
   const overallCompletion = setup.percent;
@@ -148,7 +148,7 @@ export default function MyBusiness() {
         </div>
       </div>
 
-      {/* Bank Setup Warning */}
+      {/* Bank details Warning */}
       {canManageBusiness && !bankDone && (
         <div className="bg-warning/10 border border-warning/30 rounded-xl p-4 flex items-start gap-3">
           <AlertCircle className="w-5 h-5 text-warning-ink flex-shrink-0 mt-0.5" />

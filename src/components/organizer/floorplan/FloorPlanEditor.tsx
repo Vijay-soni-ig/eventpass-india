@@ -2318,6 +2318,22 @@ function MobileObjectList({
     );
   }
 
+  // Nothing can be changed on this plan, so its numbers are left out and only the stalls are named.
+  if (!canEdit) {
+    return (
+      <ul aria-label="Stalls on this plan" className="flex flex-1 flex-wrap content-start gap-2">
+        {objects.map((object) => {
+          const stall = stallById.get(object.stallId);
+          return (
+            <li key={object.id} className={cn("rounded-md border px-2.5 py-1 font-mono text-sm", stall ? STATUS_STYLES[stall.status] : "border-border")}>
+              {stall?.code ?? object.stallId.slice(0, 6)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <div className="flex-1 space-y-3">
       {objects.map((object) => (

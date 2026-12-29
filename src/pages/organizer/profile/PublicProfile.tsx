@@ -229,7 +229,7 @@ export default function PublicProfile() {
             <div className="flex items-center gap-3">
               {organizer.logoUrl && <img src={organizer.logoUrl} alt={`${organizer.name} logo`} className="w-16 h-16 rounded-lg object-cover border border-border" />}
               <Button variant="outline" size="sm" onClick={() => logoInputRef.current?.click()} disabled={uploadLogo.isPending}>
-                {uploadLogo.isPending ? "Uploading..." : "Upload Logo"}
+                {uploadLogo.isPending ? "Uploading..." : "Upload logo"}
               </Button>
               <input
                 id="logo-upload"

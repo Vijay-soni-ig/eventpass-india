@@ -9,7 +9,6 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { RefundPlanDialog } from "@/components/platform/RefundPlanDialog";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime, formatShortDate } from "@/lib/dateFormat";
@@ -41,7 +40,6 @@ export default function PlatformPlanPurchases() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Plan purchases" />
       <PageHeader title="Plan purchases" description="Every plan and add-on pack organizers have bought, with refunds." />
 
       <div className="flex flex-wrap gap-4">

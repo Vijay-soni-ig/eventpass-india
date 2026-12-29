@@ -4,7 +4,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { apiUrl } from "@/lib/apiClient";
 import { renderPoster } from "@/lib/posterRenderer";
 import { POSTER_FORMATS, SOCIAL_PLATFORMS, buildCaption, posterFileName, xLength, type PosterFormat, type SocialEvent, type SocialPlatform } from "@/lib/socialKit";
@@ -15,8 +15,7 @@ import { tagLink } from "@/lib/trafficSource";
  * event page, and a caption written for the platform it goes on, each tagged so the sales it
  * brings show up under that platform.
  */
-export default function SocialShareKit({ event }: { event: SocialEvent }) {
-  const [open, setOpen] = useState(false);
+export default function SocialShareKit({ event, open, onOpenChange: setOpen }: { event: SocialEvent; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [format, setFormat] = useState<PosterFormat>("square");
   const [platform, setPlatform] = useState<SocialPlatform>("instagram");
   const origin = typeof window !== "undefined" ? window.location.origin : "";
@@ -76,9 +75,6 @@ export default function SocialShareKit({ event }: { event: SocialEvent }) {
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>
-        <Button variant="outline" className="gap-2"><ImageIcon className="h-4 w-4" aria-hidden="true" />Social post</Button>
-      </DialogTrigger>
       <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Social post</DialogTitle>

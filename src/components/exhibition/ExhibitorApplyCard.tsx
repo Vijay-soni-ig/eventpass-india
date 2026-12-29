@@ -63,7 +63,7 @@ export function ExhibitorApplyCard({ application, id = "exhibitor-cta", classNam
       )}
       <Button variant="outline" className="w-full gap-2" onClick={() => void apply()} disabled={applyBlocked}>
         <Building2 className="h-4 w-4" aria-hidden="true" />
-        {applying ? "Applying..." : "Apply to Exhibit"}
+        {applying ? "Applying..." : "Apply to exhibit"}
       </Button>
     </Card>
   );

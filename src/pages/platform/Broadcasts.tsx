@@ -11,7 +11,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatShortDate } from "@/lib/dateFormat";
 
@@ -44,7 +43,6 @@ export default function PlatformBroadcasts() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Announcements" />
       <PageHeader title="Announcements" description="Send one message to every organizer or every exhibitor. They get it in the app and by email. Plain text only, no links." />
       <section className="bg-card border border-border rounded-xl p-4 space-y-4 max-w-2xl">
         <div className="space-y-1.5">

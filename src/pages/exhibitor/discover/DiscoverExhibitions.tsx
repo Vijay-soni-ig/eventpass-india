@@ -86,10 +86,9 @@ export default function DiscoverExhibitions() {
     <div className="w-full space-y-6">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-sm font-medium text-primary">Exhibitor workspace</p>
           <h1 className="font-display text-page-title">Discover events</h1>
           <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-            Find public events and exhibitions, review event information and apply to participate with your business.
+            Find an event for your business and apply.
           </p>
         </div>
         <div className="flex flex-wrap gap-4">

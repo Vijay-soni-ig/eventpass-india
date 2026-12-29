@@ -169,17 +169,17 @@ export default function Dashboard() {
       <OnboardingChecklist onboarding={onboardingQuery.data} />
 
       <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard title="Net Stall Spend" value={netStallSpendValue} icon={DollarSign} />
+        <StatCard title="Net stall spend" value={netStallSpendValue} icon={DollarSign} />
         <StatCard title="Leads" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : (leadAnalytics?.totalLeads ?? 0)} icon={Target} />
-        <StatCard title="Confirmed Stalls" value={businessQuery.isSelectionRequired ? "Select business" : participationsQuery.isError ? "Unavailable" : confirmedStallCount} icon={Store} />
-        <StatCard title="Conversion Rate" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : `${Math.round((leadAnalytics?.conversionRate ?? 0) * 100)}%`} icon={TrendingUp} />
+        <StatCard title="Confirmed stalls" value={businessQuery.isSelectionRequired ? "Select business" : participationsQuery.isError ? "Unavailable" : confirmedStallCount} icon={Store} />
+        <StatCard title="Conversion rate" value={businessQuery.isSelectionRequired ? "Select business" : analyticsQuery.isError ? "Unavailable" : `${Math.round((leadAnalytics?.conversionRate ?? 0) * 100)}%`} icon={TrendingUp} />
       </Reveal>
 
       <Reveal step={1}><section aria-labelledby="upcoming-exhibitions" className="space-y-3">
         <div className="flex items-center justify-between">
           <h2 id="upcoming-exhibitions" className="text-base font-semibold">Upcoming exhibitions</h2>
           <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline md:min-h-0">
-            {upcomingQuery.data ? `${upcomingQuery.data.total} found` : "View all"} <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            View all <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Link>
         </div>
         {upcomingQuery.isLoading ? (
@@ -193,7 +193,7 @@ export default function Dashboard() {
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {upcoming.map((event) => <ExhibitionBrowseCard key={event.id} event={event} />)}
+            {upcoming.slice(0, 3).map((event) => <ExhibitionBrowseCard key={event.id} event={event} />)}
           </div>
         )}
       </section></Reveal>
@@ -203,7 +203,7 @@ export default function Dashboard() {
           <h2 className="text-sm font-medium">Confirmed exhibitions</h2>
           <Button asChild variant="ghost" size="sm" className="h-11 md:h-7 text-xs text-primary">
             <Link to="/exhibitor-dashboard/participations">
-              View All <ArrowRight className="w-3 h-3 ml-1" />
+              My bookings <ArrowRight className="w-3 h-3 ml-1" />
             </Link>
           </Button>
         </div>

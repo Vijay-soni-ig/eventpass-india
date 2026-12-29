@@ -123,7 +123,7 @@ function PreferencesPanel() {
     <div className="space-y-4">
       <div className="bg-card border border-border rounded-xl p-4 space-y-3">
         <h3 className="font-semibold text-sm flex items-center gap-2">
-          <Settings2 className="w-4 h-4" /> Notification Preferences
+          <Settings2 className="w-4 h-4" /> What we tell you about
         </h3>
         {PREFERENCE_ROWS.map((row) => (
           <div key={row.key} className="flex items-center justify-between gap-4">
@@ -145,8 +145,8 @@ function PreferencesPanel() {
 
       <div className="bg-card border border-border rounded-xl p-4 space-y-4">
         <div>
-          <h3 className="font-semibold text-sm">Delivery channels</h3>
-          <p className="text-xs text-muted-foreground mt-1">Choose where each notification can be delivered. Only the channels a notification is actually sent on are shown.</p>
+          <h3 className="font-semibold text-sm">How we tell you</h3>
+          <p className="text-xs text-muted-foreground mt-1">Choose email, app or phone for each message.</p>
         </div>
         <NotificationChannelSettings />
       </div>
@@ -189,7 +189,10 @@ export default function Notifications() {
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
+  const [showSettings, setShowSettings] = useState(false);
   const handleFilterChange = (v: string) => {
+    setShowSettings(v === "settings");
+    if (v === "settings") return;
     setFilter(v as NotificationFilter);
     setPage(1);
   };
@@ -198,25 +201,27 @@ export default function Notifications() {
     <div className="min-h-screen bg-background">
       <Header />
       <main>
-      <div className="container mx-auto px-4 py-8">
+      <div className="container mx-auto max-w-3xl px-4 py-8">
         <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
           <div>
             <h1 className="font-display text-2xl">Notifications</h1>
             <p className="text-muted-foreground text-sm">Updates from organizers you follow</p>
           </div>
-          <Button variant="outline" size="sm" className="gap-2" onClick={() => markAllRead.mutate()} disabled={markAllRead.isPending}>
+          <Button variant="outline" size="sm" className="gap-2" onClick={() => markAllRead.mutate()} disabled={markAllRead.isPending || !items.some((item) => !item.readAt)}>
             <Check className="w-4 h-4" /> Mark all read
           </Button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
-          <div className="space-y-4">
-            <Tabs value={filter} onValueChange={handleFilterChange}>
+        <div className="space-y-4">
+            <Tabs value={showSettings ? "settings" : filter} onValueChange={handleFilterChange}>
               <TabsList>
                 <TabsTrigger value="all">All</TabsTrigger>
                 <TabsTrigger value="unread">Unread</TabsTrigger>
                 <TabsTrigger value="read">Read</TabsTrigger>
+                <TabsTrigger value="settings">Settings</TabsTrigger>
               </TabsList>
+
+            <TabsContent value="settings" className="mt-4"><PreferencesPanel /></TabsContent>
 
             <TabsContent value={filter} className="mt-4">
             {isLoading ? (
@@ -237,7 +242,7 @@ export default function Notifications() {
             </TabsContent>
             </Tabs>
 
-            {totalPages > 1 && (
+            {!showSettings && totalPages > 1 && (
               <Pagination>
                 <PaginationContent>
                   <PaginationItem>
@@ -251,9 +256,6 @@ export default function Notifications() {
               </Pagination>
             )}
           </div>
-
-          <div><PreferencesPanel /></div>
-        </div>
       </div>
       </main>
       <Footer />

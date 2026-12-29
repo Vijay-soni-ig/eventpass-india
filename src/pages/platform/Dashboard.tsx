@@ -31,7 +31,7 @@ export default function PlatformDashboard() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Platform dashboard" description="Cross-tenant overview of the entire ExhibitTix platform"
+        title="Platform dashboard" description="How ExhibitTix is doing today"
         actions={
           <>
             <DateRangeControl range={range} onChange={setRange} onRefresh={() => refetch()} isRefreshing={isFetching} />

@@ -150,7 +150,7 @@ export default function BankTax() {
           Cancel
         </Button>
         <Button onClick={handleSave} disabled={isLoading || updateBusiness.isPending}>
-          {updateBusiness.isPending ? "Saving..." : "Save Changes"}
+          {updateBusiness.isPending ? "Saving..." : "Save changes"}
         </Button>
       </div>
     </div>

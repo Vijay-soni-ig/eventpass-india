@@ -11,7 +11,6 @@ import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { toast } from "sonner";
 import { Download } from "lucide-react";
@@ -54,8 +53,7 @@ export default function PlatformOrganizers() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Organizers" />
-      <PageHeader title="Organizers" description="Every organizer tenant on the platform" actions={<Button variant="outline" onClick={handleExport} disabled={exporting || (data?.total ?? 0) === 0}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}</Button>} />
+      <PageHeader title="Organizers" description="Every organizer on the platform" actions={<Button variant="outline" onClick={handleExport} disabled={exporting || (data?.total ?? 0) === 0}><Download className="mr-2 h-4 w-4" aria-hidden="true" />{exporting ? "Exporting..." : "Export CSV"}</Button>} />
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">

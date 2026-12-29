@@ -9,7 +9,7 @@ export function cameraErrorMessage(name: string, message: string): string {
     return "Camera access was blocked. Allow the camera in your browser settings, then try again.";
   }
   if (/notfound|devicesnotfound|no camera|requested device not found/i.test(text)) {
-    return "No camera was found on this device. Use manual entry instead.";
+    return "No camera was found on this device. Type the code instead.";
   }
   if (/notreadable|trackstart|in use|could not start video/i.test(text)) {
     return "The camera is being used by another app. Close it and try again.";
@@ -18,7 +18,7 @@ export function cameraErrorMessage(name: string, message: string): string {
     return "The camera only works on a secure (HTTPS) page.";
   }
   if (/unavailable in this browser/i.test(text)) {
-    return "This browser can't open the camera. Use manual entry instead.";
+    return "This browser can't open the camera. Type the code instead.";
   }
-  return "The camera couldn't start. Try again, or use manual entry.";
+  return "The camera couldn't start. Try again, or type the code.";
 }

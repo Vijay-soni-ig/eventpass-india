@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
-import { ChevronDown, ExternalLink, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Archive, Ban, Check, ExternalLink, Eye, EyeOff, ImageIcon, MoreHorizontal, Pause, Pencil, RotateCcw } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +55,6 @@ export default function UniversalEventOverview() {
   const { user } = useAuth();
   const canUpdate = hasOrganizerPermission(user?.roles, "event:update");
   const canDelete = hasOrganizerPermission(user?.roles, "event:delete");
-  const canManageTickets = hasOrganizerPermission(user?.roles, "ticketType:manage");
   // Cancelling refunds money, so the server also requires payment:manage (owner/admin).
   const canCancel = canUpdate && hasOrganizerPermission(user?.roles, "payment:manage");
   const { data: event, isLoading, isError, refetch } = useEvent(id);
@@ -72,6 +71,7 @@ export default function UniversalEventOverview() {
   // Opened right after a first publish, so the organizer can spread the word straight away.
   // Publishing from the exhibition screens lands here with the share links asked for.
   const arrivedPublished = Boolean((useLocation().state as { justPublished?: boolean } | null)?.justPublished);
+  const [postOpen, setPostOpen] = useState(false);
   const [shareOpen, setShareOpen] = useState(arrivedPublished);
   const [justPublished, setJustPublished] = useState(arrivedPublished);
   const updateEvent = useUpdateEvent();
@@ -163,35 +163,83 @@ export default function UniversalEventOverview() {
   }
 
   const enabledModules = (modulesQuery.data ?? []).filter((module) => module.enabled);
-  const participantModules = new Set(["PARTICIPANTS", "SPEAKERS", "SPONSORS", "PARTNERS", "VENDORS"]);
-  const participantsEnabled = enabledModules.some((module) => participantModules.has(module.moduleType));
+  const isPublic = !event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public";
+  const hasRegistration = enabledModules.some((module) => module.moduleType === "REGISTRATION");
+  const hasTicketing = enabledModules.some((module) => module.moduleType === "TICKETING");
+  const canPublish = canUpdate && !event.archivedAt && event.status !== "PUBLISHED" && event.status !== "CANCELLED" && event.status !== "COMPLETED";
+  const canCancelNow = canCancel && (event.status === "PUBLISHED" || event.status === "PAUSED");
+  const hasMenu = !event.archivedAt && (canUpdate || canDelete || canCancelNow);
+
+  const publish = () => publishEvent.mutate(event.id, {
+    onSuccess: () => {
+      if (event.status === "PAUSED") {
+        toast.success("Event resumed");
+        return;
+      }
+      toast.success("Event published. Visitors can now find it.", { action: { label: "View page", onClick: () => window.open(`/event/${event.id}`, "_blank", "noopener") } });
+      setJustPublished(true);
+      setShareOpen(true);
+    },
+    onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
+  });
+
+  const archive = async () => {
+    const ok = await confirm({
+      title: "Archive this event?",
+      description: "It leaves your active event list and public discovery, and its public page stops loading. Tickets, orders and payments are kept, and you can restore it later from Archived.",
+      confirmLabel: "Archive event",
+      destructive: true,
+    });
+    if (!ok) return;
+    archiveEvent.mutate(event.id, {
+      onSuccess: () => toast.success("Event archived"),
+      onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to archive event"),
+    });
+  };
 
   return (
     <div className="space-y-6">
       <EventPageHeader
         event={event}
         actions={<>
-          {!event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public" && <SocialShareKit event={{ id: event.id, title: event.title, description: event.description, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, venue: event.venue, city: event.city, coverImageUrl: event.coverImageUrl, category: event.category?.name ?? null, online: event.attendanceMode === "ONLINE" }} />}
+          {isPublic && <Button asChild variant="outline">
+            <a href={`/event/${event.id}`} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">View page</span></a>
+          </Button>}
           {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} exhibitorsEnabled={(modulesQuery.data ?? []).some((module) => module.enabled && module.moduleType === "EXHIBITORS")} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
-          {!event.archivedAt && event.status === "PUBLISHED" && event.visibility === "public" && <Button asChild variant="outline">
-            <a href={`/event/${event.id}`} target="_blank" rel="noopener noreferrer">View page <ExternalLink className="ml-2 h-4 w-4" aria-hidden="true" /></a>
-          </Button>}
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
-            <Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : `/organizer/events/${event.id}/edit`}>Edit event <Pencil className="ml-2 h-4 w-4" aria-hidden="true" /></Link>
+            <Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : `/organizer/events/${event.id}/edit`}><Pencil className="h-4 w-4" aria-hidden="true" />Edit event</Link>
           </Button>}
-          {canDelete && !event.archivedAt && <Button variant="ghost" className="text-destructive" onClick={async () => {
-            const ok = await confirm({
-              title: "Archive this event?",
-              description: "It leaves your active event list and public discovery, and its public page stops loading. Tickets, orders and payments are kept, and you can restore it later from Archived.",
-              confirmLabel: "Archive event",
-              destructive: true,
-            });
-            if (!ok) return;
-            archiveEvent.mutate(event.id, {
-              onSuccess: () => toast.success("Event archived"),
-              onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to archive event"),
-            });
-          }} disabled={archiveEvent.isPending}><Trash2 className="mr-2 h-4 w-4" />Archive</Button>}
+          {canPublish && (
+            <Button onClick={publish} disabled={publishEvent.isPending || (event.status === "DRAFT" && getPublishGaps(event).length > 0)}>
+              {publishEvent.isPending ? "Publishing..." : event.status === "PAUSED" ? "Resume event" : "Publish"}
+            </Button>
+          )}
+          {/* Everything used now and then sits in one menu, so the few everyday buttons are easy to find and
+              nobody archives or cancels an event by a slip. Allowed status changes mirror
+              ALLOWED_EVENT_STATUS_TRANSITIONS in server/src/routes/events.ts. */}
+          {hasMenu && (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="icon" aria-label="More actions" disabled={updateEvent.isPending || cancelEvent.isPending || archiveEvent.isPending}><MoreHorizontal className="h-4 w-4" aria-hidden="true" /></Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-60">
+                {isPublic && <DropdownMenuItem onSelect={() => setPostOpen(true)}><ImageIcon className="mr-2 h-4 w-4" aria-hidden="true" />Make a social post</DropdownMenuItem>}
+                {hasRegistration && <DropdownMenuItem asChild><Link to={`/event/${event.id}/register`}><Eye className="mr-2 h-4 w-4" aria-hidden="true" />Preview registration</Link></DropdownMenuItem>}
+                {hasTicketing && <DropdownMenuItem asChild><Link to={`/event/${event.id}/tickets`}><Eye className="mr-2 h-4 w-4" aria-hidden="true" />Preview ticketing</Link></DropdownMenuItem>}
+                {canUpdate && event.status === "PUBLISHED" && <>
+                  {(isPublic || hasRegistration || hasTicketing) && <DropdownMenuSeparator />}
+                  {event.exhibition && hasOrganizerPermission(user?.roles, "exhibition:update") && <DropdownMenuItem onSelect={() => void unpublishExhibition()}><EyeOff className="mr-2 h-4 w-4" aria-hidden="true" />Unpublish</DropdownMenuItem>}
+                  <DropdownMenuItem onSelect={() => void changeLifecycle("PAUSED")}><Pause className="mr-2 h-4 w-4" aria-hidden="true" />Pause event</DropdownMenuItem>
+                  <DropdownMenuItem onSelect={() => void changeLifecycle("COMPLETED")}><Check className="mr-2 h-4 w-4" aria-hidden="true" />Mark as completed</DropdownMenuItem>
+                </>}
+                {(canDelete || canCancelNow) && <>
+                  <DropdownMenuSeparator />
+                  {canDelete && <DropdownMenuItem onSelect={() => void archive()}><Archive className="mr-2 h-4 w-4" aria-hidden="true" />Archive</DropdownMenuItem>}
+                  {canCancelNow && <DropdownMenuItem className="text-destructive-ink focus:text-destructive-ink" onSelect={() => void changeLifecycle("CANCELLED")}><Ban className="mr-2 h-4 w-4" aria-hidden="true" />Cancel event and refund…</DropdownMenuItem>}
+                </>}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          )}
           {canDelete && event.archivedAt && <Button variant="outline" onClick={async () => {
             const ok = await confirm({
               title: "Restore this event?",
@@ -203,11 +251,12 @@ export default function UniversalEventOverview() {
               onSuccess: () => toast.success("Event restored"),
               onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to restore event"),
             });
-          }} disabled={restoreEvent.isPending}><RotateCcw className="mr-2 h-4 w-4" />Restore</Button>}
+          }} disabled={restoreEvent.isPending}><RotateCcw className="h-4 w-4" aria-hidden="true" />Restore</Button>}
         </>}
       />
 
       <UniversalEventWorkspaceNav eventId={event.id} />
+      {isPublic && <SocialShareKit open={postOpen} onOpenChange={setPostOpen} event={{ id: event.id, title: event.title, description: event.description, startDate: event.startDate, endDate: event.endDate, startTime: event.startTime, venue: event.venue, city: event.city, coverImageUrl: event.coverImageUrl, category: event.category?.name ?? null, online: event.attendanceMode === "ONLINE" }} />}
 
       {isDraft(event) && <PublishChecklist items={checklistItems} canEdit={canUpdate} />}
 
@@ -216,7 +265,6 @@ export default function UniversalEventOverview() {
       {!event.archivedAt && exhibitionId && event.status !== "CANCELLED" && event.status !== "COMPLETED" && <ExhibitionNextSteps exhibitionId={exhibitionId} draft={isDraft(event)} />}
 
       {!event.archivedAt && <EventKpiTiles eventId={event.id} exhibitionId={exhibitionId} />}
-
 
       {!event.exhibition && (
         <Card>
@@ -231,47 +279,6 @@ export default function UniversalEventOverview() {
         </Card>
       )}
 
-      {!event.archivedAt && <div className="flex flex-wrap gap-3">
-        {canUpdate && event.status !== "PUBLISHED" && event.status !== "CANCELLED" && event.status !== "COMPLETED" && (
-          <Button onClick={() => publishEvent.mutate(event.id, {
-            onSuccess: () => {
-              if (event.status === "PAUSED") {
-                toast.success("Event resumed");
-                return;
-              }
-              toast.success("Event published. Visitors can now find it.", { action: { label: "View page", onClick: () => window.open(`/event/${event.id}`, "_blank", "noopener") } });
-              setJustPublished(true);
-              setShareOpen(true);
-            },
-            onError: (error) => toast.error(error instanceof Error ? error.message : "Failed to publish event"),
-          })} disabled={publishEvent.isPending || (event.status === "DRAFT" && getPublishGaps(event).length > 0)}>
-            {publishEvent.isPending ? "Publishing..." : event.status === "PAUSED" ? "Resume event" : "Publish"}
-          </Button>
-        )}
-        {canManageTickets && enabledModules.some((module) => module.moduleType === "TICKETING") &&
-          <Button asChild variant={event.status === "PUBLISHED" ? "default" : "outline"}><Link to={`/organizer/events/${event.id}/tickets`}>Manage tickets</Link></Button>}
-        {enabledModules.some((module) => module.moduleType === "REGISTRATION") &&
-          <Button asChild variant="outline"><Link to={`/event/${event.id}/register`}>Preview registration</Link></Button>}
-        {enabledModules.some((module) => module.moduleType === "TICKETING") &&
-          <Button asChild variant="outline"><Link to={`/event/${event.id}/tickets`}>Preview ticketing</Link></Button>}
-        {participantsEnabled && !event.exhibition && <Button asChild variant="outline"><Link to={`/organizer/events/${event.id}/participants`}>Manage participants</Link></Button>}
-        {/* Lifecycle changes are rare and consequential, so they sit in a menu, not as a row of buttons.
-            Allowed transitions mirror ALLOWED_EVENT_STATUS_TRANSITIONS in server/src/routes/events.ts. */}
-        {canUpdate && (event.status === "PUBLISHED" || (event.status === "PAUSED" && canCancel)) && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" disabled={updateEvent.isPending || cancelEvent.isPending}>More actions <ChevronDown className="ml-2 h-4 w-4" aria-hidden="true" /></Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              {event.status === "PUBLISHED" && event.exhibition && hasOrganizerPermission(user?.roles, "exhibition:update") && <DropdownMenuItem onSelect={() => void unpublishExhibition()}>Unpublish</DropdownMenuItem>}
-              {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("PAUSED")}>Pause event</DropdownMenuItem>}
-              {event.status === "PUBLISHED" && <DropdownMenuItem onSelect={() => void changeLifecycle("COMPLETED")}>Mark as completed</DropdownMenuItem>}
-              {event.status === "PUBLISHED" && canCancel && <DropdownMenuSeparator />}
-              {canCancel && <DropdownMenuItem className="text-destructive-ink focus:text-destructive-ink" onSelect={() => void changeLifecycle("CANCELLED")}>Cancel event and refund…</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>}
       {!event.archivedAt && <EventSeriesManager eventId={event.id} title={event.title} exhibition={event.exhibition ?? null} startDate={event.startDate} canUpdate={canUpdate} canCreate={hasOrganizerPermission(user?.roles, event.exhibition ? "exhibition:create" : "event:create")} />}
 
       {event.archivedAt && (

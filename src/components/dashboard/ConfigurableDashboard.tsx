@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { AlertTriangle, BarChart3, CheckCircle2, Eye, EyeOff, GripVertical, Minus, Plus, RefreshCw, Settings2, TrendingUp, Users, Wallet, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { api } from "@/lib/apiClient";
@@ -91,7 +92,7 @@ function WidgetCard({
 
   return (
     <article
-      className={`group relative min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm ${!customize && definition?.id.endsWith("_TREND") ? "sm:col-span-2" : ""}`}
+      className={`group relative min-w-0 rounded-xl border border-border bg-card p-4 shadow-sm ${!customize && definition?.id.endsWith("_TREND") ? "col-span-2" : ""}`}
       style={customize ? { gridColumn: `span ${Math.min(widget.width, 12)}`, minHeight: `${Math.max(widget.height * 58, 140)}px` } : undefined}
       aria-label={definition?.label ?? widget.widgetType}
     >
@@ -397,14 +398,15 @@ export function ConfigurableDashboard() {
           <p className="text-xs text-muted-foreground">Updated {data?.generatedAt ? new Date(data.generatedAt).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }) : "just now"}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
-            <label htmlFor="dashboard-from" className="text-xs text-muted-foreground">From</label>
-            <input id="dashboard-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm" />
-            <label htmlFor="dashboard-to" className="text-xs text-muted-foreground">To</label>
-            <input id="dashboard-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-9 rounded-md border border-input bg-background px-2 text-sm" />
+          <div className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:items-center">
+            <label htmlFor="dashboard-from" className="sr-only">From</label>
+            <Input id="dashboard-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} className="h-11 w-full text-sm sm:h-9 sm:w-40" />
+            <span className="hidden text-xs text-muted-foreground sm:inline" aria-hidden="true">to</span>
+            <label htmlFor="dashboard-to" className="sr-only">To</label>
+            <Input id="dashboard-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} className="h-11 w-full text-sm sm:h-9 sm:w-40" />
           </div>
           <Select value={eventId || "all"} onValueChange={(value) => setEventId(value === "all" ? "" : value)}>
-            <SelectTrigger aria-label="Filter dashboard by event" className="w-52" disabled={!eventFilterAvailable}><SelectValue placeholder={eventFilterAvailable ? "All events" : "Event filter not applicable"} /></SelectTrigger>
+            <SelectTrigger aria-label="Filter dashboard by event" className="w-auto flex-1 sm:w-52 sm:flex-none" disabled={!eventFilterAvailable}><SelectValue placeholder={eventFilterAvailable ? "All events" : "Event filter not applicable"} /></SelectTrigger>
             <SelectContent><SelectItem value="all">All events</SelectItem>{events.map((event) => <SelectItem key={event.id} value={event.id}>{event.title}</SelectItem>)}</SelectContent>
           </Select>
           {requiresWorkspaceSelection && selectedDashboardOwnerId && (
@@ -443,7 +445,7 @@ export function ConfigurableDashboard() {
       {dataLoading ? <LoadingState label="Loading dashboard data..." /> : dataError ? (
         <ErrorState title="Dashboard data unavailable" description="The dashboard configuration loaded, but its metrics could not be resolved." onRetry={() => refetchData()} />
       ) : visibleWidgets.length ? (
-        <div className={customize ? "grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12" : "grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(210px,1fr))]"} aria-live="polite">
+        <div className={customize ? "grid grid-cols-1 gap-4 md:grid-cols-6 xl:grid-cols-12" : "grid grid-cols-2 gap-3 lg:grid-cols-[repeat(auto-fit,minmax(210px,1fr))]"} aria-live="polite">
           {visibleWidgets.map((widget) => (
             <WidgetCard key={widget.id} widget={widget} data={data} customize={customize} version={dashboard.version} onMove={moveWidget} onResize={resizeWidget} onVisibility={toggleVisibility} onRemove={removeWidget} />
           ))}

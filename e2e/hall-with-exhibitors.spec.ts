@@ -57,7 +57,7 @@ test.describe("A hall with exhibitors", () => {
       expect(signup.status(), await signup.text()).toBe(201);
       await page.addInitScript((token) => localStorage.setItem("eventpass_token", token), (await signup.json()).token);
       await page.goto(`/exhibitor-dashboard/discover/${boothHall.EVENT_ID}`);
-      await page.getByRole("button", { name: "Apply to Exhibit" }).tap();
+      await page.getByRole("button", { name: "Apply to exhibit" }).tap();
       await expect(page.getByText("Awaiting organizer approval")).toBeVisible();
       expect(await pastTheEdge('[id^="booking-"]')).toBe(0);
 

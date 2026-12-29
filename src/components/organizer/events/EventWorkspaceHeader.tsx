@@ -67,8 +67,7 @@ export function EventWorkspaceHeader({ title, badges, place, dates, backTo, back
             </span>
           ) : undefined
         }
-        // One row that scrolls sideways on phones, instead of three rows of buttons above the tabs.
-        actions={actions ? <div className="flex w-full gap-2 overflow-x-auto pb-1 [&>*]:shrink-0 sm:contents">{actions}</div> : undefined}
+        actions={actions ? <div className="flex w-full flex-wrap gap-2 sm:contents">{actions}</div> : undefined}
       />
     </div>
   );

@@ -23,10 +23,10 @@ test.describe("Exhibitor My Business navigation", () => {
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business$/);
     await expect(page.getByRole("heading", { name: "My business", exact: true })).toBeVisible();
 
-    await expect(page.getByRole("link", { name: /Company Profile/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Bank Setup/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Company profile/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Bank details/ })).toBeVisible();
 
-    await page.getByRole("link", { name: /Company Profile/ }).click();
+    await page.getByRole("link", { name: /Company profile/ }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business\/profile$/);
     await expect(page.getByRole("heading", { name: "Company profile", exact: true })).toBeVisible();
     await expect(workspaceNav.getByRole("link", { name: "My business", exact: true })).toHaveAttribute("aria-current", "page");
@@ -35,13 +35,13 @@ test.describe("Exhibitor My Business navigation", () => {
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business$/);
     await expect(page.getByRole("heading", { name: "My business", exact: true })).toBeVisible();
 
-    await page.getByRole("link", { name: /Bank Setup/ }).click();
+    await page.getByRole("link", { name: /Bank details/ }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business\/bank$/);
     await expect(page.getByRole("link", { name: "Back to My Business" })).toBeVisible();
     await page.getByRole("link", { name: "Back to My Business" }).click();
     await expect(page).toHaveURL(/exhibitor-dashboard\/business$/);
 
-    await page.getByRole("link", { name: /Team & Roles/ }).click();
+    await page.getByRole("link", { name: /Team and roles/ }).click();
     await expect(page).toHaveURL(/\/exhibitor-dashboard\/business\/team$/);
     await expect(page.getByRole("link", { name: "Back to My Business" })).toBeVisible();
     await page.getByRole("link", { name: "Back to My Business" }).click();

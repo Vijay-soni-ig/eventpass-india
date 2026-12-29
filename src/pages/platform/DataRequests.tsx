@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +80,6 @@ export default function PlatformDataRequests() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Data requests" />
       <PageHeader title="Data requests" description="Account erasure requests from people under India's DPDP Act. Review each one before completing it." />
 
       <div role="group" aria-label="Request status" className="flex flex-wrap gap-2">

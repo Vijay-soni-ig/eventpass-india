@@ -136,7 +136,7 @@ export default function ExhibitorExhibitionDetail() {
   // One primary action for the sticky bar and the header, chosen from the application state.
   const primaryAction = existing
     ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select stall" : "View application status"}</Link></Button>
-    : <Button className="h-12 flex-1" onClick={() => void handleApply()} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : cancelledBefore ? "Apply again" : "Apply to Exhibit"}</Button>;
+    : <Button className="h-12 flex-1" onClick={() => void handleApply()} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : cancelledBefore ? "Apply again" : "Apply to exhibit"}</Button>;
 
   return (
     <div className="w-full space-y-5 pb-24 lg:pb-0">

@@ -52,7 +52,9 @@ export default function OrganizerLiveHall() {
       />
       <WorkingEventSelect working={working} title={hall.data?.event.title} none="None of your published events has check-in switched on. Switch it on in an event's settings." />
       {!eventId ? null : problem ? (
-        <ErrorState title="Couldn't open this hall" description={problem instanceof ApiError && problem.status === 409 ? "Check-in is switched off for this event. Switch it on in the event's settings, then come back." : problem instanceof ApiError && problem.status < 500 ? problem.message : "Check your internet connection and try again."} onRetry={() => { void hall.refetch(); void state.refetch(); }} />
+        problem instanceof ApiError && problem.status === 409
+          ? <ErrorState title="Check-in is off for this event" description="Switch on Check-in in the event's settings to see the hall fill up." action={<Button asChild><Link to={`/organizer/events/${eventId}/edit`}>Open event settings</Link></Button>} />
+          : <ErrorState title="Couldn't open this hall" description={problem instanceof ApiError && problem.status < 500 ? problem.message : "Check your internet connection and try again."} onRetry={() => { void hall.refetch(); void state.refetch(); }} />
       ) : !hall.data || !state.data || outdated ? <LoadingState label="Loading the hall..." /> : (
         <HallNow key={eventId} hall={hall.data} state={state.data} failing={state.isError || state.failureCount > 0} seenAt={state.dataUpdatedAt} />
       )}

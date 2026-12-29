@@ -9,7 +9,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { api, ApiError } from "@/lib/apiClient";
@@ -89,7 +88,6 @@ export default function PlatformVenues() {
 
   return (
     <div className="space-y-6">
-      <PlatformBreadcrumb page="Venues" />
       <PageHeader title="Venues" description="All venues organizers have added, with who owns them and how many events use them. Edit one to fix a wrong detail or archive a duplicate." />
       <div className="flex flex-wrap items-center gap-3">
         <Select value={status} onValueChange={(v) => { setStatus(v); setPage(1); }}>

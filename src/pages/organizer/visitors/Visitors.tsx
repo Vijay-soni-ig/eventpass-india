@@ -3,9 +3,10 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { Users, Search, Download, ChevronLeft, ChevronRight } from "lucide-react";
+import { Users, Search, Download, ChevronLeft, ChevronRight, Loader2, MoreHorizontal } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -287,23 +288,20 @@ export default function OrganizerVisitors() {
                           <td className="p-4 text-muted-foreground whitespace-nowrap">{formatDate(row.issuedAt)}</td>
                           {(canRefund || canEdit) && (
                             <td className="p-4 text-right">
-                              <div className="flex flex-wrap justify-end gap-2">
-                                {canEdit && row.status === "active" && (
-                                  <>
-                                    <Button size="sm" variant="ghost" disabled={resendingId === row.id} onClick={() => void resendTicket(row)} aria-label={`Resend ${row.name || "this"}'s ticket`}>
-                                      {resendingId === row.id ? "Sending…" : "Resend"}
+                              {row.status === "active" && (canEdit || row.paymentId) && (
+                                <DropdownMenu>
+                                  <DropdownMenuTrigger asChild>
+                                    <Button data-row-menu size="icon" variant="ghost" disabled={resendingId === row.id || refundingId === row.id} aria-label={`Actions for ${row.name || "this visitor"}`}>
+                                      {resendingId === row.id || refundingId === row.id ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="h-4 w-4" aria-hidden="true" />}
                                     </Button>
-                                    <Button size="sm" variant="ghost" onClick={() => { setRenaming(row); setNewName(row.name ?? ""); }} aria-label={`Change the name on ${row.name || "this"}'s ticket`}>
-                                      Edit name
-                                    </Button>
-                                  </>
-                                )}
-                                {canRefund && row.status === "active" && row.paymentId && (
-                                  <Button size="sm" variant="outline" disabled={refundingId === row.id} onClick={() => void refundTicket(row)} aria-label={`Refund ${row.name || "this"}'s ticket`}>
-                                    {refundingId === row.id ? "Refunding…" : "Refund"}
-                                  </Button>
-                                )}
-                              </div>
+                                  </DropdownMenuTrigger>
+                                  <DropdownMenuContent align="end">
+                                    {canEdit && <DropdownMenuItem onSelect={() => void resendTicket(row)}>Send the ticket again</DropdownMenuItem>}
+                                    {canEdit && <DropdownMenuItem onSelect={() => { setRenaming(row); setNewName(row.name ?? ""); }}>Change the name</DropdownMenuItem>}
+                                    {canRefund && row.paymentId && <DropdownMenuItem className="text-destructive-ink focus:text-destructive-ink" onSelect={() => void refundTicket(row)}>Refund</DropdownMenuItem>}
+                                  </DropdownMenuContent>
+                                </DropdownMenu>
+                              )}
                             </td>
                           )}
                         </tr>

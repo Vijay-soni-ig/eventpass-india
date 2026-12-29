@@ -273,7 +273,7 @@ export default function MyParticipations() {
   if (businessQuery.isSelectionRequired) {
     return (
       <div className="space-y-4">
-        <PageHeader title="My bookings" description="Track exhibition bookings and standalone event applications." />
+        <PageHeader title="My bookings" description="Your stalls, step by step." />
         <div className="rounded-xl border border-border bg-muted/40 p-6 text-sm text-muted-foreground">Choose an active business from the selector above to see its bookings.</div>
       </div>
     );
@@ -283,10 +283,10 @@ export default function MyParticipations() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="My bookings" description="Track exhibition bookings and standalone event applications."
+        title="My bookings" description="Your stalls, step by step."
         actions={
           <>
-            <Button asChild variant="outline"><Link to="/exhibitor-dashboard/event-applications">View event applications</Link></Button>
+            <Button asChild variant="outline"><Link to="/exhibitor-dashboard/event-applications">Event applications</Link></Button>
           </>
         }
       />
@@ -376,7 +376,7 @@ export default function MyParticipations() {
 
                 <BookingProgress status={p.status} />
 
-                <p className="text-sm text-muted-foreground">{closed && ["applied", "approved", "stall_pending", "stall_reserved", "payment_pending"].includes(p.status) ? closed : statusCopy[p.status]}</p>
+                {(closed || !["confirmed", "approved"].includes(p.status)) && <p className="text-sm text-muted-foreground">{closed && ["applied", "approved", "stall_pending", "stall_reserved", "payment_pending"].includes(p.status) ? closed : statusCopy[p.status]}</p>}
 
                 {p.reviewNote && (
                   <div className="rounded-lg border border-border bg-muted/40 p-3 text-sm">
