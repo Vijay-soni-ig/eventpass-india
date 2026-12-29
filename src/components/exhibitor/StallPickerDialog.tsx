@@ -8,6 +8,8 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { BookingBlockedNotice } from "@/components/exhibitor/BookingBlockedNotice";
 import { ParticipationStallList } from "@/components/exhibitor/ParticipationStallList";
 import { ParticipationStallMap } from "@/components/exhibitor/ParticipationStallMap";
+import { StallLineNotice } from "@/components/exhibitor/StallLineNotice";
+import { useStallLine } from "@/hooks/exhibitor/useStallLine";
 import { useParticipationFloorPlans, type Participation } from "@/hooks/exhibitor/useParticipations";
 import type { BookingBlock } from "@/lib/exhibitorKyc";
 import { holdsUnpaidStall } from "@/lib/exhibitorBookings";
@@ -29,6 +31,7 @@ export function StallPickerDialog({ participation, onClose, onReserved, onContin
   const { data: floorPlans, isLoading, isError, refetch } = useParticipationFloorPlans(participation.id);
   const [view, setView] = useState<"map" | "list">("map");
   const hasMap = !!floorPlans && floorPlans.length > 0;
+  const stallLine = useStallLine(participation, canManage && !bookingBlock);
   const held = holdsUnpaidStall(participation) ? participation.stalls?.[0] : undefined;
 
   // Start from what is free now, not from what an earlier visit saw.
@@ -65,6 +68,7 @@ export function StallPickerDialog({ participation, onClose, onReserved, onContin
           )}
         </DialogHeader>
         <BookingBlockedNotice block={bookingBlock} />
+        <StallLineNotice stallLine={stallLine} />
         {hasMap && (
           <div className="flex justify-end">
             <Tabs value={view} onValueChange={(v) => setView(v as "map" | "list")}>
@@ -92,7 +96,7 @@ export function StallPickerDialog({ participation, onClose, onReserved, onContin
           ) : hasMap && view === "map" ? (
             <ParticipationStallMap participation={participation} canManage={canManage} bookingBlock={bookingBlock} inDialog onReserved={then(onReserved)} onContinue={then(onContinue)} />
           ) : (
-            <ParticipationStallList participation={participation} blockedReason={readOnlyReason(participation, canManage, bookingBlock)} onReserved={then(onReserved)} />
+            <ParticipationStallList participation={participation} blockedReason={readOnlyReason(participation, canManage, bookingBlock) ?? stallLine.reason} onReserved={then(onReserved)} />
           )}
         </div>
       </DialogContent>

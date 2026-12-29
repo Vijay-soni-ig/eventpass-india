@@ -7,6 +7,7 @@ import { api } from "@/lib/apiClient";
 import { AddToCalendarMenu } from "@/components/tickets/AddToCalendarMenu";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import type { EventTicketRow } from "@/lib/myTickets";
+import { formatDateTime } from "@/lib/dateFormat";
 import { formatPlace } from "@/lib/place";
 import { linesFromTickets, ticketOrderLinesLabel } from "@/lib/ticketOrderLines";
 
@@ -83,6 +84,8 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
   });
   const tickets = ticketsQuery.data ?? [];
   const active = tickets.filter((ticket) => ticket.status === "ACTIVE");
+  // Kept back by the organizer until closer to the event, for every ticket of the order alike.
+  const codeOpensAt = active[0]?.entryCodeOpensAt ?? null;
   const shown = showAll ? active : active.slice(0, CODES_SHOWN_FIRST);
 
   const start = visitDate ?? event.startDate;
@@ -108,7 +111,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
         {tickets.length > 1 ? `${tickets.length} tickets confirmed` : "Ticket confirmed"}
       </h2>
       <p className="mt-2 text-muted-foreground">
-        {isFree ? "You're on the list." : "Payment received."} {active.length > 1 ? "Each person needs their own QR code at the entrance." : "Show the QR code at the entrance."}
+        {isFree ? "You're on the list." : "Payment received."} {codeOpensAt ? `Your QR ${active.length > 1 ? "codes appear" : "code appears"} in My tickets on ${formatDateTime(codeOpensAt)}.` : active.length > 1 ? "Each person needs their own QR code at the entrance." : "Show the QR code at the entrance."}
       </p>
 
       <div className="mx-auto mt-6 max-w-md rounded-xl border border-border p-5 text-left">
@@ -117,7 +120,7 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
         <p className="mt-2 flex items-center gap-2 text-sm text-muted-foreground"><Calendar className="h-4 w-4 shrink-0" aria-hidden="true" />{formatEventDays(start, end)}</p>
         {location && <p className="mt-1 flex items-center gap-2 text-sm text-muted-foreground"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{location}</p>}
 
-        <div className="mt-4 space-y-4" aria-live="polite">
+        {!codeOpensAt && <div className="mt-4 space-y-4" aria-live="polite">
           {active.length > 0 ? (
             shown.map((ticket, index) => <TicketCode key={ticket.id} ticket={ticket} eventTitle={event.title} position={index + 1} count={active.length} />)
           ) : (
@@ -129,11 +132,11 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
               )}
             </div>
           )}
-        </div>
-        {shown.length < active.length && (
+        </div>}
+        {!codeOpensAt && shown.length < active.length && (
           <Button type="button" variant="outline" className="mt-4 w-full" onClick={() => setShowAll(true)}>Show all {active.length} QR codes</Button>
         )}
-        {active.length > 1 && <p className="mt-2 text-center text-xs text-muted-foreground">These QR codes are also in My tickets.</p>}
+        {!codeOpensAt && active.length > 1 && <p className="mt-2 text-center text-xs text-muted-foreground">These QR codes are also in My tickets.</p>}
       </div>
 
       <div className="mt-6 flex flex-wrap justify-center gap-2">

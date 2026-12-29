@@ -29,6 +29,10 @@ import { takeInvite } from "@/lib/expoPassInvite";
 import { recallSource } from "@/lib/trafficSource";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
+import { useSaleLine } from "@/hooks/useSaleLine";
+import { mustWait } from "@/lib/saleLine";
+import { WaitingLine, YourTurn } from "@/components/events/WaitingLine";
+import { LoadingState } from "@/components/ui/loading-state";
 import { useCountdown, formatCountdown } from "@/hooks/useCountdown";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import ChosenSeats from "@/components/events/ChosenSeats";
@@ -83,6 +87,8 @@ type TicketResponse = {
   paymentOptions?: { gateway: boolean; direct: boolean };
   /** False while the organizer has no way to be paid: paid ticket types are shown but can't be chosen. Free ones still can. */
   paidTicketsOnSale?: boolean;
+  /** Buyers go through the waiting line first. */
+  ticketLine?: boolean;
 };
 
 /** The ticket types a visitor can put in the basket right now: paid ones only once the organizer can be paid. */
@@ -136,7 +142,15 @@ export default function EventTicketCheckout() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [confirmedOrderId, setConfirmedOrderId] = useState("");
   const reservationKey = useRef(crypto.randomUUID());
+  // Only while choosing: from the order on, the tickets are held. Friends pay for seats that are kept for them already.
+  const { line, loading: lineLoading, waited, lookAgain, joinAgain } = useSaleLine("tickets", id, Boolean(data?.ticketLine) && !data?.ended && !group && (step === "select" || step === "details") && !submitting && !activeReservationId);
+  const lineState = line?.state;
   const orderKey = useRef(crypto.randomUUID());
+
+  // Stays true: while an order is sent there is no line, and loading the tickets again would empty the basket.
+  const turnRef = useRef(false);
+  if (waited && lineState === "in") turnRef.current = true;
+  const turnCame = turnRef.current;
 
   // A friend's Expo Pass link counts from here, before the first ticket. Nothing to show when it doesn't.
   useEffect(() => {
@@ -162,7 +176,8 @@ export default function EventTicketCheckout() {
       })
       .catch((err) => setError(err instanceof ApiError ? err.message : "Unable to load ticket types."))
       .finally(() => setLoading(false));
-  }, [id, ticketsUrl, requestedTicketId, requestedQuantity, requestedBasketParam, registrationId]);
+    // Asked again when their turn comes, because the sale may have opened while they waited.
+  }, [id, ticketsUrl, requestedTicketId, requestedQuantity, requestedBasketParam, registrationId, turnCame]);
 
   useEffect(() => {
     if (user) {
@@ -300,6 +315,7 @@ export default function EventTicketCheckout() {
       const open = err instanceof ApiError && err.details?.code === "GROUP_OPEN" ? String((err.details as { token?: string }).token ?? "") : "";
       toast.error(err instanceof ApiError ? err.message : "We couldn't keep these seats. Please try again.", open ? { action: { label: "Open it", onClick: () => navigate(`/together/${open}`) } } : undefined);
       void queryClient.invalidateQueries({ queryKey: seatMapKey(data.event.id) });
+      void lookAgain();
       setStartingGroup(false);
     }
   };
@@ -407,6 +423,11 @@ export default function EventTicketCheckout() {
         reservationKey.current = crypto.randomUUID();
         orderKey.current = crypto.randomUUID();
       }
+      if (err instanceof ApiError && err.details?.code === "LINE_TURN") {
+        orderKey.current = crypto.randomUUID();
+        await lookAgain();
+        return;
+      }
       if (err instanceof ApiError && err.details?.code === "SOLD_OUT") {
         // Nothing was held. Go back to the ticket list, lowered to what is left, so the visitor can adjust that type.
         orderKey.current = crypto.randomUUID();
@@ -486,6 +507,8 @@ export default function EventTicketCheckout() {
   if (loading) return <div className="min-h-screen"><Header/><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-10 w-2/3"/><Skeleton className="h-72 w-full"/><Skeleton className="h-40 w-full"/></main><Footer/></div>;
   if (error || !data) return <div className="min-h-screen"><Header/><main className="container mx-auto py-20"><ErrorState centered title="Tickets unavailable" description={error || "This event is no longer available."} onRetry={() => window.location.reload()}/></main><Footer/></div>;
   if (data.ended) return <div className="min-h-screen"><Header/><main className="container mx-auto py-20 px-4 text-center"><Ticket className="mx-auto h-12 w-12 text-muted-foreground mb-4"/><h1 className="text-2xl font-semibold">This event has ended</h1><p className="text-muted-foreground mt-2">Tickets for {data.event.title} are no longer on sale.</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild variant="outline"><Link to={`/event/${data.event.id}`}>View event details</Link></Button><Button asChild><Link to="/events">Browse upcoming events</Link></Button></div></main><Footer/></div>;
+  if (lineLoading) return <div className="min-h-screen"><Header/><main className="container mx-auto flex min-h-[calc(100dvh-10rem)] items-center justify-center px-4"><LoadingState label="Looking for your place in the line..." /></main><Footer/></div>;
+  if (mustWait(line)) return <div className="min-h-screen bg-muted/30"><Header/><main className="container mx-auto max-w-xl px-4 py-8"><Link to={`/event/${data.event.id}`} className="mb-2 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4"/>Back to event</Link><Card><CardHeader className="text-center"><CardTitle as="h1" className="text-lg">{data.event.title}</CardTitle></CardHeader><CardContent><WaitingLine line={line} what="tickets" timezone={data.event.timezone} onJoinAgain={joinAgain} /></CardContent></Card></main><Footer/></div>;
   if (data.ticketTypes.length === 0) return <div className="min-h-screen"><Header/><main className="container mx-auto py-20 px-4 text-center"><Ticket className="mx-auto h-12 w-12 text-muted-foreground mb-4"/><h1 className="text-2xl font-semibold">Tickets are not on sale</h1><p className="text-muted-foreground mt-2">There are no active ticket types available for this event.</p><Button asChild className="mt-6"><Link to={`/event/${data.event.id}`}>Back to event</Link></Button></main><Footer/></div>;
 
   return <div className="min-h-screen bg-muted/30"><Header/>
@@ -512,6 +535,7 @@ export default function EventTicketCheckout() {
               })}
             </ol>
           </nav>
+          {(step === "select" || step === "details") && <YourTurn line={line} waited={waited} what="tickets" />}
           <Card>
             <CardHeader>
               <CardTitle as="h1" className="text-2xl">{step === "details" ? "Your details" : step === "payment" ? "Payment" : "Get your tickets"}</CardTitle>

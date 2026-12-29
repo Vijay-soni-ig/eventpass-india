@@ -1851,6 +1851,7 @@ export async function publicEventTickets(eventId: string, groupToken?: string) {
       startDate: true,
       endDate: true,
       startTime: true,
+      ticketLineEnabled: true,
       refundCutoffHours: true,
       timezone: true,
       venue: true,
@@ -1995,6 +1996,7 @@ export async function publicEventTickets(eventId: string, groupToken?: string) {
       /** When the next ticket type goes on sale, for "Sales open ..." while nothing is on sale yet. */
       nextSaleStartsAt: await nextSaleStart(event.id),
       ...(await paymentFields(event.organizerId)),
+      ticketLine: event.ticketLineEnabled,
     };
   }
 
@@ -2048,6 +2050,8 @@ export async function publicEventTickets(eventId: string, groupToken?: string) {
     /** When the next ticket type goes on sale, for "Sales open ..." while nothing is on sale yet. */
     nextSaleStartsAt: await nextSaleStart(event.id),
     ...(await paymentFields(event.organizerId)),
+    /** Buyers go through the waiting line (lib/saleLine.ts). */
+    ticketLine: event.ticketLineEnabled,
   };
 }
 

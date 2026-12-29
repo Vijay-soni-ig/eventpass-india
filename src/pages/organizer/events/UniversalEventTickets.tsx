@@ -15,6 +15,7 @@ import EventTicketTypeDialog from "@/components/events/EventTicketTypeDialog";
 import { useOrganizerSeatMap } from "@/hooks/useEventSeats";
 import SeatLayoutCard from "@/components/events/SeatLayoutCard";
 import { SaveHallButton, UseSavedHall } from "@/components/events/SavedHalls";
+import { BusySaleCard } from "@/components/organizer/BusySaleCard";
 import EventPromoCodes from "@/components/events/EventPromoCodes";
 import EventGroupDiscounts from "@/components/events/EventGroupDiscounts";
 import EventCheckoutQuestions from "@/components/events/EventCheckoutQuestions";
@@ -274,6 +275,7 @@ export default function UniversalEventTickets() {
       {ticketingEnabled && tickets.length > 0 && <EventPromoCodes eventId={event.id} canEdit={canEdit} />}
       {ticketingEnabled && tickets.length > 0 && <EventGroupDiscounts eventId={event.id} canEdit={canEdit} />}
       {ticketingEnabled && tickets.length > 0 && <EventCheckoutQuestions eventId={event.id} canEdit={canEdit} />}
+      {ticketingEnabled && tickets.length > 0 && <BusySaleCard eventId={event.id} canEdit={canEdit && hasOrganizerPermission(user?.roles, "event:update")} />}
 
       <EventTicketTypeDialog open={dialogOpen} onOpenChange={handleDialogOpenChange} eventId={event.id} ticket={editing} />
 

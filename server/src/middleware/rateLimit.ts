@@ -629,3 +629,23 @@ export const expoPassStampRateLimit = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many scans. Please wait a minute and try again." },
 });
+
+/** Looking where they are in a waiting line. The page asks every 5 to 30 seconds, for two or three open tabs. */
+export const saleLineRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many requests. You keep your place in the line. Please wait a minute." },
+});
+
+/** An organizer changing how a busy sale runs. */
+export const saleLineSettingsRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many changes. Please wait a few minutes and try again." },
+});

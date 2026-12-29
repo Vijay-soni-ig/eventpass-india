@@ -23,6 +23,7 @@ import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, ass
 
 /** Provider recorded on a ₹0 payment: no gateway is involved. Refunds and event cancellation already skip it. */
 import { ownOrders } from "../lib/unprovenEmail";
+import { assertTicketTurn, SaleLineError, takeTicketTurn } from "../lib/saleLine";
 import { keepGroupForOrder, keepGroupsOfReservations, openGroupId } from "../lib/seatGroups";
 
 const router = Router();
@@ -425,6 +426,15 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
   if (snapshot.length !== lines.length) return res.status(404).json({ error: TICKET_HOLD_ERRORS.TICKET_NOT_FOUND.message });
   const eventId = snapshot[0].eventId;
   if (snapshot.some((type) => type.eventId !== eventId)) return res.status(400).json({ error: "All tickets in one order must be for the same event" });
+  // Seats kept for a group of friends were taken in the starter's turn, so their friends don't line up for them.
+  if (!request.groupToken) {
+    try {
+      await assertTicketTurn(eventId, userId);
+    } catch (error) {
+      if (error instanceof SaleLineError) return res.status(error.status).json({ error: { code: error.code, message: error.message } });
+      throw error;
+    }
+  }
   const organizerId = snapshot[0].event.organizerId;
   // An Exhibition's tickets count against the organizer's plan, as in the two-step reservation flow.
   const planLimitOrganizer = snapshot[0].event.exhibition ? organizerId : null;
@@ -464,6 +474,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
 
       const now = new Date();
       const groupId = await openGroupId(tx, eventId, request.groupToken, now);
+      if (!groupId) await takeTicketTurn(tx, eventId, userId, now);
       const tickets = [];
       for (const line of lines) {
         const ticket = await loadTicketTypeForHold(tx, line.eventTicketTypeId, eventId, now);
@@ -602,6 +613,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
     if (error instanceof PromoCodeError) {
       return res.status(409).json({ error: { code: error.code, message: PROMO_MESSAGES[error.code] } });
     }
+    if (error instanceof SaleLineError) return res.status(error.status).json({ error: { code: error.code, message: error.message } });
     if (error instanceof CheckoutAnswerError) {
       return res.status(400).json({ error: error.message, code: error.code });
     }

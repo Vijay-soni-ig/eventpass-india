@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useSelectStall, type Participation } from "@/hooks/exhibitor/useParticipations";
 import { holdsUnpaidStall } from "@/lib/exhibitorBookings";
@@ -7,6 +8,7 @@ import { holdsUnpaidStall } from "@/lib/exhibitorBookings";
  * gives the old stall back only once the new one is theirs.
  */
 export function useReserveStall(participation: Participation, onReserved: (participationId: string) => void) {
+  const queryClient = useQueryClient();
   const selectStall = useSelectStall();
   const holds = holdsUnpaidStall(participation);
   const current = holds ? participation.stalls?.[0] ?? null : null;
@@ -29,7 +31,11 @@ export function useReserveStall(participation: Participation, onReserved: (parti
         {
           // The booking opens next with the stall and the time left; on a phone a toast would cover its button.
           onSuccess: () => onReserved(participation.id),
-          onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to reserve stall"),
+          onError: (err) => {
+            toast.error(err instanceof Error ? err.message : "Failed to reserve stall");
+            // Their turn may be over: show where they are in the line now.
+            void queryClient.invalidateQueries({ queryKey: ["sale-line", "stalls", participation.id] });
+          },
         },
       ),
   };

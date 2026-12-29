@@ -1,4 +1,5 @@
 import { randomBytes } from "node:crypto";
+import { takeTicketTurn } from "./saleLine";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { logAudit } from "./audit";
@@ -54,6 +55,7 @@ export async function startSeatGroup(input: { eventId: string; userId: string; s
   const group = await prisma.$transaction(async (tx) => {
     await tx.$queryRaw`SELECT /* seat-group */ "id" FROM "events" WHERE "id" = ${input.eventId} FOR UPDATE`;
     const now = new Date();
+    await takeTicketTurn(tx, input.eventId, input.userId, now);
     const layout = await tx.eventSeatLayout.findUnique({ where: { eventId: input.eventId }, select: { friendBookingAllowed: true } });
     if (!(layout ?? DEFAULT_LAYOUT).friendBookingAllowed) throw new SeatGroupError(409, "GROUP_OFF", "The organizer doesn't take bookings with friends for this event");
 

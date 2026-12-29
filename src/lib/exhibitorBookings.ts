@@ -1,3 +1,4 @@
+import { formatDateTime } from "@/lib/dateFormat";
 import type { Participation } from "@/hooks/exhibitor/useParticipations";
 
 /**
@@ -57,7 +58,7 @@ export interface BookingNextAction<T> {
  * then reserved stalls (whose hold runs out soonest first), then approvals with no stall yet.
  * Applications waiting on the organizer are counted separately, since there is nothing to do.
  */
-export function bookingNextActions<T extends Pick<Participation, "status" | "exhibition" | "holdExpiresAt">>(
+export function bookingNextActions<T extends Pick<Participation, "status" | "exhibition" | "holdExpiresAt" | "heldStalls">>(
   items: T[],
   now: Date = new Date()
 ): { actions: BookingNextAction<T>[]; awaitingReview: number } {
@@ -83,7 +84,9 @@ export function bookingNextActions<T extends Pick<Participation, "status" | "exh
     ...live.filter((item) => item.status === "approved").map((item) => ({
       participation: item,
       title: `Choose your stall at ${name(item)}`,
-      detail: "The organizer approved your application. Pick a stall to continue.",
+      detail: item.exhibition?.stallBookingOpensAt && new Date(item.exhibition.stallBookingOpensAt) > now && !item.heldStalls?.length
+        ? `Stall booking opens ${formatDateTime(item.exhibition.stallBookingOpensAt)}. Look at the map before then.`
+        : "The organizer approved your application. Pick a stall to continue.",
       action: "Choose stall",
     })),
   ];

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
+import { entryCodeOpensAt, entryCodeTimeText } from "./entryCode";
 import { renderTicketPdfForId } from "./ticketPdfData";
 
 /** Most PDFs attached to one email. A larger order is still fully available in My tickets. */
@@ -22,6 +23,8 @@ export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, or
   if (tickets.length === 0) return;
   const { userId, eventId, eventTitle, guest, hidden } = tickets[0];
   const many = tickets.length > 1;
+  // While the QR code is still to come there is no PDF either, so the email says when to look.
+  const codeOpensAt = await entryCodeOpensAt(tickets[0].id, tx);
   const seats = tickets.map((ticket) => ticket.seatLabel).filter((label): label is string => Boolean(label));
   // The same words go to the app, where whoever opened the account reads them. The seat is in the attached PDF.
   const seatText = !hidden && seats.length > 0 ? ` Your ${seats.length === 1 ? "seat" : "seats"}: ${seats.join("; ")}.` : "";
@@ -39,7 +42,9 @@ export async function enqueueTicketConfirmation(tx: Prisma.TransactionClient, or
         ticketIds: tickets.map((ticket) => ticket.id).slice(0, MAX_PDF_ATTACHMENTS),
         title: `Your ${many ? "tickets" : "ticket"} for ${eventTitle} ${many ? "are" : "is"} confirmed`,
         message: `Your ${many ? `${tickets.length} tickets` : "ticket"} for ${eventTitle} ${many ? "are" : "is"} confirmed.${seatText} ` +
-          `${many ? "The PDF tickets are" : "The PDF ticket is"} attached to this email. Show the QR code at the entrance. ` +
+          (codeOpensAt
+            ? `${many ? "Their QR codes appear" : "Its QR code appears"} in My tickets on ${entryCodeTimeText(codeOpensAt)}, which stops copies being sold. Show ${many ? "them" : "it"} at the entrance. `
+            : `${many ? "The PDF tickets are" : "The PDF ticket is"} attached to this email. Show the QR code at the entrance. `) +
           (guest
             // Bought at the counter by someone who has never opened an account here.
             ? `To also see ${many ? "them" : "it"} online, choose "Forgot password" on ExhibitTix with this email address and set a password.`

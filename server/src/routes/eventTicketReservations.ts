@@ -8,6 +8,7 @@ import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { emailProven } from "../lib/unprovenEmail";
 import { gatewayRefusal } from "../lib/paymentAccounts";
+import { assertTicketTurn, SaleLineError, takeTicketTurn } from "../lib/saleLine";
 import { isManagedCollection } from "../lib/organizerLedger";
 import { eventTicketReservationRateLimit, eventTicketReservationCancelRateLimit } from "../middleware/rateLimit";
 import { lockOrganizerForEntitlement, assertCanReserveExhibitionEventTicket, assertWithinEventAttendeeLimit, EntitlementError, sendEntitlementError, logEntitlementBlocked } from "../lib/entitlementService";
@@ -123,6 +124,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       select: { eventId: true, price: true, event: { select: { organizerId: true, exhibition: { select: { id: true } } } } },
     });
     if (!ticketTypeSnapshot) throw new Error("TICKET_NOT_FOUND");
+    await assertTicketTurn(ticketTypeSnapshot.eventId, req.user!.id);
     // A paid ticket held here is paid through the organizer's gateway (POST /api/event-ticket-orders). When that
     // can't take the payment, refuse now instead of holding stock the buyer can never pay for. Free tickets need no
     // account. Same rule as checkout (resolveCheckoutAccount).
@@ -146,6 +148,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "event_ticket_types" WHERE "id" = ${parsed.data.eventTicketTypeId} AND "eventId" = ${ticketTypeSnapshot.eventId} FOR UPDATE`;
       if (locked.length === 0) throw new Error("TICKET_NOT_FOUND");
       const now = new Date();
+      await takeTicketTurn(tx, ticketTypeSnapshot.eventId, req.user!.id, now);
       const ticket = await loadTicketTypeForHold(tx, parsed.data.eventTicketTypeId, ticketTypeSnapshot.eventId, now);
       assertTicketTypeSellable(ticket, parsed.data, now);
       const linkedExhibition = ticket.event.exhibition;
@@ -176,6 +179,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       if (planLimitOrganizerId) await logEntitlementBlocked(planLimitOrganizerId, req.user!.id, error);
       return sendEntitlementError(res, error);
     }
+    if (error instanceof SaleLineError) return res.status(error.status).json({ error: { code: error.code, message: error.message } });
     const code = error instanceof Error ? error.message : "UNKNOWN";
     const errors: Record<string, { status: number; message: string }> = {
       ...TICKET_HOLD_ERRORS,

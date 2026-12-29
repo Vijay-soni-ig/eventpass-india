@@ -93,6 +93,8 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/exhibitor-follows | Signed-in person follows a listed exhibitor (own rows only) |
 | /api/organizer/expo-pass | Expo Pass of one of the organizer's events (`event:view` to read, `event:update` to change, read under the organizer lock); another organizer's event is a 404; rate-limited and audited |
 | /api/exhibitor/expo-pass | A confirmed exhibitor's QR sign and offers (`exhibitorBusiness:manage` to change, `lead:capture` to scan and give out); counts only, never who collected; giving out needs a checked-in ticket and happens once per visitor under a row lock |
+| /api/organizer/sale-line | How a busy sale of one of the organizer's events runs (`event:view` to read, `event:update` to change, read under the organizer lock); counts only, never who waits; rate-limited and audited |
+| /api/sale-line | The signed-in person's own place in a waiting line; a stall line only for a company they manage; the server gives the places and the ticket and stall routes check the turn themselves |
 | /api/expo-pass | The signed-in visitor's own pass, stamps and invite (own rows only); a stamp needs a checked-in ticket, a day of the event and the secret code on the stall's sign |
 | /api/saved-exhibitions | Visitor-owned saved state |
 | /api/notifications | User-owned notification state |
