@@ -60,9 +60,9 @@ export async function aiSpentPaise(now = new Date()): Promise<number> {
 }
 
 /** Whether to offer AI help at all. The screens hide it when this is false; every form works without it. */
-export async function aiAvailable(): Promise<boolean> {
+export async function aiAvailable(shareOfLimit = 1): Promise<boolean> {
   if (!aiKeyReady()) return false;
-  const limit = await monthlyLimitPaise();
+  const limit = (await monthlyLimitPaise()) * shareOfLimit;
   return limit > 0 && (await aiSpentPaise()) < limit;
 }
 
@@ -82,17 +82,25 @@ export interface AiRequest<T extends z.ZodType> {
   pictures?: AiPicture[];
   answer: T;
   effort?: "low" | "medium" | "high";
+  /** The most the answer can be long, thinking included. A smaller one holds less of the monthly limit while it runs. */
+  maxOutputTokens?: number;
+  /** The part of the monthly limit this feature may reach, so that many visitors asking cannot use up what organizers need. */
+  shareOfLimit?: number;
+  /** What the person can do instead, said when AI help cannot answer. */
+  instead?: string;
 }
+
+const instead = (request: Pick<AiRequest<z.ZodType>, "instead">) => request.instead ?? "You can fill in the form yourself.";
 
 async function holdBudget(request: AiRequest<z.ZodType>, mostPaise: number): Promise<string> {
   return prisma.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${BUDGET_LOCK})`;
     const settings = await tx.platformSettings.findUnique({ where: { id: "singleton" }, select: { aiMonthlyLimitInr: true } });
-    const limit = (settings?.aiMonthlyLimitInr ?? 0) * 100;
-    if (limit <= 0) throw new AiError("AI_OFF", "AI help is switched off right now. You can fill in the form yourself.");
+    const limit = (settings?.aiMonthlyLimitInr ?? 0) * 100 * (request.shareOfLimit ?? 1);
+    if (limit <= 0) throw new AiError("AI_OFF", `AI help is switched off right now. ${instead(request)}`);
     const spent = await tx.aiUsage.aggregate({ where: { createdAt: { gte: monthStart() } }, _sum: { costPaise: true } });
     if ((spent._sum.costPaise ?? 0) + mostPaise > limit) {
-      throw new AiError("AI_LIMIT_REACHED", "AI help has reached its limit for this month. You can fill in the form yourself.");
+      throw new AiError("AI_LIMIT_REACHED", `AI help has reached its limit for this month. ${instead(request)}`);
     }
     const today = await tx.aiUsage.count({
       where: {
@@ -102,7 +110,7 @@ async function holdBudget(request: AiRequest<z.ZodType>, mostPaise: number): Pro
       },
     });
     if (today >= request.dailyLimit) {
-      throw new AiError("AI_DAILY_LIMIT", `You have used AI help ${request.dailyLimit} times today. Try again tomorrow, or fill in the form yourself.`);
+      throw new AiError("AI_DAILY_LIMIT", `You have used AI help ${request.dailyLimit} times today. Try again tomorrow. ${instead(request)}`);
     }
     const row = await tx.aiUsage.create({
       data: { feature: request.feature, organizerId: request.organizerId, userId: request.userId, model: AI_MODEL, costPaise: mostPaise },
@@ -111,21 +119,22 @@ async function holdBudget(request: AiRequest<z.ZodType>, mostPaise: number): Pro
   });
 }
 
-const FAILED = "AI help could not finish this time. Try again, or fill in the form yourself.";
+const failed = (request: Pick<AiRequest<z.ZodType>, "instead">) => `AI help could not finish this time. Try again. ${instead(request)}`;
 
 /** Asks once and returns an answer that has the asked shape, or throws an AiError whose message can be shown as it is. */
 export async function askAi<T extends z.ZodType>(request: AiRequest<T>): Promise<z.infer<T>> {
-  if (!aiKeyReady()) throw new AiError("AI_OFF", "AI help is switched off right now. You can fill in the form yourself.");
+  if (!aiKeyReady()) throw new AiError("AI_OFF", `AI help is switched off right now. ${instead(request)}`);
   const pictures = request.pictures ?? [];
+  const maxOutput = request.maxOutputTokens ?? MAX_OUTPUT_TOKENS;
   // Half the bytes is more tokens than any language we read needs, so the hold is never too small.
   const mostInput = Math.ceil(Buffer.byteLength(request.system + request.text) / 2) + pictures.length * TOKENS_PER_PICTURE + 4_000;
-  const usageId = await holdBudget(request, aiCostPaise({ input: mostInput, output: MAX_OUTPUT_TOKENS }));
+  const usageId = await holdBudget(request, aiCostPaise({ input: mostInput, output: maxOutput }));
 
   let message: Anthropic.Beta.BetaMessage;
   try {
     message = await anthropic().beta.messages.create({
       model: AI_MODEL,
-      max_tokens: MAX_OUTPUT_TOKENS,
+      max_tokens: maxOutput,
       betas: ["server-side-fallback-2026-07-01"],
       fallbacks: "default",
       thinking: { type: "adaptive" },
@@ -153,7 +162,7 @@ export async function askAi<T extends z.ZodType>(request: AiRequest<T>): Promise
       status: error instanceof Anthropic.APIError ? error.status : undefined,
       kind: error instanceof Error ? error.name : "unknown",
     });
-    throw new AiError("AI_FAILED", FAILED);
+    throw new AiError("AI_FAILED", failed(request));
   }
 
   const { usage } = message;
@@ -171,7 +180,7 @@ export async function askAi<T extends z.ZodType>(request: AiRequest<T>): Promise
   });
   if (!answer) {
     console.error("ai.no_usable_answer", { feature: request.feature, stopReason: message.stop_reason });
-    throw new AiError("AI_FAILED", FAILED);
+    throw new AiError("AI_FAILED", failed(request));
   }
   return answer.value;
 }

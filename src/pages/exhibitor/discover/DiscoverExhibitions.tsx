@@ -1,3 +1,4 @@
+import { AssistantLink } from "@/components/AssistantLink";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { CalendarDays, Search, ArrowRight, SlidersHorizontal } from "lucide-react";
@@ -118,6 +119,7 @@ export default function DiscoverExhibitions() {
           {activeFilterCount > 0 && <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[11px] font-semibold text-primary-foreground">{activeFilterCount}</span>}
         </Button>
       </form>
+      <AssistantLink question={searchDraft.trim()} />
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground" aria-live="polite">

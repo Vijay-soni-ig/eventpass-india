@@ -65,6 +65,16 @@ export const aiDraftRateLimit = rateLimit({
   message: { error: "You have asked AI help several times. Please wait a few minutes and try again." },
 });
 
+/** Questions to the expo assistant. Each one costs money; the daily and monthly limits are checked separately. */
+export const assistantRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 12,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "You have asked several questions. Please wait a few minutes and try again." },
+});
+
 /** Image uploads — more expensive per-request (disk I/O, 5MB body) than a plain JSON PUT. */
 export const uploadRateLimit = rateLimit({
   windowMs: 15 * 60 * 1000,

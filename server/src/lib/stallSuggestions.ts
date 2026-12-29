@@ -2,7 +2,8 @@
 export const MAX_LOOKING_FOR = 10;
 export const MAX_LOOKING_FOR_LENGTH = 40;
 
-const COMMON = new Set(["and", "for", "the", "with", "from", "machine", "machinery", "equipment", "product", "service", "solution", "system", "industry", "industrial", "supply", "other"]);
+/** Words half the hall has: on their own they say nothing about what someone looks for. */
+export const COMMON = new Set(["and", "for", "the", "with", "from", "machine", "machinery", "equipment", "product", "service", "solution", "system", "industry", "industrial", "supply", "other"]);
 
 /** "Packing machines" → ["packing", "machine"]: lower case, no plurals. */
 function words(text: string): string[] {
