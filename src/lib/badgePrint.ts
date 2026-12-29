@@ -14,12 +14,15 @@ export function badgePdfPath(eventId: string, options: { ticketId?: string; chec
   return `/api/event-ticket-check-ins/badges.pdf?${params.toString()}`;
 }
 
-/**
- * Fetches the badge PDF and opens the browser's print dialog for it, from a hidden frame so the scanner stays on
- * screen. Where a browser won't print a PDF from a frame (some phones), the PDF opens in a new tab instead.
- */
 export async function printBadgePdf(path: string) {
-  const blob = await api.download(path);
+  printPdf(await api.download(path));
+}
+
+/**
+ * Opens the browser's print dialog for a PDF, from a hidden frame so the scanner stays on screen. Where a browser won't
+ * print a PDF from a frame (some phones), the PDF opens in a new tab instead.
+ */
+export function printPdf(blob: Blob) {
   const url = URL.createObjectURL(blob);
   const frame = document.createElement("iframe");
   frame.setAttribute("aria-hidden", "true");

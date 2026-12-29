@@ -55,7 +55,7 @@ describe("analytics consent", () => {
 });
 
 describe("pages where the analytics tag never runs", () => {
-  const blocked = ["/feedback/abc.def", "/auth", "/forgot-password", "/reset-password", "/account/settings", "/my-tickets", "/my-tickets/orders/o1/invoice", "/event/e1/tickets", "/organizer/payments", "/platform/payments", "/exhibitor-dashboard/participations/p1/payments", "/organizer/events/e1/tickets", "/checkout", "/together/abc123", "/stamp/abc123", "/expo-pass/e1"];
+  const blocked = ["/feedback/abc.def", "/auth", "/forgot-password", "/reset-password", "/account/settings", "/my-tickets", "/my-tickets/orders/o1/invoice", "/event/e1/tickets", "/organizer/payments", "/platform/payments", "/exhibitor-dashboard/participations/p1/payments", "/organizer/events/e1/tickets", "/checkout", "/together/abc123", "/stamp/abc123", "/expo-pass/e1", "/badge-desk", "/stall/abc123"];
   const allowed = ["/", "/events", "/event/e1", "/exhibition/x1", "/organizer", "/organizer/events", "/my-ticketsx", "/pricing", "/invite", "/accounts"];
 
   it("covers sign-in, account, ticket and payment pages only", () => {

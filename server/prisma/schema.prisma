@@ -3066,6 +3066,7 @@ model Event {
   counterSales     EventCounterSale[]
   expoListing      ExpoListing?
   expoPass         ExpoPass?
+  badgeDesks       EventBadgeDesk[]
   saleLinePlaces   SaleLinePlace[]
 
   @@index([organizerId])
@@ -3282,6 +3283,7 @@ model EventTicket {
   refundedAt         DateTime?             @map("refunded_at")
   createdAt          DateTime              @default(now()) @map("created_at")
   updatedAt          DateTime              @default(now()) @updatedAt @map("updated_at")
+  badgePrint         EventBadgePrint?
   checkIns           EventTicketCheckIn[]
   eventLeads         EventLead[]
   refunds            Refund[]
@@ -5285,4 +5287,33 @@ model SaleLinePlace {
   @@index([eventId, kind, admittedAt, sortKey])
   @@index([userId])
   @@map("sale_line_places")
+}
+
+/// A computer or tablet with a printer where visitors print their own name badge. It works from a secret link, without a login.
+model EventBadgeDesk {
+  id          String            @id @default(uuid())
+  eventId     String
+  event       Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  name        String            @db.VarChar(60)
+  /// SHA-256 of the secret in the link; the link itself is shown once.
+  tokenHash   String            @unique
+  createdById String
+  createdAt   DateTime          @default(now())
+  lastSeenAt  DateTime?
+  prints      EventBadgePrint[]
+
+  @@index([eventId])
+  @@map("event_badge_desks")
+}
+
+/// A badge printed at a desk. One per ticket: a second one is printed by the staff.
+model EventBadgePrint {
+  eventTicketId String          @id
+  eventTicket   EventTicket     @relation(fields: [eventTicketId], references: [id], onDelete: Cascade)
+  deskId        String?
+  desk          EventBadgeDesk? @relation(fields: [deskId], references: [id], onDelete: SetNull)
+  printedAt     DateTime        @default(now())
+
+  @@index([deskId])
+  @@map("event_badge_prints")
 }

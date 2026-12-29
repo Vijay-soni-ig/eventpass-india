@@ -649,3 +649,22 @@ export const saleLineSettingsRateLimit = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many changes. Please wait a few minutes and try again." },
 });
+
+/** A badge desk works without a login; every desk of an event can share one connection. */
+export const badgeDeskRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 120,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: { code: "BUSY", message: "Too many people at once. Please wait a moment and scan again." } },
+});
+
+/** An organizer adding and removing badge desks. */
+export const badgeDeskSettingsRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many changes. Please wait a few minutes and try again." },
+});
