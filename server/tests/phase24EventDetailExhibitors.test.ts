@@ -63,12 +63,14 @@ test("only a confirmed participation is returned, with exactly the safe field se
     assert.deepEqual(Object.keys(row).sort(), ["boothNumber", "business", "id", "stalls"].sort());
     assert.deepEqual(row.stalls, []);
     // `products` is what the business says it exhibits, entered on a form that says visitors will see it.
+    // `hasPage` only says whether the business chose to have a public page.
     assert.deepEqual(
       Object.keys(row.business).sort(),
-      ["id", "companyName", "businessType", "logoUrl", "kycStatus", "products"].sort(),
+      ["id", "companyName", "businessType", "logoUrl", "kycStatus", "products", "hasPage"].sort(),
       "business summary must be exactly the safe field set, nothing more"
     );
     assert.equal(row.business.companyName, "Nimbus Robotics");
+    assert.equal(row.business.hasPage, false, "no page until the business is verified and lists itself");
     for (const field of ["gst", "pan", "address", "bankAccountName", "bankAccountNumber", "bankIfsc", "suspended", "ownerId"]) {
       assert.equal(row.business[field], undefined, `business.${field} must never be exposed publicly`);
     }
