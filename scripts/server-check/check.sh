@@ -51,6 +51,13 @@ grep -q "$event" <<< "$sitemap" || fail "the sitemap does not list the published
 preview=$(curl -fsS -A 'WhatsApp/2.23' "$site/event/$event")
 grep -qF "$title" <<< "$preview" || fail "a shared link has no preview"
 
+step "Only the pages for an organizer's own website may be shown in a frame, and only there"
+embed=$(curl -s -D - "$site/embed/event/$event")
+grep -qF "$title" <<< "$embed" || fail "the page for an organizer's website does not show the event"
+grep -qi '^x-frame-options:' <<< "$embed" && fail "the page for an organizer's website can not be shown there"
+grep -i '^content-security-policy:' <<< "$embed" | grep -qi "frame-ancestors 'self'" || fail "any website may show the page for an organizer's website"
+curl -s -D - -o /dev/null "$site/event/$event" | grep -qi '^x-frame-options: deny' || fail "another website may show the event page in a frame"
+
 step "Another website may not read the API"
 curl -s -D - -o /dev/null -H 'Origin: https://attacker.example.com' "$api/api/health" | grep -qi '^access-control-allow-origin' && fail "the API answers other websites"
 

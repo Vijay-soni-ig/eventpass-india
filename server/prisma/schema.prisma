@@ -231,6 +231,8 @@ model Organizer {
   ledgerEntries         OrganizerLedgerEntry[]
   payouts               OrganizerPayout[]
   collectedPayments     Payment[]                       @relation("PaymentCollectedFor")
+  /// Host names of the organizer's own websites that may show their events in a frame (see lib/websiteEmbed.ts).
+  embedDomains          String[]                        @default([])
 
   @@index([publicProfileEnabled, suspended])
   @@map("organizers")

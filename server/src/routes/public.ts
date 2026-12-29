@@ -1817,9 +1817,15 @@ router.get("/events/:id/seats/state", seatStateRateLimit, async (req, res) => {
 });
 
 router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) => {
+  const tickets = await publicEventTickets(req.params.id, groupTokenOf(req));
+  return tickets ? res.json(tickets) : res.status(404).json({ error: "Event ticketing not found" });
+});
+
+/** What a buyer sees of an event's tickets, or null when the event sells none in public. The website embed shows the same. */
+export async function publicEventTickets(eventId: string, groupToken?: string) {
   const event = await prisma.event.findFirst({
     where: {
-      id: req.params.id,
+      id: eventId,
       status: { in: [...PUBLIC_EVENT_STATUSES] },
       visibility: "public",
       archivedAt: null,
@@ -1897,12 +1903,12 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     },
   });
 
-  if (!event) return res.status(404).json({ error: "Event ticketing not found" });
+  if (!event) return null;
 
   // Tickets are never sold after the event. The page still loads so the checkout screen can
   // say so plainly, instead of showing "not found" for an event the visitor just looked at.
   if (eventHasEnded(event)) {
-    return res.json({
+    return {
       event: {
         id: event.id,
         title: event.title,
@@ -1918,7 +1924,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       legacyExhibitionId: null,
       linkedEventCheckoutEnabled: false,
       ended: true,
-    });
+    };
   }
 
   // The Event catalog remains canonical for linked Exhibitions while
@@ -1962,7 +1968,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     const publicPhysicalVenue = event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
       ? event.physicalVenue
       : null;
-    return res.json({
+    return {
       event: {
         id: event.id,
         title: event.title,
@@ -1984,11 +1990,11 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
       /** When the next ticket type goes on sale, for "Sales open ..." while nothing is on sale yet. */
       nextSaleStartsAt: await nextSaleStart(event.id),
       ...(await paymentFields(event.organizerId)),
-    });
+    };
   }
 
   const now = new Date();
-  const groupId = await openGroupId(prisma, event.id, groupTokenOf(req), now);
+  const groupId = await openGroupId(prisma, event.id, groupToken, now);
   const tickets = await Promise.all(event.ticketTypes.map(async (ticket) => {
     await prisma.eventTicketReservation.updateMany({
       where: { eventTicketTypeId: ticket.id, status: "ACTIVE", expiresAt: { lte: now } },
@@ -2015,7 +2021,7 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
   const publicPhysicalVenue = event.physicalVenue && event.physicalVenue.status === "active" && event.physicalVenue.archivedAt === null
     ? event.physicalVenue
     : null;
-  return res.json({
+  return {
     event: {
       id: event.id,
       title: event.title,
@@ -2037,8 +2043,8 @@ router.get("/events/:id/tickets", publicEventTicketsRateLimit, async (req, res) 
     /** When the next ticket type goes on sale, for "Sales open ..." while nothing is on sale yet. */
     nextSaleStartsAt: await nextSaleStart(event.id),
     ...(await paymentFields(event.organizerId)),
-  });
-});
+  };
+}
 
 /** The earliest sale start still ahead among the event's active ticket types, or null. */
 async function nextSaleStart(eventId: string) {

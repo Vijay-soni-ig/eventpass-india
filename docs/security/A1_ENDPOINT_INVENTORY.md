@@ -19,6 +19,8 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/webhooks/whatsapp | Meta WhatsApp webhook signature boundary |
 | /api/organizer/event-tickets | Organizer event/ticket inventory |
 | /api/organizer/saved-halls | Organizer halls kept for later events: reached through one of the organizer's events (`ticketType:manage`, ticketing module); a hall of another organizer is a 404; mutations rate-limited and audited |
+| /api/organizer/website-embed | Websites that may show an organizer's events in a frame: reached through one of the organizer's events (`event:update`); another organizer's event is a 404; at most 10 host names, rate-limited and audited |
+| /embed | Public tickets and stall map for an organizer's own website: published public events only, no login, form or payment; `frame-ancestors` names only that organizer's approved websites |
 | /api/organizer/counter-sales | Tickets sold or given at the counter: selling needs `ticket:sell`, someone without `payment:view` sees only their own sales, undoing after 30 minutes or for someone else needs `payment:manage`; another organizer's event or sale is a 404; mutations rate-limited, idempotent and audited |
 | /api/organizer/event-promo-codes | Organizer event promo codes |
 | /api/organizer/event-feedback | Organizer after-event feedback (ratings, comments, CSV, request on/off, public rating on/off) |

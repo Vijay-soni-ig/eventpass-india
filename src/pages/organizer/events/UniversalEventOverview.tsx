@@ -205,7 +205,7 @@ export default function UniversalEventOverview() {
           {isPublic && <Button asChild variant="outline">
             <a href={`/event/${event.id}`} target="_blank" rel="noopener noreferrer"><ExternalLink className="h-4 w-4" aria-hidden="true" /><span className="max-sm:sr-only">View page</span></a>
           </Button>}
-          {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks eventId={event.id} exhibitionId={event.exhibition?.id ?? null} exhibitorsEnabled={(modulesQuery.data ?? []).some((module) => module.enabled && module.moduleType === "EXHIBITORS")} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
+          {!event.archivedAt && event.status !== "DRAFT" && <ShareEventLinks canEmbed={canUpdate && isPublic} eventId={event.id} exhibitionId={event.exhibition?.id ?? null} exhibitorsEnabled={(modulesQuery.data ?? []).some((module) => module.enabled && module.moduleType === "EXHIBITORS")} title={event.title} open={shareOpen} onOpenChange={(next) => { setShareOpen(next); if (!next) setJustPublished(false); }} justPublished={justPublished} />}
           {canUpdate && !event.archivedAt && <Button asChild variant="outline">
             <Link to={event.exhibition ? `/organizer/exhibitions/${event.exhibition.id}/details` : `/organizer/events/${event.id}/edit`}><Pencil className="h-4 w-4" aria-hidden="true" />Edit event</Link>
           </Button>}
