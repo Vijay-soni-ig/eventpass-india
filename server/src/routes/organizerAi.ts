@@ -120,7 +120,7 @@ router.post("/ask", askEventRateLimit, async (req, res) => {
   }
 });
 
-router.post("/ask/event", async (req, res) => {
+router.post("/ask/event", askEventRateLimit, async (req, res) => {
   const parsed = pickBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
   return res.json(await runAsk(req.user!, parsed.data.choice, parsed.data.event));
