@@ -20,7 +20,7 @@ import { channelPreferenceGroups } from "@/lib/notificationChannelGroups";
 const CHANNELS: { key: NotificationChannel; label: string }[] = [
   { key: "IN_APP", label: "App" },
   { key: "EMAIL", label: "Email" },
-  { key: "PUSH", label: "Phone" },
+  { key: "PUSH", label: "Pop-up" },
   { key: "WHATSAPP", label: "WhatsApp" },
 ];
 

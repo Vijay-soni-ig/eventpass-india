@@ -67,7 +67,7 @@ function PreferencesPanel() {
       <div className="bg-card border border-border rounded-xl p-4 space-y-4">
         <div>
           <h3 className="font-semibold text-sm">How we tell you</h3>
-          <p className="text-xs text-muted-foreground mt-1">Choose email, app or phone for each message.</p>
+          <p className="text-xs text-muted-foreground mt-1">Choose email, app or pop-up for each message.</p>
         </div>
         <NotificationChannelSettings />
       </div>
