@@ -29,8 +29,16 @@ const REGISTRATION_EVENTS = [
   "REGISTRATION_CANCELLED",
 ] as const;
 
-const EXHIBITOR_LIFECYCLE_EVENTS = [
+const ORGANIZER_ALERTS = [
   "EXHIBITOR_APPLICATION_SUBMITTED",
+  "ORGANIZER_STALL_PAID",
+  "ORGANIZER_TICKET_SOLD",
+  "ORGANIZER_TICKETS_LOW",
+  "ORGANIZER_STALLS_LOW",
+  "ORGANIZER_DAILY_SUMMARY",
+] as const;
+
+const EXHIBITOR_LIFECYCLE_EVENTS = [
   "EXHIBITOR_APPLICATION_APPROVED",
   "EXHIBITOR_APPLICATION_REJECTED",
   "BOOTH_DESIGN_SUBMITTED",
@@ -92,6 +100,7 @@ test("notification template registry contains every foundation event", () => {
     "ORGANIZER_NUDGE_FIRST_EVENT",
     "ORGANIZER_NUDGE_PUBLISH",
     "ORGANIZER_PENDING_REMINDER",
+    ...ORGANIZER_ALERTS,
   ].sort());
 
   for (const eventType of FOLLOWER_EVENTS) {
@@ -121,6 +130,8 @@ test("notification template registry contains every foundation event", () => {
     assert.equal(template.version, 1);
     assert.deepEqual(template.channels, ["IN_APP"]);
   }
+
+  for (const eventType of ORGANIZER_ALERTS) assert.deepEqual(getNotificationTemplate(eventType)?.channels, ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"]);
 
   const whatsappCampaignTemplate = getNotificationTemplate("WHATSAPP_CAMPAIGN");
   assert.ok(whatsappCampaignTemplate);

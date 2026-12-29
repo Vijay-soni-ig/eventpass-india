@@ -72,6 +72,29 @@ export async function enqueueExhibitorApplicationSubmitted(tx: Prisma.Transactio
   });
 }
 
+/** The same alert for an event without a hall (a conference, a fair): its applications live in another table. */
+export async function enqueueEventApplicationSubmitted(
+  tx: Prisma.TransactionClient,
+  { participationId, businessId, event, actorUserId }: { participationId: string; businessId: string; event: { id: string; title: string; organizerId: string }; actorUserId: string },
+): Promise<void> {
+  const business = await tx.exhibitorBusiness.findUnique({ where: { id: businessId }, select: { companyName: true } });
+  await enqueueNotificationIntent({
+    eventKey: `event-exhibitor-application-submitted:${participationId}`,
+    idempotencyKey: `event-exhibitor-application:${participationId}:submitted:v1`,
+    eventType: "EXHIBITOR_APPLICATION_SUBMITTED",
+    entityType: "EventExhibitorParticipation",
+    entityId: participationId,
+    actorUserId,
+    payload: {
+      organizerId: event.organizerId,
+      eventParticipation: true,
+      title: "New exhibitor application",
+      message: `${business?.companyName?.trim() || "An exhibitor"} applied to take part in "${event.title}". Approve or decline it on the applications page.`,
+      actionUrl: `/organizer/events/${event.id}/exhibitor-applications`,
+    },
+  }, tx);
+}
+
 export async function enqueueExhibitorApplicationReviewed(tx: Prisma.TransactionClient, participationId: string, status: ReviewStatus, actorUserId: string, reviewNote: string | null = null): Promise<void> {
   const participation = await loadParticipationContext(tx, participationId);
   const approved = status === "approved";

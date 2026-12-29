@@ -12,7 +12,7 @@ import {
   useMarkNotificationRead,
   useMarkAllNotificationsRead,
 } from "@/hooks/useNotifications";
-import { NOTIFICATION_TYPE_ICON, formatRelativeTime } from "./notificationDisplay";
+import { notificationIcon, formatRelativeTime } from "./notificationDisplay";
 import type { Notification } from "@/types/notification";
 
 const PANEL_LIMIT = 8;
@@ -56,7 +56,7 @@ function NotificationsDrawer({ open, onOpenChange }: { open: boolean; onOpenChan
           ) : (
             <ul>
               {items.map((n) => {
-                const Icon = NOTIFICATION_TYPE_ICON[n.type];
+                const Icon = notificationIcon(n.type);
                 return <li key={n.id} className="border-b border-border/60 last:border-0">
                   <Link to={n.actionUrl} onClick={() => { if (!n.readAt) markRead.mutate(n.id); onOpenChange(false); }}
                     className={`flex gap-3 p-4 hover:bg-muted/50 ${!n.readAt ? "bg-primary/5" : ""}`}>
@@ -142,7 +142,7 @@ export function NotificationBell() {
           ) : (
             <ul>
               {items.map((n) => {
-                const Icon = NOTIFICATION_TYPE_ICON[n.type];
+                const Icon = notificationIcon(n.type);
                 return (
                   <li key={n.id}>
                     <Link

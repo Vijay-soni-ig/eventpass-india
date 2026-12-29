@@ -13,6 +13,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/lib/apiClient";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { NotificationChannelSettings } from "@/components/notifications/NotificationChannelSettings";
+import { PushNotificationsPanel } from "@/components/notifications/PushNotificationsPanel";
 import { PaymentAccountCard } from "@/components/organizer/PaymentAccountCard";
 import { DirectPaymentCard } from "@/components/organizer/DirectPaymentCard";
 import { ManagedPaymentsCard } from "@/components/organizer/ManagedPaymentsCard";
@@ -371,13 +372,14 @@ export default function OrganizerSettings() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Bell className="h-5 w-5 text-primary" />
-            Notification preferences
+            Alerts
           </CardTitle>
           <CardDescription>
-            Choose which delivery channels can be used for each organizer notification.
+            What we tell you about, and how. These are your own choices: each team member sets theirs.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
+          <PushNotificationsPanel />
           <NotificationChannelSettings first="organizer" />
         </CardContent>
       </Card>

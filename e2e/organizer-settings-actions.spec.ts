@@ -57,13 +57,17 @@ test.describe("Organizer settings interactions", () => {
     await expect(page.getByLabel("Full name")).toHaveValue("E2E Updated Settings Organizer");
     await expect(page.getByLabel("Phone")).toHaveValue("+91 98765 43210");
 
-    // Notification switches must call the API and keep the chosen value after reload.
+    // Notification switches must call the API and keep the chosen value after reload. The less common alerts
+    // are folded away, so open them first.
+    const openMoreAlerts = () => page.getByRole("button", { name: /^\d+ more$/ }).click();
+    await openMoreAlerts();
     const emailPreference = page.getByRole("switch", { name: "Participant added: Email" });
     await expect(emailPreference).toBeVisible();
     await expect(emailPreference).toHaveAttribute("aria-checked", "true");
     await emailPreference.click();
     await expect(emailPreference).toHaveAttribute("aria-checked", "false");
     await page.reload();
+    await openMoreAlerts();
     await expect(page.getByRole("switch", { name: "Participant added: Email" })).toHaveAttribute("aria-checked", "false");
 
     // Appearance is a local browser preference and must also survive a reload.

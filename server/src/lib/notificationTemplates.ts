@@ -175,7 +175,7 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     render: ({ payload }) => renderFollowerTemplate(payload, "Exhibitor KYC verified", "Your submitted KYC documents have been approved.", "/exhibitor-dashboard/documents"),
   },
   EXHIBITOR_APPLICATION_SUBMITTED: {
-    key: "exhibitor-application-submitted", version: 1, channels: ["IN_APP"],
+    key: "exhibitor-application-submitted", version: 2, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
     render: ({ payload }) => renderFollowerTemplate(payload, "New exhibitor application", "An exhibitor has applied to participate in your exhibition.", "/organizer/exhibitions"),
   },
   EXHIBITOR_APPLICATION_APPROVED: {
@@ -397,6 +397,26 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
         actionUrl: applications > 0 ? "/organizer/exhibitions" : "/organizer/payments",
       };
     },
+  },
+  ORGANIZER_STALL_PAID: {
+    key: "organizer-stall-paid", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Stall paid", "An exhibitor paid for a stall.", "/organizer/payments"),
+  },
+  ORGANIZER_TICKET_SOLD: {
+    key: "organizer-ticket-sold", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Tickets sold", "Someone bought tickets for your event.", "/organizer/payments"),
+  },
+  ORGANIZER_TICKETS_LOW: {
+    key: "organizer-tickets-low", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Tickets are running low", "Tickets for your event are running low.", "/organizer/events"),
+  },
+  ORGANIZER_STALLS_LOW: {
+    key: "organizer-stalls-low", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Few stalls left", "Your exhibition has few stalls left.", "/organizer/exhibitions"),
+  },
+  ORGANIZER_DAILY_SUMMARY: {
+    key: "organizer-daily-summary", version: 1, channels: ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"],
+    render: ({ payload }) => renderFollowerTemplate(payload, "Yesterday on ExhibitTix", "Your summary for yesterday is ready.", "/organizer"),
   },
   EVENT_CHECKOUT_REMINDER: {
     key: "event-checkout-reminder",

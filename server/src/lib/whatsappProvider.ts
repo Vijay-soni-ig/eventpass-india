@@ -7,10 +7,19 @@ function envKey(eventType: string): string {
   return "WHATSAPP_TEMPLATE_" + eventType.replace(/[^A-Z0-9]+/gi, "_").toUpperCase();
 }
 
+/** The organizer alerts can share one approved template with two blanks (a title and a sentence). */
+const ORGANIZER_ALERTS = new Set([
+  "EXHIBITOR_APPLICATION_SUBMITTED", "ORGANIZER_STALL_PAID", "ORGANIZER_TICKET_SOLD", "ORGANIZER_TICKETS_LOW", "ORGANIZER_STALLS_LOW", "ORGANIZER_DAILY_SUMMARY",
+]);
+
+export function whatsAppReady(eventType: string): boolean {
+  return getConfig(eventType) !== null || (eventType === "WHATSAPP_CAMPAIGN" && Boolean(process.env.WHATSAPP_ACCESS_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID));
+}
+
 function getConfig(eventType: string) {
   const token = process.env.WHATSAPP_ACCESS_TOKEN;
   const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
-  const templateName = process.env[envKey(eventType)];
+  const templateName = process.env[envKey(eventType)] || (ORGANIZER_ALERTS.has(eventType) ? process.env.WHATSAPP_TEMPLATE_ORGANIZER_ALERT : undefined);
   const languageCode = process.env.WHATSAPP_TEMPLATE_LANGUAGE ?? "en_US";
   const graphVersion = process.env.WHATSAPP_GRAPH_API_VERSION ?? DEFAULT_GRAPH_VERSION;
   if (!token || !phoneNumberId || !templateName) return null;
@@ -35,7 +44,9 @@ export async function sendWhatsApp(params: {
   const config = getConfig(params.eventType);
   if (!config) return { success: false, error: "WhatsApp provider/template is not configured for " + params.eventType };
 
-  const rawParameters = params.payload.whatsappParameters;
+  // A template blank may not hold a line break.
+  const rawParameters = params.payload.whatsappParameters
+    ?? (ORGANIZER_ALERTS.has(params.eventType) ? [params.content.title, params.content.body].map((text) => text.replace(/\s+/g, " ")) : undefined);
   if (!Array.isArray(rawParameters) || !rawParameters.every((value) => typeof value === "string")) {
     return { success: false, error: "WhatsApp template parameters are missing or invalid" };
   }

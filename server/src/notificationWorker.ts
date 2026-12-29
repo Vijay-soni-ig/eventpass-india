@@ -8,6 +8,7 @@ import { runFeedbackDigestTick, runFeedbackReminderTick, runFeedbackRequestTick 
 import { runAbandonedCheckoutTick } from "./lib/abandonedCheckout";
 import { runOrganizerNudgeTick } from "./lib/organizerNudges";
 import { runOrganizerPendingReminderTick } from "./lib/organizerPendingReminders";
+import { runOrganizerDailySummaryTick, runOrganizerStockAlertTick } from "./lib/organizerAlerts";
 import { runAdminDigestTick } from "./lib/adminDigest";
 import { runWaitlistTick } from "./lib/ticketWaitlist";
 import { runSaleAlertTick } from "./lib/saleAlerts";
@@ -92,6 +93,14 @@ async function main(): Promise<void> {
           if (reminded > 0) console.log(JSON.stringify({ event: "organizer_pending_reminders_queued", workerId, count: reminded }));
         } catch (error) {
           console.error(JSON.stringify({ event: "organizer_pending_reminder_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // Organizer alerts: tickets or stalls nearly gone (every five minutes) and yesterday's summary at 09:00.
+        try {
+          const stock = await runOrganizerStockAlertTick();
+          const summaries = await runOrganizerDailySummaryTick();
+          if (stock + summaries > 0) console.log(JSON.stringify({ event: "organizer_alerts_queued", workerId, stock, summaries }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "organizer_alert_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         // "What is waiting for you" email to the operators (checks every 15 minutes, sends rarely).
         try {
