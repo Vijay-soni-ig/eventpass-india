@@ -14,7 +14,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useAddOffer, useExpoPassPlace, useExpoPassPlaces, useNewSign, useStopOffer, type ExpoPassPlace, type ExpoPassPlaceDetail } from "@/hooks/exhibitor/useExhibitorExpoPass";
 import { formatEventDays } from "@/lib/eventDates";
-import { buildExpoPassSignHtml } from "@/lib/printExpoPassSign";
+import { buildExpoPassSignHtml } from "@/lib/printStallSign";
 import { startPrintWindow } from "@/lib/printFloorPlan";
 
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "We couldn't save that. Please try again.");

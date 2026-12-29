@@ -202,6 +202,9 @@ const ExhibitorDirectory = lazy(() => import("./pages/ExhibitorDirectory"));
 const ExhibitorProfile = lazy(() => import("./pages/ExhibitorProfile"));
 const Guides = lazy(() => import("./pages/Guides"));
 const GuideArticle = lazy(() => import("./pages/GuideArticle"));
+const StallShop = lazy(() => import("./pages/StallShop"));
+const StallOrder = lazy(() => import("./pages/StallOrder"));
+const StallOrders = lazy(() => import("./pages/exhibitor/stall-orders/StallOrders"));
 const BadgeDesk = lazy(() => import("./pages/BadgeDesk"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
@@ -271,6 +274,8 @@ const App = () => (
                 <Route path="/event/:id/register" element={<LoginRequired action="register for this event"><EventRegistration /></LoginRequired>} />
                 <Route path="/event/:id/exhibit" element={<EventExhibit />} />
                 <Route path="/event/:id/tickets" element={<LoginRequired action="buy tickets"><EventTicketCheckout /></LoginRequired>} />
+                <Route path="/stall/order/:orderId" element={<StallOrder />} />
+                <Route path="/stall/:token" element={<StallShop />} />
                 <Route path="/badge-desk" element={<BadgeDesk />} />
                 <Route path="/discover" element={<Navigate to="/exhibitions" replace />} />
                 <Route path="/exhibition/:id" element={<LegacyExhibitionRoute />} />
@@ -335,6 +340,7 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/exhibitions/new" element={<CreateExhibition />} />
                   <Route path="/exhibitor-dashboard/sales" element={<Sales />} />
                   <Route path="/exhibitor-dashboard/tickets" element={<Tickets />} />
+                  <Route path="/exhibitor-dashboard/stall-orders" element={<StallOrders />} />
                   <Route path="/exhibitor-dashboard/stalls" element={<Stalls />} />
                   <Route path="/exhibitor-dashboard/attendees" element={<Navigate to="/exhibitor-dashboard/leads" replace />} />
                   <Route path="/exhibitor-dashboard/scanner" element={<Navigate to="/exhibitor-dashboard/leads/capture" replace />} />
