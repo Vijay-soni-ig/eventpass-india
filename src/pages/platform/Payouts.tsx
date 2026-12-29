@@ -302,11 +302,11 @@ function SettingsCard({ settings }: { settings: PlatformPayoutSettings }) {
       <h2 id="payout-rules-heading" className="text-base font-semibold">Payout rules</h2>
       <div className="flex items-start justify-between gap-4 rounded-lg border p-4">
         <div className="space-y-1">
-          <Label htmlFor="managed-switch" className="text-sm font-medium">Let organizers choose "ExhibitTix collects and pays me"</Label>
+          <Label htmlFor="managed-switch" className="text-sm font-medium">Collect payments for organizers and pay them after the event</Label>
           <p className="text-sm text-muted-foreground">
             {settings.managedPaymentsEnabled
-              ? "On. Organizers see the option in Settings. Turning it off hides it for new choices; money already owed stays owed."
-              : "Off. Nothing changes for organizers until you turn this on."}
+              ? "On. New organizers start on this and need no Razorpay account; they can connect their own in Settings. Turning it off stops new collections and pauses payouts. Money already owed stays owed."
+              : "Off. Organizers must connect their own Razorpay account or UPI to sell. Turn this on once ExhibitTix's own Razorpay account is live."}
           </p>
         </div>
         <Switch

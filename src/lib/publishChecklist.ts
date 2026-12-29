@@ -58,17 +58,17 @@ export interface PaymentReadiness {
 }
 
 /**
- * "Payment account connected": recommended, not required, and only for something selling paid tickets.
+ * "Online payments ready": recommended, not required, and only for something selling paid tickets.
  * Publishing still works without it, but buyers can't pay for paid tickets until it is done.
  */
 export function paymentAccountItems(payments: PaymentReadiness | undefined): ChecklistItem[] {
   if (!payments?.hasPaidTickets || payments.canTakePaidOrders === undefined) return [];
   return [{
     key: "payment-account",
-    label: "Payment account connected",
+    label: "Online payments ready",
     done: payments.canTakePaidOrders,
     required: false,
-    hint: "Paid tickets can't be bought until you connect your payment account",
+    hint: "Paid tickets can't be bought until you choose how you get paid",
     to: PAYMENT_ACCOUNT_PATH,
   }];
 }

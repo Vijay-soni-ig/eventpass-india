@@ -46,8 +46,8 @@ describe("payment account item", () => {
 
   it("is a recommended item linking to the payment account when paid tickets can't be bought", () => {
     const item = getEventChecklist(event, { hasPaidTickets: true, canTakePaidOrders: false }).find((i) => i.key === "payment-account");
-    expect(item).toMatchObject({ label: "Payment account connected", done: false, required: false, to: PAYMENT_ACCOUNT_PATH });
-    expect(item?.hint).toBe("Paid tickets can't be bought until you connect your payment account");
+    expect(item).toMatchObject({ label: "Online payments ready", done: false, required: false, to: PAYMENT_ACCOUNT_PATH });
+    expect(item?.hint).toBe("Paid tickets can't be bought until you choose how you get paid");
     expect(PAYMENT_ACCOUNT_PATH).toBe("/organizer/settings#field-payment-account");
     const summary = summarizeChecklist(getEventChecklist(event, { hasPaidTickets: true, canTakePaidOrders: false }));
     expect(summary.missingRequired).toEqual([]);

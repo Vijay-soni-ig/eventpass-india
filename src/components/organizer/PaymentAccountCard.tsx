@@ -13,6 +13,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
 import { useFieldFromHash } from "@/hooks/useFieldFromHash";
+import { PAYOUTS_QUERY_KEY, useOrganizerPayouts } from "@/hooks/organizer/useOrganizerPayouts";
 
 interface PaymentAccountView {
   id: string;
@@ -48,8 +49,16 @@ export function PaymentAccountCard() {
     retry: false,
   });
 
-  // A checklist link ("Payment account connected") lands here: #field-payment-account.
-  useFieldFromHash(!query.isLoading);
+  // While ExhibitTix collects for an organizer, their own Razorpay account is an option, not something to set up.
+  const payouts = useOrganizerPayouts();
+  const collected = new Set(
+    payouts.data?.managedPaymentsEnabled ? payouts.data.organizers.filter((o) => o.mode === "PLATFORM_MANAGED").map((o) => o.organizer.id) : [],
+  );
+  const allCollected = !!query.data?.length && query.data.every((row) => collected.has(row.organizer.id));
+  const loading = query.isLoading || payouts.isLoading;
+
+  // A checklist link ("Online payments ready") lands here: #field-payment-account.
+  useFieldFromHash(!loading);
 
   // Team members without money permissions get a 403: show nothing rather than an error.
   if (query.isError && /permission/i.test(errorMessage(query.error, ""))) return null;
@@ -59,32 +68,32 @@ export function PaymentAccountCard() {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />
-          Payments
+          {allCollected ? "Use your own Razorpay account (optional)" : "Payments"}
         </CardTitle>
         <CardDescription>
-          Connect your own Razorpay account. Ticket and stall payments go straight to you{hasCommission(commission) ? `, and ExhibitTix charges a ${commissionShort(commission)} platform fee on paid orders.` : ", and ExhibitTix takes 0% commission."}
+          {allCollected ? "You don't need this: ExhibitTix already collects your payments. If you connect your own account, ticket" : "Connect your own Razorpay account. Ticket"} and stall payments go straight to you{hasCommission(commission) ? `, and ExhibitTix charges a ${commissionShort(commission)} platform fee on paid orders.` : ", and ExhibitTix takes 0% commission."}
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
-        {query.isLoading && <p className="text-sm text-muted-foreground" role="status">Loading payment settings…</p>}
+        {loading && <p className="text-sm text-muted-foreground" role="status">Loading payment settings…</p>}
         {query.isError && (
           <div role="alert" className="flex flex-wrap items-center gap-3 text-sm text-destructive">
             Payment settings could not be loaded.
             <Button variant="outline" size="sm" onClick={() => query.refetch()}>Try again</Button>
           </div>
         )}
-        {query.data?.map((row) => <OrganizerPaymentAccount key={row.organizer.id} row={row} showName={query.data.length > 1} />)}
+        {!loading && query.data?.map((row) => <OrganizerPaymentAccount key={row.organizer.id} row={row} collected={collected.has(row.organizer.id)} showName={query.data.length > 1} />)}
       </CardContent>
     </Card>
   );
 }
 
-function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; showName: boolean }) {
+function OrganizerPaymentAccount({ row, collected, showName }: { row: PaymentAccountRow; collected: boolean; showName: boolean }) {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
   const { account, canManage, organizer } = row;
   const connected = account?.status === "connected";
-  const [editing, setEditing] = useState(!connected);
+  const [editing, setEditing] = useState(!connected && !collected);
   const [keyId, setKeyId] = useState("");
   const [keySecret, setKeySecret] = useState("");
   const [webhookSecret, setWebhookSecret] = useState("");
@@ -93,11 +102,12 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
   const save = useMutation({
     mutationFn: () => api.put<{ account: PaymentAccountView }>(`/api/organizer/payment-account/${organizer.id}`, { keyId: keyId.trim(), keySecret, webhookSecret }),
     onSuccess: () => {
-      toast.success("Razorpay connected", { description: "New ticket and stall payments will go to your account." });
+      toast.success(connected ? "Razorpay keys saved" : "Razorpay connected", { description: connected ? undefined : "New ticket and stall payments will go to your account." });
       setKeySecret("");
       setWebhookSecret("");
       setEditing(false);
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: PAYOUTS_QUERY_KEY });
     },
     onError: (err) => toast.error("Could not connect Razorpay", { description: errorMessage(err, "Check your keys and try again.") }),
   });
@@ -106,7 +116,7 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
     mutationFn: () => api.post<{ account: PaymentAccountView }>(`/api/organizer/payment-account/${organizer.id}/disconnect`),
     onSuccess: () => {
       toast.success("Razorpay disconnected");
-      setEditing(true);
+      setEditing(!collected);
       queryClient.invalidateQueries({ queryKey: QUERY_KEY });
     },
     onError: (err) => toast.error("Could not disconnect", { description: errorMessage(err, "Please try again.") }),
@@ -120,7 +130,7 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
   const onDisconnect = async () => {
     const ok = await confirm({
       title: "Disconnect Razorpay?",
-      description: "New paid tickets and stall bookings stop until you connect an account again. Refunds for payments you already took still work.",
+      description: `${collected ? "ExhibitTix keeps collecting your new payments." : "New paid tickets and stall bookings stop until you connect an account again."} Refunds for payments you already took still work.`,
       confirmLabel: "Disconnect",
       destructive: true,
     });
@@ -166,7 +176,10 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
       {connected && account?.mode === "test" && (
         <p className="text-sm text-warning-ink">Test mode keys take practice payments only. Switch to your live keys before you start selling.</p>
       )}
-      {!connected && (
+      {connected && collected && (
+        <p className="text-sm text-muted-foreground">ExhibitTix collects your new payments, so this account is not used for them. To use it instead, turn off "Collect my payments through ExhibitTix" above.</p>
+      )}
+      {!connected && !collected && (
         <p className="text-sm text-muted-foreground">
           Until you connect an account, visitors and exhibitors can't pay by card or online banking. Free tickets still work, and you can take ticket payments straight to your UPI below.
         </p>
@@ -214,9 +227,13 @@ function OrganizerPaymentAccount({ row, showName }: { row: PaymentAccountRow; sh
           <p className="text-xs text-muted-foreground">Your secrets are encrypted and never shown again, even to you.</p>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={save.isPending}>{save.isPending ? "Checking with Razorpay…" : connected ? "Save new keys" : "Connect Razorpay"}</Button>
-            {connected && <Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={save.isPending}>Cancel</Button>}
+            {(connected || collected) && <Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={save.isPending}>Cancel</Button>}
           </div>
         </form>
+      )}
+
+      {canManage && !connected && collected && !editing && (
+        <Button type="button" variant="outline" onClick={() => setEditing(true)}>Connect my own account</Button>
       )}
 
       {canManage && connected && !editing && (

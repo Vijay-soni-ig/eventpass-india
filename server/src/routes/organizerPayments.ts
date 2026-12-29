@@ -427,6 +427,9 @@ router.patch("/:paymentId", financialMutationRateLimit, async (req, res) => {
     if (["paid", "refunded", "partially_refunded"].includes(booking.payment.status)) {
       return { kind: "already_terminal" as const, status: booking.payment.status };
     }
+    // ExhibitTix collects this payment and owes the organizer their share once it is paid. Only the gateway can say it
+    // was paid: the organizer's word would add money to their balance that nobody paid.
+    if (parsed.data.status === "paid" && booking.payment.collectedForOrganizerId) return { kind: "collected_by_platform" as const };
 
     const outcome = await applyPaymentOutcome(booking.payment.id, parsed.data.status, {
       providerPaymentId: parsed.data.gatewayRefId,
@@ -453,6 +456,9 @@ router.patch("/:paymentId", financialMutationRateLimit, async (req, res) => {
 
   if (!result || result.kind === "not_found") return res.status(404).json({ error: "Payment not found" });
   if (result.kind === "already_terminal") return res.status(400).json({ error: "Payment is already " + result.status });
+  if (result.kind === "collected_by_platform") {
+    return res.status(409).json({ error: "ExhibitTix collects this payment, so it is marked as paid only when the buyer's payment arrives.", code: "COLLECTED_BY_EXHIBITTIX" });
+  }
   if (result.kind === "conflict") return res.status(409).json({ error: "Payment could not be updated" });
 
   await logAudit({

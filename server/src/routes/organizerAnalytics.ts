@@ -4,6 +4,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { getOrganizerDashboard, getExhibitionAnalytics } from "../lib/analyticsService";
 import { prisma } from "../lib/prisma";
+import { getPayoutSettings } from "../lib/organizerLedger";
 import { getOrganizerTrends } from "../lib/organizerTrends";
 import { dateRangeEnd, dateString } from "../lib/validation";
 
@@ -112,6 +113,9 @@ router.get("/attention", async (req, res) => {
   today.setUTCHours(0, 0, 0, 0);
   const windowEnd = new Date(today.getTime() + DRAFT_START_WINDOW_DAYS * 24 * 60 * 60 * 1000);
 
+  // Organizers ExhibitTix collects for can sell without an account of their own.
+  const { managedPaymentsEnabled } = await getPayoutSettings();
+
   const [failedRefunds, pendingApplications, soonDrafts, publishedWithoutAccount] = await Promise.all([
     paymentIds.length
       ? prisma.refund.count({
@@ -143,6 +147,7 @@ router.get("/attention", async (req, res) => {
             id: { in: accountIds },
             events: { some: { status: "PUBLISHED", archivedAt: null } },
             OR: [{ paymentAccount: null }, { paymentAccount: { status: "disconnected" } }],
+            ...(managedPaymentsEnabled ? { paymentCollectionMode: "OWN_GATEWAY" as const } : {}),
           },
         })
       : 0,
@@ -163,9 +168,9 @@ router.get("/attention", async (req, res) => {
     items.push({
       id: "payment-account",
       severity: "warning",
-      title: "Connect your Razorpay account",
-      context: "You have published events but no connected payment account, so paid tickets and stalls can't be collected.",
-      actionLabel: "Connect",
+      title: "Choose how you get paid",
+      context: "You have published events but no way to take online payments, so paid tickets and stalls can't be collected.",
+      actionLabel: "Open settings",
       actionHref: "/organizer/settings",
     });
   }

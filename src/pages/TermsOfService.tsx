@@ -35,8 +35,8 @@ export const TermsContent = () => {
         <li>
           <strong>Who receives ticket and stall money.</strong> The organizer chooses how they are paid. The money goes either to the
           organizer&apos;s own Razorpay account, or directly to the organizer&apos;s UPI, and in both cases ExhibitTix never holds it. Where we offer
-          it, the organizer can instead ask ExhibitTix to collect the money for them and pay it out after the event
-          (&quot;managed payments&quot;). We then collect it on the organizer&apos;s behalf, and paying us counts as paying the organizer.
+          it, ExhibitTix instead collects the money for the organizer and pays it out after the event
+          (&quot;managed payments&quot;). New organizers start on managed payments and can change this in their settings. We then collect it on the organizer&apos;s behalf, and paying us counts as paying the organizer.
         </li>
       </ul>
 
@@ -68,7 +68,7 @@ export const TermsContent = () => {
       <ul>
         <li>You are responsible for everything you publish and for running the event as described. You must have the right to hold it and to use the names, images and materials you upload.</li>
         <li>
-          To sell paid tickets or stalls you connect your own Razorpay account, turn on direct UPI or, where we offer it, choose managed
+          To sell paid tickets or stalls you connect your own Razorpay account, turn on direct UPI or, where we offer it, use managed
           payments. If you use your own Razorpay account, you are responsible for it and for its terms and fees. In every case you are
           responsible for your own tax obligations, including any GST or other tax that applies to your sales, and for issuing any tax
           invoice you owe your buyers.

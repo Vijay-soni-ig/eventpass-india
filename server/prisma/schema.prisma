@@ -223,7 +223,8 @@ model Organizer {
   paymentAccount        OrganizerPaymentAccount?
   directPaymentSettings OrganizerDirectPaymentSettings?
   /// How this organizer is paid for tickets and stalls. See docs/product/MANAGED_PAYMENTS_PLAN.md.
-  paymentCollectionMode PaymentCollectionMode           @default(OWN_GATEWAY)
+  /// New organizers start on PLATFORM_MANAGED; it only takes effect while PlatformSettings.managedPaymentsEnabled is on.
+  paymentCollectionMode PaymentCollectionMode           @default(PLATFORM_MANAGED)
   /// When on, the platform asks for the whole available balance to be paid once a week (see lib/organizerLedger.ts runAutoPayouts).
   autoPayoutEnabled     Boolean                         @default(false)
   payoutAccount         OrganizerPayoutAccount?
