@@ -16,6 +16,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { ApiError } from "@/lib/apiClient";
 import { useLeadCaptureContexts, useResolveLeadTicketQr, useCaptureLeadFromTicket } from "@/hooks/exhibitor/useEventLeadCapture";
+import { VisitorPassPanel } from "@/components/exhibitor/VisitorPassPanel";
+import type { VisitorAtStall } from "@/hooks/exhibitor/useExhibitorExpoPass";
 import { normalizeLeadCaptureStallId } from "@/lib/exhibitorProfile";
 
 export default function UniversalLeadCapture() {
@@ -38,6 +40,9 @@ export default function UniversalLeadCapture() {
     reason?: string;
   } | null>(null);
 
+  // The scanned visitor's Expo Pass, when the event has one.
+  const [pass, setPass] = useState<{ view: VisitorAtStall; ticketId: string; eventId: string; exhibitorBusinessId: string } | null>(null);
+
   const context = contexts.find((item) => item.contextId === contextId);
   const availableStalls = sortByStallCode(context?.stalls ?? []);
 
@@ -49,6 +54,7 @@ export default function UniversalLeadCapture() {
     if (!qrPayload.trim()) return;
 
     setResult(null);
+    setPass(null);
     try {
       const resolved = await resolveTicket.mutateAsync({
         eventId: context.eventId,
@@ -67,6 +73,8 @@ export default function UniversalLeadCapture() {
         priority,
         notes: notes.trim() || undefined,
       });
+
+      if (captured.expoPass) setPass({ view: captured.expoPass, ticketId: resolved.ticket.id, eventId: context.eventId, exhibitorBusinessId: resolved.exhibitorBusinessId });
 
       if (captured.duplicate) {
         setResult({
@@ -132,7 +140,7 @@ export default function UniversalLeadCapture() {
           <div className="bg-card border border-border rounded-xl p-6 space-y-4">
             <div className="space-y-2">
               <Label htmlFor="lead-capture-event">Where you're exhibiting</Label>
-              <Select value={contextId} onValueChange={(value) => { setContextId(value); setStallId(""); setResult(null); }}>
+              <Select value={contextId} onValueChange={(value) => { setContextId(value); setStallId(""); setResult(null); setPass(null); }}>
                 <SelectTrigger id="lead-capture-event">
                   <SelectValue placeholder="Pick an event" />
                 </SelectTrigger>
@@ -255,6 +263,8 @@ export default function UniversalLeadCapture() {
               <p className="text-sm text-muted-foreground mt-1">Point the camera at a visitor's ticket.</p>
             </div>
           )}
+
+          {pass && <VisitorPassPanel key={pass.ticketId} pass={pass.view} ticketId={pass.ticketId} eventId={pass.eventId} exhibitorBusinessId={pass.exhibitorBusinessId} onChange={(view) => setPass({ ...pass, view })} />}
 
           <div className="bg-card border border-border rounded-xl p-5">
             <p className="font-medium">Good to know</p>

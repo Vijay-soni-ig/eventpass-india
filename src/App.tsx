@@ -49,6 +49,8 @@ const FollowingOrganizers = lazy(() => import("./pages/FollowingOrganizers"));
 const AccountSupport = lazy(() => import("./pages/AccountSupport"));
 const MyTickets = lazy(() => import("./pages/MyTickets"));
 const TicketDetail = lazy(() => import("./pages/TicketDetail"));
+const ExpoPassPage = lazy(() => import("./pages/ExpoPassPage"));
+const StampPage = lazy(() => import("./pages/StampPage"));
 const EventTicketDetail = lazy(() => import("./pages/EventTicketDetail"));
 const TicketInvoicePage = lazy(() => import("./pages/TicketInvoicePage"));
 const ForExhibitors = lazy(() => import("./pages/ForExhibitors"));
@@ -76,6 +78,7 @@ const StallInvoicePage = lazy(() => import("./pages/exhibitor/participations/Sta
 const Documents = lazy(() => import("./pages/exhibitor/documents/Documents"));
 const Leads = lazy(() => import("./pages/exhibitor/leads/Leads"));
 const EventLeadDetail = lazy(() => import("./pages/exhibitor/leads/EventLeadDetail"));
+const ExhibitorExpoPass = lazy(() => import("./pages/exhibitor/leads/ExhibitorExpoPass"));
 const UniversalLeadCapture = lazy(() => import("./pages/exhibitor/leads/UniversalLeadCapture"));
 const CreateExhibition = lazy(() => import("./pages/exhibitor/exhibitions/CreateExhibition"));
 const Sales = lazy(() => import("./pages/exhibitor/sales/Sales"));
@@ -280,6 +283,8 @@ const App = () => (
                 {/* Public "become an organizer" entry: any signed-in user, no dashboard shell. POST /api/exhibitions bootstraps their organizer on first use. */}
                 <Route path="/host/exhibitions/new" element={<ProtectedRoute><CreateExhibition /></ProtectedRoute>} />
                 <Route path="/account/settings" element={<ProtectedRoute><AccountSettings /></ProtectedRoute>} />
+                <Route path="/expo-pass/:eventId" element={<ProtectedRoute><ExpoPassPage /></ProtectedRoute>} />
+                <Route path="/stamp/:token" element={<LoginRequired action="get your stamp"><StampPage /></LoginRequired>} />
                 <Route path="/my-tickets" element={<ProtectedRoute><MyTickets /></ProtectedRoute>} />
                 <Route path="/my-tickets/:ticketId" element={<ProtectedRoute><TicketDetail /></ProtectedRoute>} />
                 <Route path="/my-tickets/event/:ticketId" element={<ProtectedRoute><EventTicketDetail /></ProtectedRoute>} />
@@ -313,6 +318,7 @@ const App = () => (
                   <Route path="/exhibitor-dashboard/documents" element={<Documents />} />
                   <Route path="/exhibitor-dashboard/leads" element={<Leads />} />
                   {/* Leads open as event-<id>; an older lead link (no prefix) lands on the list. */}
+                  <Route path="/exhibitor-dashboard/leads/expo-pass" element={<ExhibitorExpoPass />} />
                   <Route path="/exhibitor-dashboard/leads/:id" element={<EventLeadDetail />} />
                   <Route path="/exhibitor-dashboard/leads/capture" element={<UniversalLeadCapture />} />
                   {/* Both listed the same things as My bookings and Leads; old links land there. */}

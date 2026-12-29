@@ -12,6 +12,7 @@ import { ErrorState } from "@/components/ui/error-state";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { api, ApiError } from "@/lib/apiClient";
 import { startEmailConfirmation } from "@/lib/emailConfirmation";
+import { ExpoPassLink } from "@/components/tickets/ExpoPassLink";
 import { AddToCalendarMenu } from "@/components/tickets/AddToCalendarMenu";
 import { formatEventDays, mapsSearchUrl } from "@/lib/eventDates";
 import { MY_TICKET_BADGE, fromEventTicket, ticketShowsQr, todayInIndia, type EventTicketRow } from "@/lib/myTickets";
@@ -187,13 +188,14 @@ export default function EventTicketDetail() {
         </div>
         <p className="mt-3 font-mono text-base font-bold tracking-widest">{t.ticketCode}</p>
         {isActive && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. Save it before you go in case the venue has no signal.</p>}
-        {t.status === "USED" && showsQr && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-success-ink"><CheckCircle2 className="h-4 w-4" aria-hidden="true" />Checked in{checkedInAt ? ` at ${checkedInAt}` : ""}. Keep this code: exhibitors scan it, and a ticket for several days gets you back in each day.</p>}
+        {t.status === "USED" && showsQr && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-success-ink"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />Checked in{checkedInAt ? ` at ${checkedInAt}` : ""}. Keep this code: exhibitors scan it, and a ticket for several days gets you back in each day.</p>}
         {t.status === "USED" && !showsQr && <p className="mt-1 text-xs text-muted-foreground">This ticket has been checked in. Welcome in.</p>}
         {(t.status === "CANCELLED" || t.status === "REFUNDED") && <p className="mt-1 text-xs text-muted-foreground">This ticket can no longer be used for entry.</p>}
       </div>
     </article>
 
     <div className="mt-6 space-y-5">
+      {showsQr && <ExpoPassLink eventId={t.eventId} />}
       {t.seatLabel && (isActive || t.status === "USED") && <TicketSeatMap ticketId={t.id} />}
       {isUpcoming && (
         <div className="grid grid-cols-2 gap-2 print:hidden [&>*]:w-full [&>*]:px-2">

@@ -25,6 +25,7 @@ import { answersPayload, firstUnanswered, type CheckoutQuestion } from "@/lib/ch
 import type { PromoQuote } from "@/lib/promoQuote";
 import { bestGroupTier, formatPercent, groupDiscountAmount, groupDiscountLabel, nextGroupTier, type GroupDiscountTier } from "@/lib/groupDiscount";
 import { api, ApiError } from "@/lib/apiClient";
+import { takeInvite } from "@/lib/expoPassInvite";
 import { recallSource } from "@/lib/trafficSource";
 import { usePricingQuote } from "@/hooks/usePricingQuote";
 import { toast } from "sonner";
@@ -136,6 +137,12 @@ export default function EventTicketCheckout() {
   const [confirmedOrderId, setConfirmedOrderId] = useState("");
   const reservationKey = useRef(crypto.randomUUID());
   const orderKey = useRef(crypto.randomUUID());
+
+  // A friend's Expo Pass link counts from here, before the first ticket. Nothing to show when it doesn't.
+  useEffect(() => {
+    const code = id && user ? takeInvite(id) : null;
+    if (code) void api.post(`/api/expo-pass/${id}/invite`, { code }).catch(() => undefined);
+  }, [id, user]);
 
   useEffect(() => {
     if (!id) return;

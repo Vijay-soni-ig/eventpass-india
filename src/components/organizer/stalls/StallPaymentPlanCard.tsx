@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { CalendarClock } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ChoiceButtons } from "@/components/ui/choice-buttons";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -14,21 +15,6 @@ import { cn } from "@/lib/utils";
 
 const EXAMPLE = 50_000;
 const errorText = (err: unknown) => (err instanceof Error ? err.message : "We couldn't save that. Please try again.");
-
-/** A few choices as buttons. A saved value that is not one of them is offered too. */
-function Choice({ label, options, value, onChange, suffix = "" }: { label: string; options: number[]; value: number; onChange: (value: number) => void; suffix?: string }) {
-  const all = options.includes(value) ? options : [...options, value].sort((a, b) => a - b);
-  return (
-    <div className="space-y-2">
-      <p className="text-sm font-medium">{label}</p>
-      <div className="flex flex-wrap gap-2" role="group" aria-label={label}>
-        {all.map((option) => (
-          <Button key={option} type="button" variant="outline" aria-pressed={option === value} className={cn("h-11 min-w-14", option === value && "border-primary bg-primary/10 text-primary hover:bg-primary/10")} onClick={() => onChange(option)}>{option}{suffix}</Button>
-        ))}
-      </div>
-    </div>
-  );
-}
 
 const RULES: Array<{ value: StallPlanMissedRule; title: string; text: string }> = [
   { value: "KEEP", title: "Keep the stall for them", text: "You get a notice and talk to them yourself." },
@@ -70,8 +56,8 @@ function PlanDialog({ exhibitionId, data, onClose }: { exhibitionId: string; dat
           <DialogDescription>Exhibitors choose between paying everything now and this plan. It is their stall as soon as the deposit is paid.</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-5" noValidate>
-          <Choice label="Deposit" options={[20, 30, 50]} suffix="%" value={plan.depositPercent} onChange={(value) => setShape(value, plan.instalments.length)} />
-          <Choice label="Payments after the deposit" options={[1, 2, 3, 4]} value={plan.instalments.length} onChange={(value) => setShape(plan.depositPercent, value)} />
+          <ChoiceButtons label="Deposit" options={[20, 30, 50]} suffix="%" value={plan.depositPercent} onChange={(value) => setShape(value, plan.instalments.length)} />
+          <ChoiceButtons label="Payments after the deposit" options={[1, 2, 3, 4]} value={plan.instalments.length} onChange={(value) => setShape(plan.depositPercent, value)} />
           <ul className="space-y-3">
             {plan.instalments.map((part, index) => (
               <li key={index} className="grid grid-cols-[5.5rem_1fr] items-end gap-3">
@@ -102,7 +88,7 @@ function PlanDialog({ exhibitionId, data, onClose }: { exhibitionId: string; dat
               ))}
             </RadioGroup>
           </div>
-          {plan.missedRule !== "KEEP" && <Choice label="Days late before the stall is released" options={[3, 7, 14]} value={plan.graceDays} onChange={(graceDays) => change({ graceDays })} />}
+          {plan.missedRule !== "KEEP" && <ChoiceButtons label="Days late before the stall is released" options={[3, 7, 14]} value={plan.graceDays} onChange={(graceDays) => change({ graceDays })} />}
           <p className="text-xs text-muted-foreground">Exhibitors who already started a plan keep the dates and rule they agreed to.</p>
           {error && <p role="alert" className="text-sm text-destructive-ink">{error}</p>}
           <DialogFooter className="gap-2">

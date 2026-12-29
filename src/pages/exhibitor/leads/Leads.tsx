@@ -3,7 +3,8 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Filter, Download, Plus, Target, Mail, Phone, Users, Clock, TrendingUp, QrCode } from "lucide-react";
+import { useExpoPassPlaces } from "@/hooks/exhibitor/useExhibitorExpoPass";
+import { Search, Filter, Download, Plus, Target, Mail, Phone, Users, Clock, TrendingUp, QrCode, Stamp } from "lucide-react";
 import { StatCard } from "@/components/ui/stat-card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -134,6 +135,7 @@ export default function Leads() {
   // Everything here is for the business picked in the selector, like the lead totals above the list.
   const businessQuery = useBusiness();
   const businessId = businessQuery.data?.id ?? getActiveExhibitorBusinessId() ?? undefined;
+  const { data: places } = useExpoPassPlaces();
   const canCapture = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:capture");
   // Adding a visitor by hand is a change to the lead list, so it needs the same right as editing a lead.
   const canAdd = hasExhibitorPermissionForBusiness(user?.roles, businessId, "lead:manage");
@@ -188,6 +190,11 @@ export default function Leads() {
         title="Leads" description="Visitors you met at your exhibitions and events"
         actions={
           <>
+          {canCapture && (places?.length ?? 0) > 0 && (
+            <Button variant="outline" asChild>
+              <Link to="/exhibitor-dashboard/leads/expo-pass"><Stamp className="mr-2 h-4 w-4" aria-hidden="true" />Expo Pass</Link>
+            </Button>
+          )}
           {canCapture && (
             <Button variant="outline" asChild>
               <Link to="/exhibitor-dashboard/leads/capture">

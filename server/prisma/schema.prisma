@@ -83,6 +83,9 @@ model User {
   supportTicketMessages              SupportTicketMessage[]
   organizerFollows                   OrganizerFollow[]
   exhibitorFollows                   ExhibitorFollow[]
+  expoPasses                         ExpoPassHolder[]                  @relation("ExpoPassHolder")
+  expoPassInvites                    ExpoPassHolder[]                  @relation("ExpoPassInviter")
+  expoPassRedemptions                ExpoPassRedemption[]
   savedExhibitions                   SavedExhibition[]
   eventInterests                     EventInterest[]
   organizerGalleryMediaCreated       OrganizerGalleryMedia[]
@@ -1126,6 +1129,9 @@ model ExhibitorBusiness {
   memberships         ExhibitorMembership[]
   participations      ExhibitionExhibitor[]
   eventParticipations EventExhibitorParticipation[]
+  expoPassSigns       ExpoPassSign[]
+  expoPassStamps      ExpoPassStamp[]
+  expoPassOffers      ExpoPassOffer[]
   eventLeads          EventLead[]
   featuredListings    FeaturedListing[]
   documents           Document[]
@@ -2575,6 +2581,8 @@ model PlatformSettings {
   aiMonthlyLimitInr          Int?
   /// Master switch: organizers may offer stall payment plans. Plans already agreed carry on when it is off.
   stallPaymentPlansEnabled   Boolean  @default(false)
+  /// Master switch: organizers may run an Expo Pass (stamps at stalls that unlock exhibitors' offers).
+  expoPassEnabled            Boolean  @default(false)
   updatedAt                  DateTime @updatedAt
   updatedByUserId            String?
 
@@ -3050,6 +3058,7 @@ model Event {
   seatLayout       EventSeatLayout?
   counterSales     EventCounterSale[]
   expoListing      ExpoListing?
+  expoPass         ExpoPass?
 
   @@index([organizerId])
   @@index([ownerId])
@@ -5131,4 +5140,111 @@ model SitePageRevision {
 
   @@index([slug, createdAt])
   @@map("site_page_revisions")
+}
+
+/// Expo Pass of one event: visitors collect a stamp at each stall, and enough stamps unlock exhibitors' offers.
+/// No points, no wallet and no money value: a stamp only opens offers that exhibitors pay for themselves.
+model ExpoPass {
+  eventId      String   @id
+  event        Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  enabled      Boolean  @default(false)
+  stampsNeeded Int      @default(5)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  holders ExpoPassHolder[]
+  signs   ExpoPassSign[]
+  stamps  ExpoPassStamp[]
+  offers  ExpoPassOffer[]
+
+  @@map("expo_passes")
+}
+
+/// One visitor's pass at one event. invitedById is set once, before the visitor had a ticket.
+model ExpoPassHolder {
+  id          String          @id @default(uuid())
+  eventId     String
+  pass        ExpoPass        @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  userId      String
+  user        User            @relation("ExpoPassHolder", fields: [userId], references: [id], onDelete: Cascade)
+  inviteCode  String          @unique
+  invitedById String?
+  invitedBy   User?           @relation("ExpoPassInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime        @default(now())
+  stamps      ExpoPassStamp[]
+
+  @@unique([eventId, userId])
+  @@index([eventId, invitedById])
+  @@index([userId])
+  @@map("expo_pass_holders")
+}
+
+/// The QR sign on an exhibitor's stall. A new token makes every printed copy of the old one stop working.
+model ExpoPassSign {
+  id                  String            @id @default(uuid())
+  eventId             String
+  pass                ExpoPass          @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  exhibitorBusinessId String
+  business            ExhibitorBusiness @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  token               String            @unique
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+
+  @@unique([eventId, exhibitorBusinessId])
+  @@map("expo_pass_signs")
+}
+
+enum ExpoPassStampMethod {
+  VISITOR_SCAN
+  STALL_SCAN
+}
+
+model ExpoPassStamp {
+  id                  String              @id @default(uuid())
+  holderId            String
+  holder              ExpoPassHolder      @relation(fields: [holderId], references: [id], onDelete: Cascade)
+  eventId             String
+  pass                ExpoPass            @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  exhibitorBusinessId String
+  business            ExhibitorBusiness   @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  method              ExpoPassStampMethod
+  createdAt           DateTime            @default(now())
+
+  @@unique([holderId, exhibitorBusinessId])
+  @@index([eventId, exhibitorBusinessId])
+  @@map("expo_pass_stamps")
+}
+
+/// Something an exhibitor gives to visitors with enough stamps. Never edited: a visitor sees the words it was made with.
+model ExpoPassOffer {
+  id                  String               @id @default(uuid())
+  eventId             String
+  pass                ExpoPass             @relation(fields: [eventId], references: [eventId], onDelete: Cascade)
+  exhibitorBusinessId String
+  business            ExhibitorBusiness    @relation(fields: [exhibitorBusinessId], references: [id], onDelete: Cascade)
+  title               String               @db.VarChar(80)
+  details             String?              @db.VarChar(200)
+  /// How many visitors can use it. Null = no limit.
+  quantity            Int?
+  createdById         String
+  createdAt           DateTime             @default(now())
+  stoppedAt           DateTime?
+  redemptions         ExpoPassRedemption[]
+
+  @@index([eventId, exhibitorBusinessId])
+  @@map("expo_pass_offers")
+}
+
+model ExpoPassRedemption {
+  id           String        @id @default(uuid())
+  offerId      String
+  offer        ExpoPassOffer @relation(fields: [offerId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redeemedById String
+  createdAt    DateTime      @default(now())
+
+  @@unique([offerId, userId])
+  @@index([userId])
+  @@map("expo_pass_redemptions")
 }

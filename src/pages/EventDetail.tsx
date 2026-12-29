@@ -53,6 +53,7 @@ import { gettingThereRows } from "@/lib/gettingThere";
 import { ratingLabel } from "@/lib/socialProof";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { EventRatingCard } from "@/components/events/EventRatingCard";
+import { EventExpoPass } from "@/components/events/EventExpoPass";
 import { EventTestimonials } from "@/components/events/EventTestimonials";
 import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
@@ -525,6 +526,7 @@ export default function EventDetail() {
             )}
             {ended && <EventRatingCard eventId={event.id} ended organizerName={event.organizer.name} />}
             <Card id="overview" className="scroll-mt-44 short:scroll-mt-4"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
+            <EventExpoPass expoPass={event.expoPass} />
             <EventTestimonials testimonials={event.testimonials} organizerName={event.organizer.name} returnTo={canonicalPath} />
 
             <div id="tickets" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
