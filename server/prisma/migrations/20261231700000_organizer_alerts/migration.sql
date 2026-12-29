@@ -1,0 +1,11 @@
+-- Four existing notices were never added here, so their in-app copy could not be saved.
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'ORGANIZER_PENDING_REMINDER';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'EVENT_SEAT_FRIEND_JOINED';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'EVENT_SEAT_GROUP_ENDED';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'EVENT_TICKET_TAKEN_BACK';
+-- Organizer alerts: stall and ticket payments, low stock, and the daily summary.
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'ORGANIZER_STALL_PAID';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'ORGANIZER_TICKET_SOLD';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'ORGANIZER_TICKETS_LOW';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'ORGANIZER_STALLS_LOW';
+ALTER TYPE "NotificationType" ADD VALUE IF NOT EXISTS 'ORGANIZER_DAILY_SUMMARY';

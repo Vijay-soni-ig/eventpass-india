@@ -52,7 +52,7 @@ test("every catalogue entry is a real notification, offered only on channels its
   // Templates without WhatsApp never offer it, even where the recipient rule would.
   const published = all.find((item) => item.eventType === "EVENT_PUBLISHED")!;
   assert.deepEqual(published.channels, ["IN_APP", "EMAIL", "PUSH"]);
-  assert.deepEqual(all.find((item) => item.eventType === "EXHIBITOR_APPLICATION_SUBMITTED")!.channels, ["IN_APP"]);
+  assert.deepEqual(all.find((item) => item.eventType === "EXHIBITOR_APPLICATION_SUBMITTED")!.channels, ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"]);
   assert.deepEqual(all.find((item) => item.eventType === "WHATSAPP_CAMPAIGN")!.channels, ["WHATSAPP"]);
 });
 

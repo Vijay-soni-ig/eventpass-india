@@ -1,7 +1,7 @@
 import { prisma } from "./prisma";
 import type { NotificationChannel } from "./notificationOutboxService";
 import { getNotificationTemplate } from "./notificationTemplates";
-import { organizerCan, exhibitorCan } from "./permissions";
+import { organizerCan, exhibitorCan, type Permission } from "./permissions";
 
 export interface ResolvedNotificationRecipient {
   userId: string;
@@ -369,6 +369,44 @@ async function resolvePayoutRecipients(payload: Record<string, unknown>): Promis
   return ids.map((userId) => ({ userId, channels: ["IN_APP", "EMAIL"] as NotificationChannel[] }));
 }
 
+/**
+ * Organizer alerts: the active team members of the organizer in the payload who hold one of these permissions.
+ * WhatsApp goes only to someone who opted in with their number, and phone alerts only to someone who switched them on
+ * for a device, so nobody else's row is ever tried and failed.
+ */
+async function organizerTeamAlertRecipients(payload: Record<string, unknown>, permission: Permission): Promise<ResolvedNotificationRecipient[]> {
+  const organizerId = typeof payload.organizerId === "string" ? payload.organizerId : null;
+  if (!organizerId) return [];
+  const organizer = await prisma.organizer.findUnique({
+    where: { id: organizerId },
+    select: { suspended: true, memberships: { where: { status: "active", user: { suspended: false } }, select: { userId: true, role: true, customPermissions: true } } },
+  });
+  if (!organizer || organizer.suspended) return [];
+  const ids = [...new Set(organizer.memberships.filter((m) => m.userId && organizerCan(m, permission)).map((m) => m.userId as string))];
+  return withAlertChannels(ids);
+}
+
+async function withAlertChannels(userIds: string[]): Promise<ResolvedNotificationRecipient[]> {
+  const [consents, devices] = await Promise.all([
+    prisma.whatsAppConsent.findMany({ where: { userId: { in: userIds }, status: "OPTED_IN" }, select: { userId: true } }),
+    prisma.notificationPushSubscription.findMany({ where: { userId: { in: userIds }, revokedAt: null }, select: { userId: true } }),
+  ]);
+  const onWhatsApp = new Set(consents.map((row) => row.userId));
+  const onPhone = new Set(devices.map((row) => row.userId));
+  return userIds.map((userId) => ({
+    userId,
+    channels: ["IN_APP", "EMAIL", ...(onPhone.has(userId) ? ["PUSH"] : []), ...(onWhatsApp.has(userId) ? ["WHATSAPP"] : [])] as NotificationChannel[],
+  }));
+}
+
+/** An application to a hall event names its participation; one to any other event names its organizer. */
+async function resolveApplicationRecipients(payload: Record<string, unknown>, participationId: string): Promise<ResolvedNotificationRecipient[]> {
+  if (payload.eventParticipation === true) return organizerTeamAlertRecipients(payload, "eventExhibitor:manage");
+  return withAlertChannels((await resolveOrganizerParticipationRecipients(payload, participationId)).map((recipient) => recipient.userId));
+}
+
+const teamWith = (permission: Permission): NotificationRecipientResolver => (payload) => organizerTeamAlertRecipients(payload, permission);
+
 /** Central event registry. Recipient resolution is always server-side. */
 export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = {
   EVENT_PUBLISHED: { eventType: "EVENT_PUBLISHED", resolveRecipients: resolveFollowerRecipients },
@@ -391,7 +429,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   WHATSAPP_CAMPAIGN: { eventType: "WHATSAPP_CAMPAIGN", resolveRecipients: resolveRegistrationRecipient },
   EXHIBITOR_KYC_RESUBMISSION_REQUIRED: { eventType: "EXHIBITOR_KYC_RESUBMISSION_REQUIRED", resolveRecipients: resolveExhibitorKycRecipients },
   EXHIBITOR_KYC_VERIFIED: { eventType: "EXHIBITOR_KYC_VERIFIED", resolveRecipients: resolveExhibitorKycRecipients },
-  EXHIBITOR_APPLICATION_SUBMITTED: { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", resolveRecipients: resolveOrganizerParticipationRecipients },
+  EXHIBITOR_APPLICATION_SUBMITTED: { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", resolveRecipients: resolveApplicationRecipients },
   EXHIBITOR_APPLICATION_APPROVED: { eventType: "EXHIBITOR_APPLICATION_APPROVED", resolveRecipients: resolveExhibitorParticipationRecipients },
   EXHIBITOR_APPLICATION_REJECTED: { eventType: "EXHIBITOR_APPLICATION_REJECTED", resolveRecipients: resolveExhibitorParticipationRecipients },
   BOOTH_DESIGN_SUBMITTED: { eventType: "BOOTH_DESIGN_SUBMITTED", resolveRecipients: resolveOrganizerParticipationRecipients },
@@ -426,6 +464,11 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   ORGANIZER_NUDGE_FIRST_EVENT: { eventType: "ORGANIZER_NUDGE_FIRST_EVENT", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_NUDGE_PUBLISH: { eventType: "ORGANIZER_NUDGE_PUBLISH", resolveRecipients: resolveEventModerationRecipients },
   ORGANIZER_PENDING_REMINDER: { eventType: "ORGANIZER_PENDING_REMINDER", resolveRecipients: resolveEventModerationRecipients },
+  ORGANIZER_STALL_PAID: { eventType: "ORGANIZER_STALL_PAID", resolveRecipients: teamWith("payment:view") },
+  ORGANIZER_TICKET_SOLD: { eventType: "ORGANIZER_TICKET_SOLD", resolveRecipients: teamWith("payment:view") },
+  ORGANIZER_TICKETS_LOW: { eventType: "ORGANIZER_TICKETS_LOW", resolveRecipients: teamWith("ticketType:manage") },
+  ORGANIZER_STALLS_LOW: { eventType: "ORGANIZER_STALLS_LOW", resolveRecipients: teamWith("stall:manage") },
+  ORGANIZER_DAILY_SUMMARY: { eventType: "ORGANIZER_DAILY_SUMMARY", resolveRecipients: teamWith("payment:view") },
   EVENT_REVIEW_APPROVED: { eventType: "EVENT_REVIEW_APPROVED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_REVIEW_REJECTED: { eventType: "EVENT_REVIEW_REJECTED", resolveRecipients: resolveEventModerationRecipients },
   EVENT_SEAT_CHANGED: { eventType: "EVENT_SEAT_CHANGED", resolveRecipients: resolveCancelledEventAttendee },

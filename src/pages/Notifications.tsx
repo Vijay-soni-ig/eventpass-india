@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { NotificationChannelSettings } from "@/components/notifications/NotificationChannelSettings";
+import { PushNotificationsPanel } from "@/components/notifications/PushNotificationsPanel";
 import { Link } from "react-router-dom";
 import { Bell, Check, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -18,14 +19,9 @@ import {
   useMarkAllNotificationsRead,
   useNotificationPreferences,
   useUpdateNotificationPreferences,
-  usePushNotificationConfig,
-  usePushSubscriptions,
-  useCurrentBrowserPushEndpoint,
-  useEnablePushNotifications,
-  useDisablePushNotifications,
   type NotificationFilter,
 } from "@/hooks/useNotifications";
-import { NOTIFICATION_TYPE_ICON, NOTIFICATION_TYPE_LABEL, formatRelativeTime } from "@/components/notifications/notificationDisplay";
+import { notificationIcon, notificationLabel, formatRelativeTime } from "@/components/notifications/notificationDisplay";
 import type { Notification, NotificationPreferences } from "@/types/notification";
 
 const PAGE_SIZE = 20;
@@ -37,81 +33,6 @@ const PREFERENCE_ROWS: { key: keyof Omit<NotificationPreferences, "userId">; lab
   { key: "ticketsAvailable", label: "Ticket availability", description: "When tickets become available" },
   { key: "organizerProfileUpdated", label: "Organizer updates", description: "When an organizer updates their public profile" },
 ];
-
-function PushNotificationsPanel() {
-  const { data: config, isLoading: configLoading } = usePushNotificationConfig();
-  const { data: subscriptions } = usePushSubscriptions();
-  const { data: currentEndpoint } = useCurrentBrowserPushEndpoint();
-  const enablePush = useEnablePushNotifications();
-  const disablePush = useDisablePushNotifications();
-
-  const current = subscriptions?.subscriptions.find((item) => item.endpoint === currentEndpoint);
-  const browserSupported =
-    typeof window !== "undefined" &&
-    "Notification" in window &&
-    "serviceWorker" in navigator &&
-    "PushManager" in window;
-  const permission = browserSupported ? Notification.permission : "unsupported";
-  const error = enablePush.error instanceof Error
-    ? enablePush.error.message
-    : disablePush.error instanceof Error
-      ? disablePush.error.message
-      : null;
-
-  return (
-    <div className="bg-card border border-border rounded-xl p-4 space-y-3">
-      <div>
-        <h3 className="font-semibold text-sm">Browser push notifications</h3>
-        <p className="text-xs text-muted-foreground mt-1">
-          Receive important ExhibitTix updates even when this tab is closed.
-        </p>
-      </div>
-
-      {configLoading ? (
-        <p className="text-xs text-muted-foreground">Checking push availability...</p>
-      ) : !config?.enabled ? (
-        <p className="text-xs text-muted-foreground">
-          Push is not configured for this environment. Email and in-app notifications remain available.
-        </p>
-      ) : !browserSupported ? (
-        <p className="text-xs text-muted-foreground">This browser does not support web push notifications.</p>
-      ) : permission === "denied" ? (
-        <p className="text-xs text-destructive">Browser notifications are blocked. Allow notifications in your browser settings to enable push.</p>
-      ) : current ? (
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">Push is enabled on this device</p>
-            <p className="text-xs text-muted-foreground">You can disable it here without affecting other devices.</p>
-          </div>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => disablePush.mutate(current.id)}
-            disabled={disablePush.isPending}
-          >
-            {disablePush.isPending ? "Disabling..." : "Disable"}
-          </Button>
-        </div>
-      ) : (
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-medium">Push is off on this device</p>
-            <p className="text-xs text-muted-foreground">Your browser will ask for notification permission.</p>
-          </div>
-          <Button
-            size="sm"
-            onClick={() => config.publicKey && enablePush.mutate(config.publicKey)}
-            disabled={enablePush.isPending || !config.publicKey}
-          >
-            {enablePush.isPending ? "Enabling..." : "Enable push"}
-          </Button>
-        </div>
-      )}
-
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
-    </div>
-  );
-}
 
 function PreferencesPanel() {
   const { data: prefs, isLoading: prefsLoading } = useNotificationPreferences();
@@ -155,7 +76,7 @@ function PreferencesPanel() {
 }
 
 function NotificationRow({ n, onRead }: { n: Notification; onRead: (id: string) => void }) {
-  const Icon = NOTIFICATION_TYPE_ICON[n.type];
+  const Icon = notificationIcon(n.type);
   return (
     <Link
       to={n.actionUrl}
@@ -167,7 +88,7 @@ function NotificationRow({ n, onRead }: { n: Notification; onRead: (id: string) 
       </div>
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-medium text-primary">{NOTIFICATION_TYPE_LABEL[n.type]}</span>
+          <span className="text-xs font-medium text-primary">{notificationLabel(n.type)}</span>
           {!n.readAt && <span className="w-1.5 h-1.5 rounded-full bg-primary" aria-label="Unread" />}
         </div>
         <p className="font-medium">{n.title}</p>
@@ -205,7 +126,7 @@ export default function Notifications() {
         <div className="flex items-center justify-between flex-wrap gap-3 mb-6">
           <div>
             <h1 className="font-display text-2xl">Notifications</h1>
-            <p className="text-muted-foreground text-sm">Updates from organizers you follow</p>
+            <p className="text-muted-foreground text-sm">Your tickets, events and team</p>
           </div>
           <Button variant="outline" size="sm" className="gap-2" onClick={() => markAllRead.mutate()} disabled={markAllRead.isPending || !items.some((item) => !item.readAt)}>
             <Check className="w-4 h-4" /> Mark all read

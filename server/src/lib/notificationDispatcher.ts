@@ -9,6 +9,7 @@ import { sendInApp, sendEmail, sendPush } from "./notificationProviders";
 import { ticketPdfAttachments } from "./eventTicketConfirmation";
 import { sendWhatsApp } from "./whatsappProvider";
 import { getNotificationEvent } from "./notificationEventRegistry";
+import { sentByDefault } from "./notificationChannelCatalog";
 import { getNotificationTemplate, renderNotificationTemplate } from "./notificationTemplates";
 
 export const MAX_INTENT_ATTEMPTS = 5;
@@ -55,7 +56,7 @@ async function arePreferencesEnabled(userId: string, eventType: string, channel:
     WHERE user_id = ${userId} AND event_type = ${eventType} AND channel = ${channel}
     LIMIT 1
   `);
-  if (channelRows.length > 0 && !channelRows[0].enabled) return false;
+  if (channelRows.length > 0 ? !channelRows[0].enabled : !sentByDefault(eventType)) return false;
 
   const field = LEGACY_PREFERENCE_FIELD[eventType];
   if (!field) return true;

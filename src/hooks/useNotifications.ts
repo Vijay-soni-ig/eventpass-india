@@ -31,11 +31,14 @@ export interface NotificationCatalogItem {
   label: string;
   description: string;
   channels: NotificationChannel[];
+  /** One of the few most people want: shown first, the rest are folded away. */
+  main: boolean;
 }
 
 export interface NotificationChannelSettings {
   preferences: NotificationChannelPreference[];
   catalog: NotificationCatalogItem[];
+  whatsapp: { available: boolean; on: boolean; phoneEnding: string | null };
 }
 
 export function useNotifications(filter: NotificationFilter, page: number, limit = 20) {
@@ -128,6 +131,18 @@ export function useUpdateNotificationChannelPreference() {
         },
       );
     },
+  });
+}
+
+/** Turns WhatsApp alerts on for a number, or off (no number). */
+export function useWhatsAppAlerts() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ phoneE164, consentText }: { phoneE164?: string; consentText?: string }) =>
+      phoneE164
+        ? api.post<unknown>("/api/whatsapp/consent/opt-in", { phoneE164, consentText, source: "notification_settings" })
+        : api.post<unknown>("/api/whatsapp/consent/opt-out", {}),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: CHANNEL_PREFS_KEY }),
   });
 }
 

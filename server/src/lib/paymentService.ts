@@ -6,6 +6,7 @@ import { getProviderForPayment, resolveCheckoutAccount } from "./paymentAccounts
 import { calculatePricing, type PricingBreakdown } from "./pricingEngine";
 import { issueEventTicketsForPaidOrder } from "./eventTicketIssuance";
 import { enqueueTicketConfirmation } from "./eventTicketConfirmation";
+import { enqueueStallPaidAlert, enqueueTicketSoldAlert } from "./organizerAlerts";
 import { enqueueStallBookingConfirmed, enqueueStallPaymentFailed } from "./exhibitorLifecycleNotificationService";
 import { applyPlanPurchaseOutcome } from "./planPurchaseSettlement";
 import { applyAddOnOutcome } from "./addOnSettlement";
@@ -280,6 +281,7 @@ async function applyPaymentOutcomeInner(
         await tx.eventTicketReservation.updateMany({ where: { id: { in: orderReservationIds } }, data: { status: "CONVERTED" } });
         await issueEventTicketsForPaidOrder(tx, order.id);
         await enqueueTicketConfirmation(tx, order.id);
+        await enqueueTicketSoldAlert(tx, order.id);
       } else if (nextStatus === "failed" || nextStatus === "cancelled") {
         await tx.eventTicketReservation.updateMany({ where: { id: { in: orderReservationIds } }, data: { status: "CANCELLED", cancelledAt: new Date() } });
       }
@@ -344,6 +346,7 @@ async function applyPaymentOutcomeInner(
               refundReason = "Captured exhibitor payment no longer matches a payment-pending participation";
             } else {
               await enqueueStallBookingConfirmed(tx, booking.exhibitionExhibitorId, payment.id, null);
+              await enqueueStallPaidAlert(tx, booking.exhibitionExhibitorId, payment.id);
             }
           }
         }

@@ -6,7 +6,8 @@ import { requireAuth } from "../middleware/auth";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
 import { getNotificationEvent, NOTIFICATION_EVENTS } from "../lib/notificationEventRegistry";
-import { audiencesFor, notificationCatalog } from "../lib/notificationChannelCatalog";
+import { audiencesFor, notificationCatalog, sentByDefault } from "../lib/notificationChannelCatalog";
+import { whatsAppReady } from "../lib/whatsappProvider";
 import { getRoleContext } from "../lib/access";
 
 const router = Router();
@@ -102,7 +103,7 @@ router.get("/channel-preferences", async (req, res) => {
   const preferences = Object.keys(NOTIFICATION_EVENTS).flatMap((eventType) =>
     CHANNELS.map((channel) => {
       const override = overrides.get(`${eventType}:${channel}`);
-      const enabled = override ?? true;
+      const enabled = override ?? sentByDefault(eventType);
       const row = rows.find((candidate) => candidate.event_type === eventType && candidate.channel === channel);
       return {
         id: row?.id ?? null,
@@ -116,8 +117,17 @@ router.get("/channel-preferences", async (req, res) => {
     }),
   );
   // What this person can actually be sent, and on which channels, for the settings screens.
-  const catalog = notificationCatalog(audiencesFor(req.user!.userType, await getRoleContext(req.user!)));
-  res.json({ preferences, catalog });
+  // WhatsApp needs a Meta account and an approved template: until both are set, no switch is shown for it.
+  const catalog = notificationCatalog(audiencesFor(req.user!.userType, await getRoleContext(req.user!)))
+    .map((item) => ({ ...item, channels: item.channels.filter((channel) => channel !== "WHATSAPP" || whatsAppReady(item.eventType)) }))
+    .filter((item) => item.channels.length > 0);
+  const consent = await prisma.whatsAppConsent.findUnique({ where: { userId: req.user!.id }, select: { status: true, phoneE164: true } });
+  const whatsapp = {
+    available: catalog.some((item) => item.channels.includes("WHATSAPP")),
+    on: consent?.status === "OPTED_IN",
+    phoneEnding: consent?.status === "OPTED_IN" ? consent.phoneE164.slice(-4) : null,
+  };
+  res.json({ preferences, catalog, whatsapp });
 });
 
 const channelPreferenceSchema = z.object({

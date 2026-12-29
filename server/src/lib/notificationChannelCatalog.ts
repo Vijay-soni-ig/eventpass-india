@@ -19,6 +19,10 @@ type CatalogEntry = {
   label: string;
   description: string;
   recipientChannels: NotificationChannel[];
+  /** The handful most organizers want: shown first, the rest are folded away. */
+  main?: true;
+  /** Not sent until the person switches it on. */
+  offByDefault?: true;
 };
 
 const ALL: NotificationChannel[] = ["IN_APP", "EMAIL", "PUSH", "WHATSAPP"];
@@ -49,7 +53,12 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "SUPPORT_STATUS_CHANGED", audience: "attendee", label: "Support request status", description: "Your support request is resolved or reopened", recipientChannels: IN_APP_EMAIL },
 
   // Organizer team members.
-  { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", audience: "organizer", label: "New exhibitor applications", description: "An exhibitor applies to one of your exhibitions (team members who review applications)", recipientChannels: IN_APP },
+  { eventType: "EXHIBITOR_APPLICATION_SUBMITTED", audience: "organizer", main: true, label: "New exhibitor applications", description: "An exhibitor asks to take part in your event", recipientChannels: ALL },
+  { eventType: "ORGANIZER_STALL_PAID", audience: "organizer", main: true, label: "Stall paid", description: "An exhibitor pays for a stall (team members who see payments)", recipientChannels: ALL },
+  { eventType: "ORGANIZER_TICKET_SOLD", audience: "organizer", main: true, offByDefault: true, label: "Every ticket sale", description: "One alert per booking. Off to start with, because a busy event sells all day (team members who see payments)", recipientChannels: ALL },
+  { eventType: "ORGANIZER_TICKETS_LOW", audience: "organizer", main: true, label: "Tickets running low", description: "A ticket is nearly sold out, and when it is gone (team members who manage tickets)", recipientChannels: ALL },
+  { eventType: "ORGANIZER_STALLS_LOW", audience: "organizer", main: true, label: "Stalls running low", description: "One in ten stalls is left, and when the hall is full (team members who manage stalls)", recipientChannels: ALL },
+  { eventType: "ORGANIZER_DAILY_SUMMARY", audience: "organizer", main: true, label: "Daily summary", description: "Yesterday's tickets, stalls and sales at 9 in the morning. Quiet days send nothing (team members who see payments)", recipientChannels: ALL },
   { eventType: "BOOTH_DESIGN_SUBMITTED", audience: "organizer", label: "Booth designs to review", description: "An exhibitor sends the design of their stall for the 3D hall (team members who review applications)", recipientChannels: IN_APP },
   { eventType: "PARTICIPANT_CREATED", audience: "organizer", label: "Participant added", description: "A speaker, sponsor, vendor or other participant is added to your event (account that set up the organizer)", recipientChannels: ALL },
   { eventType: "PARTICIPANT_UPDATED", audience: "organizer", label: "Participant updated", description: "A participant's details change (account that set up the organizer)", recipientChannels: ALL },
@@ -101,7 +110,14 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "SUPPORT_INTERNAL_NOTE_ADDED", audience: "support", label: "Internal notes", description: "A teammate adds an internal note to a support request", recipientChannels: IN_APP },
 ];
 
-export type NotificationCatalogItem = Omit<CatalogEntry, "recipientChannels"> & { channels: NotificationChannel[] };
+export type NotificationCatalogItem = Omit<CatalogEntry, "recipientChannels" | "offByDefault" | "main"> & { main: boolean; channels: NotificationChannel[] };
+
+const OFF_BY_DEFAULT = new Set(CATALOG.filter((entry) => entry.offByDefault).map((entry) => entry.eventType));
+
+/** What happens when a person never touched the switch. */
+export function sentByDefault(eventType: string): boolean {
+  return !OFF_BY_DEFAULT.has(eventType);
+}
 
 /** Channels the notification can really go out on: what the recipient rule allows, narrowed by the template. */
 function sendableChannels(entry: CatalogEntry): NotificationChannel[] {
@@ -112,7 +128,7 @@ function sendableChannels(entry: CatalogEntry): NotificationChannel[] {
 
 export function notificationCatalog(audiences: NotificationAudience[]): NotificationCatalogItem[] {
   return CATALOG.filter((entry) => audiences.includes(entry.audience))
-    .map((entry) => ({ eventType: entry.eventType, audience: entry.audience, label: entry.label, description: entry.description, channels: sendableChannels(entry) }))
+    .map((entry) => ({ eventType: entry.eventType, audience: entry.audience, label: entry.label, description: entry.description, main: entry.main === true, channels: sendableChannels(entry) }))
     .filter((entry) => entry.channels.length > 0);
 }
 

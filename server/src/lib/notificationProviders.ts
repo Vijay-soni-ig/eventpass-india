@@ -16,6 +16,11 @@ export interface RenderedContent {
   actionUrl: string;
 }
 
+/** Notices carry a path inside the app. An email is read outside it, so there the link needs the site's address. */
+export function absoluteLink(actionUrl: string): string {
+  return actionUrl.startsWith("/") ? `${(process.env.APP_BASE_URL ?? "http://localhost:5173").replace(/\/$/, "")}${actionUrl}` : actionUrl;
+}
+
 function shouldSimulateFailure(attempts: number, forceFailUntilAttempt?: number): boolean {
   return typeof forceFailUntilAttempt === "number" && attempts <= forceFailUntilAttempt;
 }
@@ -140,7 +145,7 @@ export async function sendEmail(params: {
         from,
         to: [user.email],
         subject: params.content.title,
-        text: `${params.content.body}\n\nView in ExhibitTix: ${params.content.actionUrl}${
+        text: `${params.content.body}\n\nView in ExhibitTix: ${absoluteLink(params.content.actionUrl)}${
           params.unsubscribe ? `\n\nDon't want these emails? Unsubscribe: ${params.unsubscribe.pageUrl}` : ""
         }`,
         ...(params.unsubscribe

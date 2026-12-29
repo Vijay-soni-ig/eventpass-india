@@ -505,13 +505,15 @@ test("notification dispatcher: WHATSAPP delivery uses the Meta provider path and
 
 
 async function dispatchLifecycleIntent(intentId: string, workerId: string) {
-  await processOneIntent(workerId);
+  // A payment also queues the organizer team's own alert in the same transaction, so this one may be second in line.
+  for (let i = 0; i < 2 && (await getIntentStatus(intentId)).status !== "COMPLETED"; i += 1) await processOneIntent(workerId);
   const intentStatus = await getIntentStatus(intentId);
   assert.equal(intentStatus.status, "COMPLETED", "lifecycle intent must be expanded");
   const initialDeliveries = await getDeliveries(intentId);
   assert.ok(initialDeliveries.length > 0, "lifecycle intent must resolve recipients");
-  for (let i = 0; i < initialDeliveries.length; i += 1) await processOneDelivery(workerId);
-  const finalDeliveries = await getDeliveries(intentId);
+  for (let i = 0; i < 20 && (await processOneDelivery(workerId)) === "processed"; i += 1) { /* drain */ }
+  // Applications also go out by email, which has no provider in this test.
+  const finalDeliveries = (await getDeliveries(intentId)).filter((delivery) => delivery.channel === "IN_APP");
   assert.ok(finalDeliveries.every((delivery) => delivery.status === "SENT"), "in-app lifecycle deliveries must be sent");
   return finalDeliveries;
 }

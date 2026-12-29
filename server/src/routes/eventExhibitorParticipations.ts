@@ -11,6 +11,7 @@ import { lockOrganizerForEntitlement } from "../lib/entitlementService";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { eventMutationRateLimit, exhibitorParticipationMutationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
+import { enqueueEventApplicationSubmitted } from "../lib/exhibitorLifecycleNotificationService";
 
 const router = Router();
 router.use(requireAuth);
@@ -66,7 +67,7 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
   const event = await prisma.event.findFirst({
     where: { id: parsed.data.eventId, status: "PUBLISHED", visibility: "public", archivedAt: null, organizer: { suspended: false }, eventType: { not: "EXHIBITION" }, exhibition: { is: null },
       moduleEnablements: { some: { moduleType: "EXHIBITORS", enabled: true } } },
-    select: { id: true, organizerId: true },
+    select: { id: true, organizerId: true, title: true },
   });
   if (!event) return res.status(404).json({ error: "Event not found or exhibitor applications unavailable" });
   const selected = await resolveBusiness(req.user!, req.get("X-Exhibitor-Business-Id")?.trim() || undefined);
@@ -94,6 +95,7 @@ router.post("/", exhibitorParticipationMutationRateLimit, async (req, res) => {
       const participation = await tx.eventExhibitorParticipation.create({
         data: { eventId: event.id, exhibitorBusinessId: businessId, applicationNote: parsed.data.applicationNote || null },
       });
+      await enqueueEventApplicationSubmitted(tx, { participationId: participation.id, businessId, event, actorUserId: req.user!.id });
       return { kind: "created" as const, participation };
     });
     if (result.kind === "forbidden") return res.status(403).json({ error: "Exhibitor access changed. Refresh and retry." });
