@@ -1,7 +1,22 @@
 # ExhibitTix Task Tracker
 
-**Updated:** 2026-12-02  
+**Updated:** 2026-12-29  
 **Purpose:** Compact, evidence-backed handoff for continuing work.
+
+## Update 2026-12-29: five-phase plan (thumpN features, done better)
+**Status: built; NO-GO for launch unchanged (no hosted staging, monitoring, backup drill or live Razorpay).**
+
+| Phase | What | State | Not tested |
+| --- | --- | --- | --- |
+| 1 | Website embed, organizer alerts, AI expo builder | Merged #1627-#1629 | A real WordPress site, real WhatsApp, real AI answers |
+| 2 | Expo calendar, my interests, brand pages | Merged #1630-#1632 | |
+| 3 | Expo assistant, Ask your event | Merged #1633, #1634 | Real AI answers (no key) |
+| 4 | Stall payment plans, Expo Pass | Both off until a super admin switches them on, after a CA or lawyer check | A real Razorpay payment |
+| 5 | Waiting line, badge desk, stall UPI orders, My expo record, phone apps | One PR each, after #1635 | Real phones, a badge printer, a real UPI payment, the app stores |
+
+**Off until somebody decides:** AI help (`ANTHROPIC_API_KEY` and a monthly limit in System settings), stall payment plans, Expo Pass.
+**Needs the owner:** Google Play and Apple developer accounts, then `mobile/README.md` ("Put it in the stores").
+**Migrations:** six new ones after #1632 (20261231930000 to 20261231980000); run `prisma migrate deploy` with the release.
 
 ## Update 2026-12-02 — QA round 2 and Universal Event cutover
 **Status: NO-GO unchanged (hosted staging, monitoring, backup drill and live Razorpay are still missing).** Source: merged PRs #1073-#1088, each with 9/9 CI checks green on its exact head.
