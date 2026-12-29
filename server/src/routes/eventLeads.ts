@@ -2,6 +2,7 @@ import { Router } from "express";
 import { EventExhibitorParticipationStatus, ParticipationStatus, Prisma } from "@prisma/client";
 import type { User } from "@prisma/client";
 import { z } from "zod";
+import { addStamp, visitorAtStall } from "../lib/expoPass";
 import { prisma } from "../lib/prisma";
 import { requireAuth } from "../middleware/auth";
 import { exhibitorBusinessIdsWithPermission, organizerIdsWithPermission, isPlatformAdmin } from "../lib/access";
@@ -802,6 +803,20 @@ router.get("/analytics", async (req, res) => {
   return res.json(result);
 });
 
+/** The same scan puts the stall's stamp on the visitor's Expo Pass, and says which offers staff can hand over. A problem here never loses the lead. */
+async function stampAtStall({ eventId, exhibitorBusinessId, ticketId }: { eventId: string; exhibitorBusinessId: string; ticketId: string }) {
+  try {
+    const ticket = await prisma.eventTicket.findFirst({ where: { id: ticketId, eventId }, select: { userId: true } });
+    if (!ticket) return null;
+    const stamp = await addStamp({ eventId, exhibitorBusinessId, userId: ticket.userId, method: "STALL_SCAN" });
+    if (stamp.kind !== "stamped" && stamp.kind !== "already") return null;
+    return await visitorAtStall(eventId, exhibitorBusinessId, ticket.userId);
+  } catch (error) {
+    console.error(JSON.stringify({ event: "expo_pass_stamp_failed", eventId, message: error instanceof Error ? error.message : "unknown" }));
+    return null;
+  }
+}
+
 const ticketLeadCaptureSchema = z.object({
   eventId: z.string(),
   ticketId: z.string(),
@@ -836,7 +851,7 @@ router.post("/from-ticket", leadMutationRateLimit, async (req, res) => {
       select: { id: true },
     });
     if (!existing) return res.status(409).json({ error: "Lead capture conflicted; please retry" });
-    return res.status(200).json({ leadId: existing.id, duplicate: true });
+    return res.status(200).json({ leadId: existing.id, duplicate: true, expoPass: await stampAtStall(data) });
   }
 
   if (result.kind === "forbidden") return res.status(403).json({ error: "Exhibitor access changed. Refresh and try again." });
@@ -857,7 +872,7 @@ router.post("/from-ticket", leadMutationRateLimit, async (req, res) => {
     metadata: { eventId: data.eventId, ticketId: data.ticketId, exhibitorBusinessId: data.exhibitorBusinessId },
   });
 
-  return res.status(201).json({ lead, duplicate: false });
+  return res.status(201).json({ lead, duplicate: false, expoPass: await stampAtStall(data) });
 });
 
 router.get("/export", async (req, res) => {

@@ -12,6 +12,9 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import UniversalEventWorkspaceNav from "@/components/organizer/events/UniversalEventWorkspaceNav";
 import { EventPageHeader } from "@/components/organizer/events/EventWorkspaceHeader";
+import { ExpoPassCard } from "@/components/organizer/exhibitions/ExpoPassCard";
+import { useAuth } from "@/hooks/useAuth";
+import { hasOrganizerPermission } from "@/lib/permissions";
 import { useEvent } from "@/hooks/useEvents";
 import { useEventApplications, useReviewEventApplication } from "@/hooks/exhibitor/useEventExhibitorParticipations";
 import { toast } from "sonner";
@@ -20,6 +23,7 @@ import { businessDisplayName } from "@/lib/exhibitorBusinessName";
 const statusVariant = (status: string) => status === "CONFIRMED" ? "default" : status === "REJECTED" ? "destructive" : "secondary";
 export default function UniversalEventExhibitorApplications() {
   const { id } = useParams<{id:string}>();
+  const { user } = useAuth();
   const event = useEvent(id);
   const applications = useEventApplications(id);
   const review = useReviewEventApplication(id);
@@ -39,6 +43,7 @@ export default function UniversalEventExhibitorApplications() {
   return <div className="space-y-6">
     <EventPageHeader event={event.data} section="Exhibitor applications" />
     <UniversalEventWorkspaceNav eventId={event.data.id}/>
+    <ExpoPassCard eventId={event.data.id} canEdit={hasOrganizerPermission(user?.roles, "event:update")} />
     <p className="text-sm text-muted-foreground">Review applications from businesses that want to exhibit at this event.</p>
     <div className="flex flex-col gap-3 sm:flex-row">
       <div className="relative flex-1"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"/><Input className="pl-9" placeholder="Search exhibitor businesses" value={search} onChange={e=>setSearch(e.target.value)}/></div>

@@ -2159,6 +2159,7 @@ const updateSettingsSchema = z.object({
   // What AI help may cost in a month, in rupees. Empty or 0 switches it off (lib/ai/gateway).
   // Whether organizers may offer stalls in parts (lib/stallPaymentPlans). Plans already agreed carry on.
   stallPaymentPlansEnabled: z.boolean().optional(),
+  expoPassEnabled: z.boolean().optional(),
   aiMonthlyLimitInr: z.number().int().min(0).max(1_000_000).nullable().optional(),
 });
 

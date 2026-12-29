@@ -56,6 +56,8 @@ export interface UniversalEventDetail extends Omit<UniversalEventListItem, "cate
   rating?: PublicEventRating | null;
   /** "What people said": comments the organizer picked, with a first name and last initial. */
   testimonials?: PublicEventTestimonial[];
+  /** Stamps to collect at the stalls and the offers they open; null when the organizer runs no Expo Pass. */
+  expoPass?: { stampsNeeded: number; offers: Array<{ id: string; title: string; companyName: string | null }> } | null;
   seoTitle?: string | null; seoDescription?: string | null; seoImageUrl?: string | null;
   category: { id: string; name: string; slug: string; description: string | null } | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null; description: string | null; website: string | null; city: string | null; state: string | null; country: string | null; publicEmail?: string | null; publicPhone?: string | null; verified?: boolean; followerCount?: number };

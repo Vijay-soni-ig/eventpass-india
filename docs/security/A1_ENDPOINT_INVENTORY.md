@@ -91,6 +91,9 @@ This inventory is derived from server/src/app.ts. It lists every mounted API pre
 | /api/exhibitor/featured | Exhibitor paid Featured spot in the public directory: scoped to businesses the caller can manage (`exhibitorBusiness:manage`; another business is a 404), financially rate-limited, the browser names only a pack (the price comes from the server pack list), the business must already be listed, verified and not suspended, one live listing per business, payment on the platform gateway account, live only after the signed payment confirmation |
 | /api/organizers | Public organizer/follow relationship |
 | /api/exhibitor-follows | Signed-in person follows a listed exhibitor (own rows only) |
+| /api/organizer/expo-pass | Expo Pass of one of the organizer's events (`event:view` to read, `event:update` to change, read under the organizer lock); another organizer's event is a 404; rate-limited and audited |
+| /api/exhibitor/expo-pass | A confirmed exhibitor's QR sign and offers (`exhibitorBusiness:manage` to change, `lead:capture` to scan and give out); counts only, never who collected; giving out needs a checked-in ticket and happens once per visitor under a row lock |
+| /api/expo-pass | The signed-in visitor's own pass, stamps and invite (own rows only); a stamp needs a checked-in ticket, a day of the event and the secret code on the stall's sign |
 | /api/saved-exhibitions | Visitor-owned saved state |
 | /api/notifications | User-owned notification state |
 | /api/platform | Super-admin platform boundary |

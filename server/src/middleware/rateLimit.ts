@@ -609,3 +609,23 @@ export const ticketPdfRateLimit = rateLimit({
   keyGenerator: keyByUserOrIp,
   message: { error: "Too many ticket downloads. Please try again in a few minutes." },
 });
+
+/** Expo Pass settings, offers and invites: a handful of changes by one person. */
+export const expoPassWriteRateLimit = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many changes. Please wait a few minutes and try again." },
+});
+
+/** Collecting stamps and giving out offers. Per person, because a whole hall shares one connection. */
+export const expoPassStampRateLimit = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: keyByUserOrIp,
+  message: { error: "Too many scans. Please wait a minute and try again." },
+});

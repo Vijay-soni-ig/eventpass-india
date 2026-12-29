@@ -1,3 +1,4 @@
+import { publicPass } from "../lib/expoPass";
 import { listGroupTiers } from "../lib/groupDiscounts";
 import { listCheckoutQuestions } from "../lib/eventCheckoutQuestions";
 import { isWithinSaleWindow } from "../lib/eventTicketHolds";
@@ -1601,12 +1602,13 @@ router.get("/events/:id", eventPageRateLimit, async (req, res) => {
   const { kycStatus: organizerKyc, publicProfileEnabled: organizerPagePublic, ...organizerPublicFields } = event.organizer;
   // The page's "View organizer" link and Follow button need a public organizer page; without one both led to a 404.
   const organizerPublic = { ...organizerPublicFields, slug: organizerPagePublic ? organizerPublicFields.slug : null };
-  const [interestedCount, followerCount, madeWithBadge, ratings, testimonials] = await Promise.all([
+  const [interestedCount, followerCount, madeWithBadge, ratings, testimonials, expoPass] = await Promise.all([
     prisma.eventInterest.count({ where: { eventId: event.id, choice: { not: "NOT_FOR_ME" } } }),
     prisma.organizerFollow.count({ where: { organizerId: event.organizer.id } }),
     showsMadeWithBadge(event.organizer.id),
     publicRatings([event.id]),
     publicTestimonials(event.id),
+    publicPass(event.id),
   ]);
   const publicEvent = {
     ...event,
@@ -1615,6 +1617,8 @@ router.get("/events/:id", eventPageRateLimit, async (req, res) => {
     rating: ratings.get(event.id) ?? null,
     // "What people said": only comments the organizer picked, with first name and last initial.
     testimonials,
+    // Stamps to collect at the stalls and the offers they open, while the organizer runs an Expo Pass.
+    expoPass,
     // Only a yes/no badge is public; the KYC status itself stays private.
     organizer: { ...organizerPublic, verified: organizerKyc === "verified", followerCount },
     // Free plan only. A yes/no flag: the plan itself is not exposed.

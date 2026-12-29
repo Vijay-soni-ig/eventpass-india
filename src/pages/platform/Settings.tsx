@@ -261,6 +261,13 @@ export default function PlatformSettings() {
                 </div>
                 <Switch checked={form.stallPaymentPlansEnabled} onCheckedChange={(v) => set("stallPaymentPlansEnabled", v)} aria-label="Let organizers offer stall payment plans" />
               </div>
+              <div className="flex items-center justify-between gap-4">
+                <div>
+                  <p className="text-sm font-medium">Let organizers run an Expo Pass</p>
+                  <p className="text-xs text-muted-foreground">{form.expoPassEnabled ? "On: visitors can collect stamps at stalls and use exhibitors' offers." : "Off: no stamps and no offers at any event."} Ask your CA or lawyer before you switch this on.</p>
+                </div>
+                <Switch checked={form.expoPassEnabled} onCheckedChange={(v) => set("expoPassEnabled", v)} aria-label="Let organizers run an Expo Pass" />
+              </div>
             </div>
           )}
 

@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import type { VisitorAtStall } from "@/hooks/exhibitor/useExhibitorExpoPass";
 
 export interface LeadCaptureContext {
   contextId: string;
@@ -73,6 +74,6 @@ export function useCaptureLeadFromTicket() {
       stallId?: string;
       priority?: "LOW" | "MEDIUM" | "HIGH";
       notes?: string;
-    }) => api.post<{ lead?: unknown; leadId?: string; duplicate: boolean }>("/api/event-leads/from-ticket", data),
+    }) => api.post<{ lead?: unknown; leadId?: string; duplicate: boolean; expoPass?: VisitorAtStall | null }>("/api/event-leads/from-ticket", data),
   });
 }

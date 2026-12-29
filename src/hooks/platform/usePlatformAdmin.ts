@@ -1248,6 +1248,7 @@ export interface PlatformSettingsData {
   aiMonthlyLimitInr: number | null;
   /** Organizers may let exhibitors pay for a stall in parts. */
   stallPaymentPlansEnabled: boolean;
+  expoPassEnabled: boolean;
   maintenanceMode: boolean;
   maintenanceMessage: string | null;
   updatedAt: string;
