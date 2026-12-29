@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useParams } from "react-router-dom";
+import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { ArrowLeft, Building2 } from "lucide-react";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
@@ -46,7 +46,12 @@ export default function EventExhibit() {
   const savedFrom = useAnswersFrom(linkedExhibitionId ? [mapAnswers.exhibition(linkedExhibitionId), mapAnswers.floorPlans(linkedExhibitionId)] : []);
   const application = useExhibitorApplication(linkedExhibitionId);
   const [view, setView] = useState<"map" | "list">("map");
-  const [found, setFound] = useState<FocusRequest | null>(null);
+  // A stall chosen on the organizer's own website arrives in the link and is shown on the map.
+  const [searchParams] = useSearchParams();
+  const [found, setFound] = useState<FocusRequest | null>(() => {
+    const stallId = searchParams.get("stall");
+    return stallId ? { stallId, token: 1, byKeyboard: false } : null;
+  });
 
   const loading = isLoading || (Boolean(linkedExhibitionId) && (exhibitionQuery.isLoading || floorPlansQuery.isLoading));
   if (loading) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 min-h-[calc(100dvh-10rem)] flex flex-col justify-center space-y-5"><Skeleton className="h-10 w-2/3" /><Skeleton className="h-96 w-full" /></main><Footer /></div>;

@@ -17,6 +17,7 @@ export default defineConfig(() => ({
       // Uploaded local-development assets are served by the API server.
       // Proxy them through the Vite dev origin so browser URLs returned as
       // http(s)://<frontend-host>/uploads/... resolve in Codespaces.
+      "/embed": { target: "http://localhost:4000", changeOrigin: true },
       "/uploads": {
         target: "http://localhost:4000",
         changeOrigin: true,

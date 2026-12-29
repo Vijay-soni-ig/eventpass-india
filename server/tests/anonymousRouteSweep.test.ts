@@ -72,6 +72,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Health probes", routes: ["GET /api/health", "GET /api/health/ready"] },
   { reason: "Crawler files", routes: ["GET /robots.txt", "GET /sitemap.xml"] },
   { reason: "Link-preview page for chat apps and crawlers: published public events only, same set as the sitemap", routes: ["GET /share/event/:id"] },
+  {
+    reason: "Tickets and stall map for the organizer's own website: published public events only, read-only, the same facts as the public event page; only websites the organizer approved may frame it",
+    routes: ["GET /embed/event/:id", "GET /embed/widget.css", "GET /embed/widget.js", "GET /embed/resize.js"],
+  },
   { reason: "Crawler page for the search landing pages (a city, a category): only cities and categories with upcoming public events", routes: ["GET /share/landing"] },
   {
     reason: "Provider webhooks: authenticated by signature, not by login",

@@ -1,5 +1,5 @@
-import { Copy, Check, Share2, Users, Building2, MessageCircle, PartyPopper } from "lucide-react";
-import { useState } from "react";
+import { Copy, Check, Globe, Share2, Users, Building2, MessageCircle, PartyPopper } from "lucide-react";
+import { lazy, Suspense, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,7 +8,11 @@ import { toast } from "sonner";
 import { shareMessage, whatsappShareUrl } from "@/lib/shareLinks";
 import { SHARE_SOURCES, tagLink } from "@/lib/trafficSource";
 
+const WebsiteEmbed = lazy(() => import("@/components/organizer/WebsiteEmbed"));
+
 type Props = {
+  /** May change the event: only then can it be put on the organizer's own website. */
+  canEmbed?: boolean;
   eventId: string;
   exhibitionId?: string | null;
   /** A non-exhibition event that takes exhibitors: businesses apply from the exhibitor dashboard. */
@@ -24,13 +28,15 @@ type Props = {
 
 type Audience = "visitor" | "exhibitor";
 
-export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabled = false, title, open: openProp, onOpenChange, justPublished = false }: Props) {
+export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabled = false, title, open: openProp, onOpenChange, justPublished = false, canEmbed = false }: Props) {
   const [openState, setOpenState] = useState(false);
   const open = openProp ?? openState;
   const setOpen = (next: boolean) => {
     if (openProp === undefined) setOpenState(next);
+    if (!next) setOnWebsite(false);
     onOpenChange?.(next);
   };
+  const [onWebsite, setOnWebsite] = useState(false);
   const [copied, setCopied] = useState<Audience | null>(null);
   const origin = typeof window !== "undefined" ? window.location.origin : "";
   // The organizer can tag the visitor link with where it is shared, so sales can be traced back to it.
@@ -86,18 +92,25 @@ export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabl
       <DialogTrigger asChild>
         <Button variant="outline" className="gap-2"><Share2 className="h-4 w-4" />Share</Button>
       </DialogTrigger>
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            {justPublished && <PartyPopper className="h-5 w-5 text-primary" aria-hidden="true" />}
-            {justPublished ? "Your event is live" : "Share event"}
+            {justPublished && !onWebsite && <PartyPopper className="h-5 w-5 text-primary" aria-hidden="true" />}
+            {onWebsite ? "Show it on your website" : justPublished ? "Your event is live" : "Share event"}
           </DialogTitle>
           <DialogDescription>
-            {justPublished
+            {onWebsite
+              ? `Visitors buy tickets${exhibitionId ? " and businesses choose a stall" : ""} from your own site.`
+              : justPublished
               ? "Visitors can find and book it now. Share the links so people hear about it: the visitor link for attendees, the exhibitor link for businesses booking a stall."
               : "Use the visitor link for attendees and the exhibitor link for businesses applying for a stall."}
           </DialogDescription>
         </DialogHeader>
+        {onWebsite ? (
+          <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading...</p>}>
+            <WebsiteEmbed eventId={eventId} title={title} hasStalls={Boolean(exhibitionId)} onBack={() => setOnWebsite(false)} />
+          </Suspense>
+        ) : <>
         <div className="grid gap-4 sm:grid-cols-2">
           <Card>
             <CardHeader className="pb-3"><CardTitle className="flex items-center gap-2 text-base"><Users className="h-4 w-4" />Visitors</CardTitle></CardHeader>
@@ -126,6 +139,10 @@ export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabl
             </CardContent>
           </Card>
         </div>
+        {canEmbed && (
+          <Button type="button" variant="outline" className="justify-self-start" onClick={() => setOnWebsite(true)}><Globe className="h-4 w-4" aria-hidden="true" />Show it on your own website</Button>
+        )}
+        </>}
       </DialogContent>
     </Dialog>
   );

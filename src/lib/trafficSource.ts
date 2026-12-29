@@ -67,5 +67,7 @@ export function sourceLabel(source: string | null): string {
   if (source === "postcard") return "Stall postcard";
   // Added by the QR code on a "You are here" sign in the hall.
   if (source === "hall-sign") return "Sign in the hall";
+  // Added by the tickets and stall map on the organizer's own website.
+  if (source === "website") return "Your website";
   return SHARE_SOURCES.find((item) => item.value === source)?.label ?? source;
 }
