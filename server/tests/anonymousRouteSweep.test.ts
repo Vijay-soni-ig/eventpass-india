@@ -62,6 +62,10 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
     routes: ["POST /api/auth/login/2fa"],
   },
   {
+    reason: "Self-service badge desk: the secret in the desk's link is the credential (stored hashed, removable), and a valid ticket QR code gives one badge of that event (rate limited)",
+    routes: ["POST /api/badge-desk/open", "POST /api/badge-desk/print"],
+  },
+  {
     reason: "One-click unsubscribe from optional emails: the HMAC-signed token in the link names the user and the one notification type, so it cannot touch anyone or anything else (rate limited)",
     routes: ["POST /api/public/email-unsubscribe"],
   },

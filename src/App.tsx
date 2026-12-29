@@ -202,6 +202,7 @@ const ExhibitorDirectory = lazy(() => import("./pages/ExhibitorDirectory"));
 const ExhibitorProfile = lazy(() => import("./pages/ExhibitorProfile"));
 const Guides = lazy(() => import("./pages/Guides"));
 const GuideArticle = lazy(() => import("./pages/GuideArticle"));
+const BadgeDesk = lazy(() => import("./pages/BadgeDesk"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 
 const queryClient = new QueryClient();
@@ -229,6 +230,11 @@ function PageBoundary({ children }: { children: ReactNode }) {
   );
 }
 
+/** Visitors stand in front of a badge desk one after the other: nothing there asks a question that is not about their badge. */
+function OutsideBadgeDesk({ children }: { children: ReactNode }) {
+  return useLocation().pathname === "/badge-desk" ? null : <>{children}</>;
+}
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -240,10 +246,12 @@ const App = () => (
           <BrowserRouter>
             <RouteSeoDefaults />
             <ScrollToTop />
-            <EmailVerificationBanner />
+            <OutsideBadgeDesk><EmailVerificationBanner /></OutsideBadgeDesk>
             <SourceCapture />
-            <InstallPrompt />
-            <CookieNotice />
+            <OutsideBadgeDesk>
+              <InstallPrompt />
+              <CookieNotice />
+            </OutsideBadgeDesk>
             <AnalyticsRouteGuard>
             <PageBoundary>
             <Suspense fallback={<RouteFallback />}>
@@ -263,6 +271,7 @@ const App = () => (
                 <Route path="/event/:id/register" element={<LoginRequired action="register for this event"><EventRegistration /></LoginRequired>} />
                 <Route path="/event/:id/exhibit" element={<EventExhibit />} />
                 <Route path="/event/:id/tickets" element={<LoginRequired action="buy tickets"><EventTicketCheckout /></LoginRequired>} />
+                <Route path="/badge-desk" element={<BadgeDesk />} />
                 <Route path="/discover" element={<Navigate to="/exhibitions" replace />} />
                 <Route path="/exhibition/:id" element={<LegacyExhibitionRoute />} />
                 <Route path="/exhibition/:id/exhibit" element={<LegacyExhibitionRoute />} />

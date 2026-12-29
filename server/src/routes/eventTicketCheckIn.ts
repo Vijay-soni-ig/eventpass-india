@@ -1,8 +1,9 @@
 import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { buildQrPayload, getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
-import { BADGES_PER_SHEET, isCompanyQuestion, renderBadgesPdf, type BadgeInput, type BadgeLayout } from "../lib/badgePdf";
+import { getEventTicketByQrPayload } from "../lib/eventTicketIssuance";
+import { BADGES_PER_SHEET, renderBadgesPdf, type BadgeLayout } from "../lib/badgePdf";
+import { BADGE_TICKET, ticketBadge } from "../lib/ticketBadges";
 import { isAfterLastDay, isMultiDayEvent, localDay } from "../lib/eventDays";
 import { organizerIdsWithPermission } from "../lib/access";
 import { liveHall, liveHallSeat, liveHallState, refreshLiveHall } from "../lib/liveHall";
@@ -133,14 +134,7 @@ router.get("/badges.pdf", badgePdfRateLimit, async (req, res) => {
       },
       orderBy: [{ attendeeName: "asc" }, { ticketCode: "asc" }],
       take: BADGE_LIMIT + 1,
-      select: {
-        id: true,
-        ticketCode: true,
-        attendeeName: true,
-        eventTicketOrderId: true,
-        eventTicketType: { select: { name: true } },
-        eventTicketOrder: { select: { answers: { select: { questionLabel: true, answer: true } } } },
-      },
+      select: BADGE_TICKET,
     });
     return { kind: "ok" as const, title: details.title, tickets };
   }, true);
@@ -151,14 +145,7 @@ router.get("/badges.pdf", badgePdfRateLimit, async (req, res) => {
   if (result.tickets.length === 0) return res.status(404).json({ error: "No tickets match. There are no badges to print." });
   if (result.tickets.length > BADGE_LIMIT) return res.status(413).json({ error: `More than ${BADGE_LIMIT} badges. Print those checked in and those not yet arrived separately.` });
 
-  const badges: BadgeInput[] = result.tickets.map((ticket) => ({
-    attendeeName: ticket.attendeeName,
-    company: ticket.eventTicketOrder.answers.find((answer) => isCompanyQuestion(answer.questionLabel) && answer.answer.trim())?.answer.trim() ?? null,
-    ticketTypeName: ticket.eventTicketType.name,
-    eventTitle: result.title,
-    ticketCode: ticket.ticketCode,
-    qrPayload: buildQrPayload(ticket.id, ticket.ticketCode),
-  }));
+  const badges = result.tickets.map((ticket) => ticketBadge(ticket, result.title));
   const layout: BadgeLayout = query.layout ?? (query.ticketId ? "label" : "sheet");
   const pdf = await renderBadgesPdf(badges, layout);
   const pages = layout === "label" ? badges.length : Math.ceil(badges.length / BADGES_PER_SHEET);

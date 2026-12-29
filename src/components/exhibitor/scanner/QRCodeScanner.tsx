@@ -7,9 +7,11 @@ import { Button } from "@/components/ui/button";
 interface QRCodeScannerProps {
   onScan: (result: string) => void;
   isActive?: boolean;
+  /** A screen that visitors stand in front of: the camera on their side, and no button to switch it off. */
+  desk?: boolean;
 }
 
-export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) {
+export function QRCodeScanner({ onScan, isActive = false, desk = false }: QRCodeScannerProps) {
   const [isScanning, setIsScanning] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
@@ -63,7 +65,7 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
       }
 
       await scannerRef.current.start(
-        { facingMode: "environment" },
+        { facingMode: desk ? "user" : "environment" },
         {
           fps: 10,
           qrbox: { width: 250, height: 250 },
@@ -94,7 +96,7 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
       startInProgressRef.current = false;
       if (mountedRef.current) setIsStarting(false);
     }
-  }, [handleScanSuccess]);
+  }, [desk, handleScanSuccess]);
 
   const stopScanner = useCallback(async () => {
     if (scannerRef.current?.isScanning) {
@@ -170,7 +172,7 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
 
       </div>
 
-      <div className="flex gap-2">
+      {!(desk && isScanning) && <div className="flex gap-2">
         <Button onClick={toggleScanner} className="flex-1" disabled={isStarting} variant={isScanning ? "destructive" : "default"}>
           {isStarting ? (
             <>
@@ -189,7 +191,7 @@ export function QRCodeScanner({ onScan, isActive = false }: QRCodeScannerProps) 
             </>
           )}
         </Button>
-      </div>
+      </div>}
     </div>
   );
 }

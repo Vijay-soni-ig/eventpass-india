@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { useAuth } from "@/hooks/useAuth";
 import { hasOrganizerPermission } from "@/lib/permissions";
 import TicketZonesCard from "@/components/organizer/TicketZonesCard";
+import BadgeDeskCard from "@/components/organizer/BadgeDeskCard";
 import BadgePrintCard from "@/components/organizer/BadgePrintCard";
 import { badgePdfPath, printBadgePdf, readAutoBadge, saveAutoBadge } from "@/lib/badgePrint";
 
@@ -358,6 +359,12 @@ export default function OrganizerScanner() {
                           <p className="truncate text-xs text-muted-foreground">{ticket.attendeeEmail}</p>
                           <p className="text-xs text-muted-foreground"><span className="font-mono">{ticket.ticketCode}</span> · {ticket.ticketTypeName}{ticket.seatLabel ? ` · ${ticket.seatLabel}` : ""}</p>
                         </div>
+                        <div className="flex items-center gap-2">
+                        {(ticket.status === "ACTIVE" || ticket.status === "USED") && (
+                          <Button size="icon" variant="ghost" disabled={printingBadge} onClick={() => void printBadge(selectedEventId, ticket.id)} aria-label={`Print the badge of ${ticket.attendeeName}`}>
+                            <Printer className="h-4 w-4" aria-hidden="true" />
+                          </Button>
+                        )}
                         {ticket.status === "ACTIVE" ? (
                           <Button size="sm" disabled={processing} onClick={() => void checkInFound(ticket)} aria-label={`Check in ${ticket.attendeeName}`}>
                             <CheckCircle2 className="mr-1.5 h-4 w-4" />Check in
@@ -368,6 +375,7 @@ export default function OrganizerScanner() {
                             {ticket.checkedInAt && <p className="mt-1 text-xs text-muted-foreground">{new Date(ticket.checkedInAt).toLocaleTimeString("en-IN")}</p>}
                           </div>
                         )}
+                        </div>
                       </li>
                     );
                   })}
@@ -481,6 +489,7 @@ export default function OrganizerScanner() {
       {/* Setup, not door work: which areas each ticket type opens. Below the scanner so staff at the door see the scanner first.
           Event ticket types (and their areas) exist only for events that are not an exhibition's own event. */}
       {selectedEventId && <BadgePrintCard eventId={selectedEventId} autoPrint={autoBadge} onAutoPrintChange={changeAutoBadge} />}
+      {selectedEventId && <BadgeDeskCard eventId={selectedEventId} canEdit={hasOrganizerPermission(user?.roles, "event:update")} />}
 
       {selectedEventId && !linkedExhibitionId && hasOrganizerPermission(user?.roles, "ticketType:manage") && <TicketZonesCard eventId={selectedEventId} />}
 
