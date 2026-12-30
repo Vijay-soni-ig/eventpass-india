@@ -10,9 +10,11 @@ interface FollowButtonProps {
   slug: string;
   /** Where to come back to after signing in. Defaults to the organizer's own page. */
   returnTo?: string;
+  /** An outline button, on pages whose main action is another one. */
+  quiet?: boolean;
 }
 
-export function FollowButton({ organizerId, slug, returnTo }: FollowButtonProps) {
+export function FollowButton({ organizerId, slug, returnTo, quiet = false }: FollowButtonProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const { data: state, isError } = useOrganizerFollowState(organizerId, !!user);
@@ -44,7 +46,7 @@ export function FollowButton({ organizerId, slug, returnTo }: FollowButtonProps)
 
   return (
     <Button
-      variant={following ? "outline" : "default"}
+      variant={following || quiet ? "outline" : "default"}
       className="gap-2"
       onClick={handleClick}
       disabled={pending}

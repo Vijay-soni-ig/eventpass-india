@@ -1,8 +1,7 @@
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Armchair, Eye } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadBoundary } from "@/components/LoadBoundary";
 import SeatCanvas from "@/components/events/SeatCanvas";
 import SeatPrices, { type SeatedTicket } from "@/components/events/SeatPrices";
@@ -13,8 +12,11 @@ import { seatTiers } from "@/lib/seatTiers";
 
 const SeatViewDialog = lazy(() => import("@/components/events/SeatViewDialog"));
 
-/** The hall on the event page: where the seats and prices are, and the stage as seen from any of them, before signing in or paying. */
-export default function HallCard({ eventId, tickets, paidNotOnSale }: { eventId: string; tickets: SeatedTicket[]; paidNotOnSale: boolean }) {
+/**
+ * The seated tickets on the event page: the hall with one list of prices under it, and the stage as seen from any seat,
+ * before signing in or paying. `fallback` (the plain ticket list) stands in while there is no map to show.
+ */
+export default function HallTickets({ eventId, tickets, paidNotOnSale, fallback, children }: { eventId: string; tickets: SeatedTicket[]; paidNotOnSale: boolean; fallback: ReactNode; /** Tickets without a seat, under the hall. */ children?: ReactNode }) {
   const { data } = usePublicSeats(eventId);
   const navigate = useNavigate();
   const [picked, setPicked] = useState<string | null>(null);
@@ -38,8 +40,7 @@ export default function HallCard({ eventId, tickets, paidNotOnSale }: { eventId:
     return counts;
   }, [placed]);
 
-  // Without a map the tickets above still lead to the seats, so nothing is said about it.
-  if (!data || placed.length === 0) return null;
+  if (!data || placed.length === 0) return fallback;
 
   const onSale = (ticket: SeatedTicket) => !paidNotOnSale || Number(ticket.price) === 0;
   const buyable = (seat: PlacedSeat) => { const ticket = byId.get(seat.ticketTypeId); return !!ticket && onSale(ticket) && !ticket.soldOut && seat.state === "available"; };
@@ -51,14 +52,13 @@ export default function HallCard({ eventId, tickets, paidNotOnSale }: { eventId:
   /** A companion seat is only sold with its wheelchair seat, so its link brings both. */
   const checkoutWith = (one: PlacedSeat) => `${checkout}?seats=${one.companionOf ?? one.id}`;
 
+  /** The seat to look from for a price: the one in the middle of its largest section. */
+  const lookout = (typeId: string) => lookouts.filter((one) => one.ticketTypeId === typeId).sort((a, b) => (b.maxX - b.minX) * (b.maxY - b.minY) - (a.maxX - a.minX) * (a.maxY - a.minY))[0]?.seat;
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle as="h2">Hall and seats</CardTitle>
-        <p className="text-sm text-muted-foreground">{canView ? "Press a seat to see its price and the view of the stage from it." : "Press a seat to see its price."}</p>
-      </CardHeader>
-      <CardContent className="space-y-4">
-        <SeatPrices tickets={tickets} tiers={tiers} free={free} onSale={onSale} only={only} onOnly={setOnly} />
+    <div className="space-y-4">
+      <p className="text-sm text-muted-foreground">{canView ? "Press a seat to see its price and the view of the stage from it." : "Press a seat to see its price."}</p>
+      <div className="min-w-0 space-y-3">
         <SeatCanvas
           seats={placed}
           layout={data.layout}
@@ -71,6 +71,12 @@ export default function HallCard({ eventId, tickets, paidNotOnSale }: { eventId:
           isPressed={(one) => one.id === picked}
           onSeatClick={(one) => setPicked(one.id === picked ? null : one.id)}
         />
+        <SeatPrices
+          tickets={tickets} tiers={tiers} free={free} onSale={onSale} only={only} onOnly={setOnly} returnTo={`/event/${eventId}`}
+          className="grid grid-cols-2 gap-2 md:grid-cols-3"
+          onView={(typeId) => { const from = canView ? lookout(typeId) : undefined; return from && (() => { setPicked(from.id); setViewing(from.id); }); }}
+        />
+      </div>
 
         <div role="status" className="empty:hidden">
           {seat && (
@@ -88,18 +94,6 @@ export default function HallCard({ eventId, tickets, paidNotOnSale }: { eventId:
           )}
         </div>
 
-        {canView && (
-          <div className="space-y-2">
-            <h3 className="text-sm font-semibold">The view from each section</h3>
-            <ul className="flex flex-wrap gap-2">
-              {lookouts.map(({ key, section, ticketTypeId, seat: from }) => (
-                <li key={key}><Button type="button" variant="outline" size="sm" className="min-h-11 md:min-h-0" onClick={() => { setPicked(from.id); setViewing(from.id); }}><Eye className="mr-2 h-4 w-4" aria-hidden="true" />{section}<span className="ml-1 font-normal text-muted-foreground">{priceOf(ticketTypeId)}</span></Button></li>
-              ))}
-            </ul>
-          </div>
-        )}
-        {placed.some(buyable) && <Button asChild variant={seat && buyable(seat) ? "outline" : "default"}><Link to={checkout}>Choose seats and buy</Link></Button>}
-
         {viewing && (
           <LoadBoundary fallback={<p role="alert" className="text-sm text-destructive">The view couldn't be loaded. Check your connection and reload the page.</p>}>
             <Suspense fallback={<p role="status" className="text-sm text-muted-foreground">Loading the view...</p>}>
@@ -110,7 +104,7 @@ export default function HallCard({ eventId, tickets, paidNotOnSale }: { eventId:
             </Suspense>
           </LoadBoundary>
         )}
-      </CardContent>
-    </Card>
+      {children}
+    </div>
   );
 }

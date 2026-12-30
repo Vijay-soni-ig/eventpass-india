@@ -312,7 +312,8 @@ test.describe("Public screen smoke audit", () => {
     await page.getByRole("button", { name: "Try again" }).click();
     await expect.poll(() => requests, { timeout: 10_000 }).toBeGreaterThan(failedRequests);
     await expect(page.getByRole("heading", { name: "Participants temporarily unavailable" })).toHaveCount(0);
-    await expect(page.getByText("No participants have been announced yet.", { exact: true })).toBeVisible();
+    // Nobody announced yet: nothing is said about it.
+    await expect(page.getByRole("heading", { name: "Speakers" })).toHaveCount(0);
   });
 
 

@@ -106,7 +106,7 @@ export function EventSectionNav({ sections, beside = false }: { sections: EventS
   return (
     <nav ref={navRef} aria-label="Event sections" className="sticky z-30 short:static border-b border-border bg-card/95 backdrop-blur-md" style={{ top: headerHeight }} data-testid="event-section-nav">
       <div className="container mx-auto px-4">
-        <ul className={cn("flex min-w-0 items-center gap-1 overflow-x-auto py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", beside && "lg:w-2/3 lg:pr-4")}>
+        <ul className={cn("flex min-w-0 items-center overflow-x-auto sm:gap-1 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden", beside && "lg:w-2/3 lg:pr-4")}>
           {shown.map((section) => (
             <li key={section.id} className="shrink-0">
               <a
@@ -115,7 +115,7 @@ export function EventSectionNav({ sections, beside = false }: { sections: EventS
                 onClick={(event) => jump(event, section.id)}
                 aria-current={active === section.id ? "location" : undefined}
                 className={cn(
-                  "flex min-h-11 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors",
+                  "flex min-h-11 items-center whitespace-nowrap rounded-full px-1.5 text-sm min-[380px]:px-2.5 sm:px-3 font-medium transition-colors",
                   active === section.id ? "bg-primary/10 text-primary" : "text-foreground/70 hover:bg-muted hover:text-foreground",
                 )}
               >

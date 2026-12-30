@@ -112,7 +112,7 @@ test.describe("A hall with exhibitors", () => {
     const context = await browser.newContext(phoneFor(browserName));
     const page = await context.newPage();
     try {
-      await page.goto(`/event/${boothHall.EVENT_ID}`);
+      await page.goto(`/event/${boothHall.EVENT_ID}#hall-map`);
       const map = page.locator("#hall-map");
       const stall = (code: string) => map.getByRole("button", { name: new RegExp(`^Stall ${code},`) });
 
@@ -156,7 +156,7 @@ test.describe("A hall with exhibitors", () => {
 
   test("the hall is drawn in 3D, opens a stall by keyboard and walks to it", async ({ page }) => {
     test.setTimeout(90_000);
-    await page.goto(`/event/${boothHall.EVENT_ID}`);
+    await page.goto(`/event/${boothHall.EVENT_ID}#hall-map`);
     const map = page.locator("#hall-map");
     await map.getByRole("button", { name: "3D", exact: true }).click();
     await expect(page.getByTestId("floor-plan-3d").locator("canvas")).toBeVisible();
@@ -186,7 +186,7 @@ test.describe("A hall with exhibitors", () => {
     const context = await browser.newContext({ reducedMotion: motion });
     const page = await context.newPage();
     try {
-      await page.goto(`/event/${boothHall.EVENT_ID}`);
+      await page.goto(`/event/${boothHall.EVENT_ID}#hall-map`);
       await page.locator("#hall-map").getByRole("button", { name: "3D", exact: true }).click();
       await expect.poll(() => blueShare(page), { timeout: 20_000 }).toBeGreaterThan(0.0005);
     } finally {
@@ -196,7 +196,7 @@ test.describe("A hall with exhibitors", () => {
 
   test("a visitor zooms the hall with the wheel, two fingers and the keyboard: flat, in 3D and while walking", async ({ page }) => {
     test.setTimeout(120_000);
-    await page.goto(`/event/${boothHall.EVENT_ID}`);
+    await page.goto(`/event/${boothHall.EVENT_ID}#hall-map`);
     const map = page.locator("#hall-map");
     const flat = map.getByRole("region", { name: /^Floor plan\. / }).or(map.getByLabel(/^Floor plan\. /)).first();
     await flat.scrollIntoViewIfNeeded();
@@ -350,7 +350,7 @@ test.describe("A hall with exhibitors", () => {
     await page.route(`**/api/public/exhibitions/${boothHall.EXHIBITION_ID}/floor-plans`, (route) =>
       refuse ? route.fulfill({ status: 429, json: { error: "Too many requests" } }) : route.continue()
     );
-    await page.goto(`/event/${boothHall.EVENT_ID}`);
+    await page.goto(`/event/${boothHall.EVENT_ID}#hall-map`);
     const map = page.locator("#hall-map");
     await expect(map.getByText("Could not load the hall map")).toBeVisible();
     refuse = false;
@@ -379,6 +379,7 @@ test.describe("A hall with exhibitors", () => {
     const atTheStall = visitor.locator("#hall-map").getByText("At the stall:");
     const openStall = async () => {
       await visitor.goto(`/event/${boothHall.EVENT_ID}`);
+      await visitor.getByRole("button", { name: /^Open the hall map/ }).click();
       await visitor.locator("#hall-map").getByRole("button", { name: /^Stall R-1,/ }).click();
       await expect(visitor.locator("#hall-map").getByRole("heading", { name: "Stall R-1" })).toBeVisible();
     };

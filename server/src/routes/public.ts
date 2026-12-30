@@ -1,4 +1,5 @@
 import { publicPass } from "../lib/expoPass";
+import { commonProducts } from "../lib/commonProducts";
 import { listGroupTiers } from "../lib/groupDiscounts";
 import { listCheckoutQuestions } from "../lib/eventCheckoutQuestions";
 import { isWithinSaleWindow } from "../lib/eventTicketHolds";
@@ -525,6 +526,8 @@ router.get("/exhibitions/:id", eventPageRateLimit, async (req, res) => {
 // subset PUBLIC_ORGANIZER_SELECT already establishes for organizers — never
 // gst/pan/address/bankAccount*/suspended*.
 const EXHIBITORS_PAGE_SIZE = 24;
+/** A list longer than this gets product filters. */
+const PRODUCT_FILTER_FROM = 12;
 
 router.get("/exhibitions/:id/exhibitors", eventPageRateLimit, async (req, res) => {
   const visible = await publicExhibitionExists(req.params.id);
@@ -568,7 +571,12 @@ router.get("/exhibitions/:id/exhibitors", eventPageRateLimit, async (req, res) =
     business: suspended ? { ...business, kycStatus: "pending" as const, products: null, hasPage: false } : { ...business, hasPage: directoryListed && kycWorkflowStatus === "verified" && !!business.companyName },
   }));
 
-  res.json({ exhibitors, total, page, pageSize: EXHIBITORS_PAGE_SIZE });
+  // What visitors can narrow a long list by; asked for once, with the first page of the whole list.
+  const products = !q && page === 1 && total > PRODUCT_FILTER_FROM
+    ? commonProducts((await prisma.exhibitionExhibitor.findMany({ where: { ...where, business: { suspended: false, products: { not: null } } }, select: { business: { select: { products: true } } } })).map((row) => row.business.products))
+    : [];
+
+  res.json({ exhibitors, total, page, pageSize: EXHIBITORS_PAGE_SIZE, products });
 });
 
 // Phase 28 — public "get published floor plan" for an exhibition. Same

@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { Link } from "react-router-dom";
 import { Minus, Plus, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,7 +11,7 @@ import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
 
 /**
  * Pick tickets on the event page: how many of each type, a running total with the group discount, then on
- * to checkout with the choice. Seated types are chosen on the hall map of the checkout; anything not on sale is only shown.
+ * to checkout with the choice. Seated types are only listed: their seats are picked on the hall map; so is anything not on sale.
  */
 export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnSale, basket, onChange, summaryClassName }: {
   eventId: string;
@@ -24,11 +25,12 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
 }) {
   const summary = basketSummary(basket, tickets, groupDiscounts);
   const nextTier = nextGroupTier(groupDiscounts, summary.quantity);
+  const moreButtons = useRef(new Map<string, HTMLButtonElement>());
   const setCount = (ticket: PublicEventTicketType, count: number) => onChange({ ...basket, [ticket.id]: Math.max(0, Math.min(count, maxPerOrderNow(ticket))) });
 
   return (
     <div className="space-y-4">
-      <ul className="space-y-3">
+      <ul className="divide-y">
         {tickets.map((ticket) => {
           const count = basket[ticket.id] ?? 0;
           const max = maxPerOrderNow(ticket);
@@ -36,28 +38,43 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
           const seated = Boolean(ticket.seated);
           const pickable = !ticket.soldOut && !notOnSale && !seated && max > 0;
           return (
-            <li key={ticket.id} className={`rounded-xl border p-4 transition-shadow duration-base ease-standard ${count > 0 ? "border-primary ring-2 ring-primary/20" : "hover:shadow-md"}`}>
-              <div className="flex flex-wrap items-center justify-between gap-4">
-                <div className="min-w-0 flex-1 basis-56">
-                  <p id={`picker-ticket-${ticket.id}`} className="font-semibold">{ticket.name}</p>
-                  {ticket.description && <p className="mt-1 text-sm text-muted-foreground line-clamp-2">{ticket.description}</p>}
-                  <p className="mt-2 text-xs text-muted-foreground">
-                    {notOnSale ? "Paid tickets aren't on sale yet" : ticket.soldOut ? "Sold out" : ticket.remaining <= 10 ? <span className="font-medium text-warning-ink">Only {ticket.remaining} left</span> : `${ticket.remaining} remaining`}
-                    {ticket.lowStock && !ticket.soldOut && !notOnSale && <span className="ml-2 rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}
-                  </p>
+            <li key={ticket.id} className="py-3 first:pt-0 sm:py-4 last:pb-0">
+              <div className="flex items-center justify-between gap-4">
+                <div className="min-w-0">
+                  <p id={`picker-ticket-${ticket.id}`} className="break-words font-semibold">{ticket.name}</p>
+                  {ticket.description && <p className="mt-0.5 break-words text-sm text-muted-foreground">{ticket.description}</p>}
+                  {/* Only what changes a decision: nothing is said while there are plenty. */}
+                  {notOnSale ? <p className="mt-1 text-sm text-muted-foreground">Paid tickets aren't on sale yet</p>
+                    : ticket.soldOut ? <p className="mt-1 text-sm text-muted-foreground">Sold out</p>
+                    : ticket.remaining <= 10 ? <p className="mt-1 text-sm font-medium text-warning-ink">Only {ticket.remaining} left</p>
+                    : ticket.lowStock ? <p className="mt-1 text-sm font-medium text-warning-ink">Filling fast</p> : null}
                 </div>
-                <p className="font-display text-lg font-semibold whitespace-nowrap">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</p>
-                {pickable && (
-                  <div className="flex items-center gap-3">
-                    {/* The ticket type is in the description, so the buttons read "Fewer tickets, General Entry". */}
-                    <Button variant="outline" size="icon" aria-label="Fewer tickets" aria-describedby={`picker-ticket-${ticket.id}`} onClick={() => setCount(ticket, count - 1)} disabled={count === 0}><Minus className="h-4 w-4" /></Button>
-                    <span className="w-8 text-center font-semibold" aria-live="polite">{count}</span>
-                    <Button variant="outline" size="icon" aria-label="More tickets" aria-describedby={`picker-ticket-${ticket.id}`} onClick={() => setCount(ticket, count + 1)} disabled={count >= max}><Plus className="h-4 w-4" /></Button>
-                  </div>
-                )}
-                {seated && !ticket.soldOut && !notOnSale && <Button asChild variant="outline" size="sm" className="min-h-11 md:min-h-0"><Link to={`/event/${eventId}/tickets`} aria-describedby={`picker-ticket-${ticket.id}`}>Choose seats</Link></Button>}
+                <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:items-center sm:gap-4">
+                  <p className="whitespace-nowrap font-semibold">{ticketPrice(Number(ticket.price), ticket.currency)}{ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} />}</p>
+                  {pickable && (
+                    <div className="flex items-center gap-2">
+                      {/* The ticket type is in the description, so the buttons read "Fewer tickets, General Entry". */}
+                      {count > 0 && <Button variant="outline" size="icon" aria-label="Fewer tickets" aria-describedby={`picker-ticket-${ticket.id}`} onClick={() => { setCount(ticket, count - 1); if (count === 1) moreButtons.current.get(ticket.id)?.focus(); }}><Minus className="h-4 w-4" /></Button>}
+                      <span className={count > 0 ? "w-6 text-center font-semibold" : "sr-only"} aria-live="polite">{count}</span>
+                      {/* "Add" becomes the plus button in place, so the keyboard stays on it. */}
+                      <Button
+                        key="more"
+                        ref={(element) => { if (element) moreButtons.current.set(ticket.id, element); else moreButtons.current.delete(ticket.id); }}
+                        variant="outline"
+                        size={count > 0 ? "icon" : "default"}
+                        aria-label={count > 0 ? "More tickets" : undefined}
+                        aria-describedby={`picker-ticket-${ticket.id}`}
+                        className="aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+                        aria-disabled={count >= max || undefined}
+                        onClick={() => { if (count < max) setCount(ticket, count + 1); }}
+                      >
+                        {count > 0 ? <Plus className="h-4 w-4" /> : "Add"}
+                      </Button>
+                    </div>
+                  )}
+                </div>
               </div>
-              {pickable && <p className="mt-3 text-xs text-muted-foreground">Maximum {max} per order</p>}
+              {pickable && count >= max && <p role="status" className="mt-2 text-right text-xs text-muted-foreground">Maximum {max} per order</p>}
               {ticket.soldOut && !notOnSale && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={`/event/${eventId}`} />}
             </li>
           );

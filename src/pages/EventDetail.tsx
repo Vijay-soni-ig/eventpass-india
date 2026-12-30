@@ -3,7 +3,7 @@ import { siteOrigin } from "@/lib/nativeApp";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { BadgeCheck, Building2, Calendar, CalendarPlus, DoorOpen, ExternalLink, Languages, MapPin, Monitor, Radio, RotateCcw, Share2, SquareParking, Star, Tag, Ticket, TrainFront, UserCheck, Users } from "lucide-react";
+import { BadgeCheck, Building2, Calendar, CalendarPlus, MapPin, Monitor, Radio, Share2, Star, Ticket, Users } from "lucide-react";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -23,10 +23,8 @@ import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { downloadEventIcs } from "@/lib/calendar";
 import { usePublicExhibition, usePublicFloorPlans } from "@/hooks/usePublicExhibitions";
-import { WhatToExpect } from "@/components/exhibition/WhatToExpect";
 import { EventScheduleSection } from "@/components/exhibition/EventScheduleSection";
 import { mergeSchedule } from "@/lib/scheduleTimeline";
-import { EventGallery } from "@/components/exhibition/EventGallery";
 import { StallsForYou } from "@/components/exhibition/StallsForYou";
 import { ExhibitorDirectory } from "@/components/exhibition/ExhibitorDirectory";
 import { useMyRouteSync } from "@/hooks/useMyRouteSync";
@@ -38,9 +36,15 @@ import { isUnreachable, loadProblem } from "@/lib/apiClient";
 import { hasPlace } from "@/components/floorplan/hallPlaces";
 import { VisitorHallMap } from "@/components/floorplan/VisitorHallMap";
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb";
-import { WhoShouldAttend } from "@/components/exhibition/WhoShouldAttend";
+import { HallMapPreview } from "@/components/floorplan/HallMapPreview";
+import { EventAbout } from "@/components/events/EventAbout";
+import { EventPeople } from "@/components/events/EventPeople";
+import { EventVenueCard } from "@/components/events/EventVenueCard";
+import { EventNow } from "@/components/events/EventNow";
+import { useWideScreen } from "@/hooks/useWideScreen";
 import { EventMoreLikeThis } from "@/components/events/EventMoreLikeThis";
 import { EventCountdown } from "@/components/events/EventCountdown";
+import { EventAside } from "@/components/events/EventAside";
 import { EventSectionNav, type EventSection } from "@/components/events/EventSectionNav";
 import { EventTicketPicker, TicketOrderSummary } from "@/components/events/EventTicketPicker";
 import { basketSummary, checkoutPath, ticketPrice } from "@/lib/eventTicketBasket";
@@ -55,15 +59,14 @@ import { ratingLabel } from "@/lib/socialProof";
 import { ReportEventButton } from "@/components/events/ReportEventButton";
 import { EventRatingCard } from "@/components/events/EventRatingCard";
 import { EventExpoPass } from "@/components/events/EventExpoPass";
-import { EventTestimonials } from "@/components/events/EventTestimonials";
+import { EventPhotosAndReviews } from "@/components/events/EventPhotosAndReviews";
 import { SaleAlertButton, SaleAlertReturn } from "@/components/events/SaleAlertButton";
 import { ATTENDANCE_OPTIONS, eventPlaceLabel } from "@/lib/attendanceMode";
 import { eventPhase, refundUntilLabel } from "@/lib/eventCountdown";
 import { eventStage, saleOpensLabel, stageChipLabel, type EventStage } from "@/lib/eventStage";
 import { useMyEventTickets } from "@/hooks/useMyEventTickets";
 
-const HallCard = lazy(() => import("@/components/events/HallCard"));
-const VenueLocationMap = lazy(() => import("@/components/venue/VenueLocationMap").then((m) => ({ default: m.VenueLocationMap })));
+const HallTickets = lazy(() => import("@/components/events/HallTickets"));
 
 /** "10:00 AM – 6:00 PM", "From 10:00 AM", or "" when no time is set. */
 function timeRange(start?: string | null, end?: string | null) {
@@ -95,7 +98,6 @@ const STAGE_CHIP_CLASS: Record<EventStage, string> = {
 // Outline buttons on the dark cover, as on the other navy surfaces (How exhibitions work).
 const ON_COVER_BUTTON = "border-primary-foreground/30 text-on-brand hover:bg-primary-foreground/10 hover:text-on-brand";
 const PUBLIC_PARTICIPANT_MODULES = new Set(["PARTICIPANTS", "SPEAKERS", "SPONSORS", "VENDORS", "PARTNERS"]);
-const participantLabels: Record<string, string> = { SPEAKER: "Speakers", SPONSOR: "Sponsors", VENDOR: "Vendors", PARTNER: "Partners", STAFF: "Team", CUSTOM: "Participants" };
 
 export default function EventDetail() {
   const { id } = useParams<{ id: string }>();
@@ -142,7 +144,10 @@ export default function EventDetail() {
   const [mapFocus, setMapFocus] = useState<{ stallId: string; token: number } | null>(null);
   // Tickets picked on this page, by ticket type id; checkout receives them in its link.
   const [pickedTickets, setPickedTickets] = useState<Basket>({});
+  // The hall map opens when asked for, or from the start for somebody whose link leads to it.
+  const [mapWanted, setMapWanted] = useState(() => window.location.hash === "#hall-map" || ["stall", "here", "near"].some((name) => searchParams.has(name)));
   const findStallOnMap = (stallId: string) => {
+    setMapWanted(true);
     setMapFocus({ stallId, token: Date.now() });
     window.setTimeout(() => keepStallClear(document.getElementById("hall-map"), { from: "start" }), 50);
   };
@@ -194,6 +199,7 @@ export default function EventDetail() {
   // Old links ended in /exhibit (or ?exhibit=1) to reach the exhibitor box; that is now its own page.
   const wantsExhibit = searchParams.has("exhibit");
 
+  const wide = useWideScreen();
   const viewedEventId = data?.event.id;
   useEffect(() => {
     if (!viewedEventId) return;
@@ -214,11 +220,6 @@ export default function EventDetail() {
   // One ticket list for every event, exhibitions included; "View tickets" opens the one ticket checkout.
   const showEventTickets = ticketingEnabled;
   const participants = participantsQuery.data?.participants ?? [];
-  const participantGroups = participants.reduce<Record<string, typeof participants>>((groups, participant) => {
-    const key = participantLabels[participant.participantType] ?? "Participants";
-    (groups[key] ??= []).push(participant);
-    return groups;
-  }, {});
   const availableTickets = ticketsQuery.data?.ticketTypes.filter(ticket => !ticket.soldOut) ?? [];
   // Until the organizer can be paid, paid tickets are listed but not on sale; free ones still are.
   const paidNotOnSale = ticketsQuery.data?.paidTicketsOnSale === false;
@@ -235,8 +236,11 @@ export default function EventDetail() {
   // Why there is nothing to say about tickets, so that a page opened without internet does not look busy for ever.
   const ticketsMissing = ticketsQuery.data ? null : !online ? "Tickets need internet" : ticketsQuery.isError ? "Tickets did not load" : null;
   const order = basketSummary(basket, catalog, ticketsQuery.data?.groupDiscounts);
+  // Seated tickets are picked on the hall map: every way to buy leads there, and is called what it does.
+  const seatedTickets = catalog.filter((ticket) => ticket.seated);
+  const onlySeats = seatedTickets.length > 0 && seatedTickets.length === catalog.length;
   // With the list on the page, "Get tickets" goes to it; otherwise straight to checkout.
-  const ticketsTarget = ticketsQuery.data ? "#tickets" : `/event/${event.id}/tickets`;
+  const ticketsTarget = ticketsQuery.data && !onlySeats ? "#tickets" : `/event/${event.id}/tickets`;
   const mapQuery = formatPlace(event.venue, event.city);
   const venuePin = event.physicalVenue;
   const pin = venuePin && venuePin.latitude != null && venuePin.longitude != null ? { latitude: venuePin.latitude, longitude: venuePin.longitude } : null;
@@ -269,31 +273,14 @@ export default function EventDetail() {
   const registrationOpen = !ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
   const ticketIcon = <Ticket className="h-4 w-4" aria-hidden="true" />;
 
-  // At a glance: only the facts this event has, and only those the top of the page does not already say (when, where, price).
-  const glanceIcon = "h-3.5 w-3.5";
+  // The short facts a visitor checks before paying, said once, in "Good to know".
   const refundText = exhibition?.refundPolicy ?? event.refundPolicy;
-  const glance: Array<{ label: string; icon: ReactNode; value: ReactNode; extra?: ReactNode }> = [
-    ...(event.languages && event.languages.length > 0 ? [{ label: "Language", icon: <Languages className={glanceIcon} aria-hidden="true" />, value: event.languages.map((language) => language.name).join(", ") }] : []),
-    ...(event.ageLimit ? [{ label: "Age", icon: <UserCheck className={glanceIcon} aria-hidden="true" />, value: `${event.ageLimit}+`, extra: `${event.ageLimit} years and over` }] : []),
-    ...(event.refundCutoffHours != null ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: refundUntilLabel(event, event.refundCutoffHours) ?? refundCutoffLabel(event.refundCutoffHours), extra: refundText ? <a href="#good-to-know" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">Refund policy</a> : undefined }]
-      : refundText ? [{ label: "Refunds", icon: <RotateCcw className={glanceIcon} aria-hidden="true" />, value: <a href="#good-to-know" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4">See the policy</a> }] : []),
+  const facts = [
+    ...(event.languages && event.languages.length > 0 ? [{ label: "Language", value: event.languages.map((language) => language.name).join(", ") }] : []),
+    ...(event.ageLimit ? [{ label: "Age", value: `${event.ageLimit} and over` }] : []),
+    ...(event.refundCutoffHours != null ? [{ label: "Refunds", value: refundUntilLabel(event, event.refundCutoffHours) ?? refundCutoffLabel(event.refundCutoffHours) }] : []),
   ];
-
-  // The section tabs, in page order. A section that renders nothing is left out by the nav itself.
   const hasSchedule = schedule.length > 0;
-  const sections: EventSection[] = [
-    { id: "overview", label: "About" },
-    ...(event.testimonials?.length ? [{ id: "reviews", label: "Reviews" }] : []),
-    ...(showEventTickets ? [{ id: "tickets", label: "Tickets" }] : []),
-    ...(showEventTickets && !ended && ticketsQuery.data?.ticketTypes.some((ticket) => ticket.seated) ? [{ id: "hall", label: "Seats" }] : []),
-    ...(hasSchedule ? [{ id: "schedule", label: "Schedule" }] : []),
-    ...(exhibition ? [{ id: "gallery", label: "Photos" }] : []),
-    ...(participantsEnabled ? [{ id: "participants", label: participantGroups.Speakers && Object.keys(participantGroups).length === 1 ? "Speakers" : "Participants" }] : []),
-    ...(showGettingThere ? [{ id: "venue", label: "Venue" }] : []),
-    ...(exhibition ? [{ id: "exhibitors", label: "Exhibitors" }] : []),
-    // Refunds, FAQ and terms: what a visitor checks before paying, in one section.
-    { id: "good-to-know", label: "Good to know" },
-  ];
   const hasPhotos = (exhibition?.media?.length ?? 0) > 0;
 
   // This page's address without the stall or sign it may have been opened on: sharing and the calendar are about the event.
@@ -349,7 +336,7 @@ export default function EventDetail() {
             {stage === "soon"
               ? lineOpen ? joinLine("w-full") : <SaleAlertButton eventId={event.id} returnTo={canonicalPath} className="w-full" variant={myTickets.length > 0 ? "outline" : "default"} />
               : nothingToSee ? null
-              : <Button className="w-full gap-2" variant={myTickets.length > 0 || (buyableTickets.length === 0 && !ticketsQuery.isLoading) ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "View tickets"}</Link></Button>}
+              : <Button className="w-full gap-2" variant={myTickets.length > 0 || (buyableTickets.length === 0 && !ticketsQuery.isLoading) ? "outline" : "default"} asChild><Link to={`/event/${event.id}/tickets`}>{ticketIcon}{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : onlySeats ? "Choose seats" : "View tickets"}</Link></Button>}
             {stage === "few" && <p className="text-xs font-medium text-warning-ink">Filling fast. Book soon.</p>}
             {stage === "soon" && <p className="text-xs text-muted-foreground">{lineOpen ? "Tickets go on sale soon. Everyone in the line before then gets a random place." : "One email, the moment tickets go on sale."}</p>}
           </div>)}
@@ -357,12 +344,80 @@ export default function EventDetail() {
       </CardContent>
     </Card>
   ) : null;
-  const showAside = Boolean(bookingCard);
   // Phones: the bar at the bottom, only when it has something to offer.
   const mobileBar = (ticketingEnabled && !ticketsQuery.isError && !(nothingToSee && stage !== "soon")) || myTickets.length > 0;
-  const hasExhibitorOnMap = mapShown;
   const allStalls = publishedFloorPlans.length > 0 ? publishedFloorPlans.flatMap((plan) => plan.objects.map((object) => object.stall)) : exhibition?.stalls ?? [];
   const stallsAvailable = allStalls.filter((stall) => stall.status === "available").length;
+
+  // The page below the banner, section by section. Each renders nothing when it has nothing to say.
+  const emptyList = Boolean(ticketsQuery.data) && catalog.length === 0;
+  const ticketList = <EventTicketPicker eventId={event.id} tickets={catalog} groupDiscounts={ticketsQuery.data?.groupDiscounts} paidNotOnSale={paidNotOnSale} basket={basket} onChange={setPickedTickets} summaryClassName="lg:hidden" />;
+  const looseTickets = catalog.filter((ticket) => !ticket.seated);
+  const ticketSection = !showEventTickets ? null : (
+    // With no list to show, the booking card beside the page already says when sales open; phones have no such card.
+    <Card id="tickets" className={`scroll-mt-44 short:scroll-mt-4 ${emptyList ? "lg:hidden" : ""}`}>
+      <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
+      <CardContent className="space-y-6">
+        {ticketsMissing ? <ErrorState title="Tickets temporarily unavailable" description={online ? "We couldn’t load ticket availability. Please try again." : "There is no internet right now. Tickets show here once you are back online."} onRetry={() => ticketsQuery.refetch()} />
+          : !ticketsQuery.data ? <div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div>
+          : emptyList ? <p className="text-sm text-muted-foreground">{salesOpen ? `Sales open ${salesOpen}.` : "Ticket sales are not available yet."}</p>
+          : seatedTickets.length === 0 ? ticketList
+          : <LoadBoundary fallback={ticketList}><Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
+              <HallTickets eventId={event.id} tickets={seatedTickets} paidNotOnSale={paidNotOnSale} fallback={ticketList}>
+                {looseTickets.length > 0 && <EventTicketPicker eventId={event.id} tickets={looseTickets} groupDiscounts={ticketsQuery.data.groupDiscounts} paidNotOnSale={paidNotOnSale} basket={basket} onChange={setPickedTickets} summaryClassName="lg:hidden" />}
+              </HallTickets>
+            </Suspense></LoadBoundary>}
+        {/* The booking card and the bar on phones say "Choose seats"; not when they are about something else. */}
+        {seatedTickets.length > 0 && buyableTickets.some((ticket) => ticket.seated) && (!onlySeats || myTickets.length > 0) && <Button variant="outline" asChild><Link to={`/event/${event.id}/tickets`}>Choose seats</Link></Button>}
+      </CardContent>
+    </Card>
+  );
+  const mapOpen = mapShown && (mapWanted || stage === "live");
+  const findStall = mapShown ? findStallOnMap : undefined;
+  const openMap = () => {
+    setMapWanted(true);
+    window.setTimeout(() => document.getElementById("hall-map")?.scrollIntoView({ block: "start" }), 50);
+  };
+  const exhibitorSection = !linkedExhibitionId ? null : (
+    <div id="exhibitors" className="scroll-mt-44 short:scroll-mt-4 space-y-4 empty:hidden">
+      <StallsForYou eventId={event.id} onFindStall={findStall} />
+      <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={findStall} map={mapShown && !mapOpen ? <HallMapPreview floorPlans={publishedFloorPlans} eventId={event.id} exhibitionId={linkedExhibitionId} onOpen={openMap} /> : undefined} />
+      {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
+      {mapOpen && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} schedule={schedule} timeZone={event.timezone} />}
+      {mapFailed && <div id="hall-map" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card"><ErrorState title="Could not load the hall map" description={loadProblem(floorPlansQuery.error)} onRetry={() => void floorPlansQuery.refetch()} /></div>}
+      {/* For companies: one line; stalls, prices and applying are on their own page. */}
+      {isExhibition && !ended && (
+        <div className="flex items-center justify-between gap-4 rounded-xl border bg-card px-4 py-4 sm:px-6" data-testid="event-exhibit-band">
+          <p className="min-w-0"><span className="font-medium">Want a stall here?</span>{stallsAvailable > 0 && <span className="text-muted-foreground"> {stallsAvailable} {stallsAvailable === 1 ? "is" : "are"} free.</span>}</p>
+          <Button asChild variant="outline"><Link to={`${canonicalPath}/exhibit`}>See stalls and apply</Link></Button>
+        </div>
+      )}
+    </div>
+  );
+  const blocks = {
+    tickets: ticketSection,
+    about: <EventAbout title={event.title} description={event.description} highlights={exhibition?.highlights} audiences={exhibition?.audiences} />,
+    pass: <EventExpoPass expoPass={event.expoPass} />,
+    exhibitors: exhibitorSection,
+    schedule: hasSchedule ? <div id="schedule" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card p-6 shadow-card"><EventScheduleSection schedule={schedule} timezone={event.timezone} eventId={event.id} /></div> : null,
+    people: participantsEnabled && participantsQuery.isError
+      ? <Card id="participants"><CardContent className="pt-6"><ErrorState title="Participants temporarily unavailable" description="We couldn’t load event participants. Please try again." onRetry={() => participantsQuery.refetch()} /></CardContent></Card>
+      : <EventPeople eventId={event.id} people={participants} />,
+    photos: <EventPhotosAndReviews photos={exhibition?.media} eventName={event.title} testimonials={event.testimonials} organizerName={event.organizer.name} returnTo={canonicalPath} />,
+  };
+  // What a visitor needs first changes with the day: buying before, finding your way during, looking back after.
+  const nothingToBuy = Boolean(ticketsQuery.data) && buyableTickets.length === 0;
+  const sectionOrder: Array<keyof typeof blocks> = ended ? ["photos", "about", "exhibitors", "people", "schedule"]
+    : stage === "live" && (myTickets.length > 0 || nothingToBuy || !showEventTickets) ? ["exhibitors", "schedule", "pass", "tickets", "about", "people", "photos"]
+    : stage === "live" ? ["tickets", "exhibitors", "schedule", "about", "pass", "people", "photos"]
+    : nothingToBuy ? ["about", "tickets", "pass", "exhibitors", "schedule", "people", "photos"]
+    : ["tickets", "about", "pass", "exhibitors", "schedule", "people", "photos"];
+  // The tabs, in page order and named like their headings. One without its section on the page is left out by the nav itself.
+  const TABS: Partial<Record<keyof typeof blocks, EventSection>> = { tickets: { id: "tickets", label: "Tickets" }, about: { id: "overview", label: "About" }, exhibitors: { id: "exhibitors", label: "Exhibitors" }, schedule: { id: "schedule", label: "Schedule" } };
+  const venueCard = showGettingThere ? <EventVenueCard pin={pin} name={venuePin?.name ?? event.venue ?? "the venue"} address={venueAddress} rows={gettingThere} mapUrl={mapUrl} /> : null;
+  // On wide screens the venue is beside the page, in view from the start, so it needs no tab.
+  const tabs = [...sectionOrder.flatMap((id) => TABS[id] ?? []), ...(venueCard && !wide ? [{ id: "venue", label: "Venue" }] : [])];
+  const organizerCard = <EventOrganizerCard organizer={event.organizer} returnTo={canonicalPath} />;
 
   const seoDescription = event.seoDescription?.trim() || event.description?.trim() || `${event.title} on ExhibitTix. Discover event details, dates, venue, organizer information and ticket availability.`;
   const canonicalUrl = `https://exhibittix.com${canonicalPath}`;
@@ -452,7 +507,7 @@ export default function EventDetail() {
         <div className="absolute inset-0 -z-10">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="h-full w-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-brand-navy-deep via-brand-navy-deep/75 to-brand-navy-deep/25" aria-hidden="true" />
         <div className="container mx-auto flex min-h-[22rem] flex-col justify-end px-4 pb-8 pt-16 lg:min-h-[24rem]">
-          <div className={`min-w-0 text-on-brand ${showAside ? "max-w-3xl lg:w-2/3 lg:pr-8" : "max-w-3xl"}`}>
+          <div className={`min-w-0 text-on-brand ${bookingCard ? "max-w-3xl lg:w-2/3 lg:pr-8" : "max-w-3xl"}`}>
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
               {chipLabel && <span className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium ${STAGE_CHIP_CLASS[stage]}`} data-testid="event-stage-chip">{stage === "live" && <Radio className="h-3.5 w-3.5" aria-hidden="true" />}{chipLabel}</span>}
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium text-on-brand/85">
@@ -487,11 +542,13 @@ export default function EventDetail() {
         </div>
       </section>
 
-      <EventSectionNav sections={sections} beside={showAside} />
+      <EventSectionNav sections={tabs} beside={Boolean(bookingCard)} />
 
-      <section className="container mx-auto px-4 pb-12 pt-6">
-        <div className="grid gap-8 lg:grid-cols-3">
-          <div className={`space-y-8 ${showAside ? "lg:col-span-2" : "lg:col-span-3"}`}>
+      <section className="container mx-auto px-4 pb-6 pt-4 sm:pb-12 sm:pt-6">
+        {/* Cards sit closer to the edges of a phone, so the page is shorter and lines are longer. */}
+        <div className="grid gap-4 max-sm:[&_.p-6]:px-4 max-sm:[&_.p-6]:pb-4 sm:gap-8 lg:grid-cols-3">
+          {/* min-w-0: a wide part inside (a row that scrolls sideways) must never make the page wider than the phone. */}
+          <div className="min-w-0 space-y-4 sm:space-y-6 lg:col-span-2">
         {/* Happening now: what a visitor at or on the way to the event needs first. */}
         {stage === "live" && (
           <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-destructive/25 bg-destructive/5 p-5" data-testid="event-live-band">
@@ -499,9 +556,10 @@ export default function EventDetail() {
               <p className="flex items-center gap-2 text-sm font-medium text-destructive-ink"><Radio className="h-4 w-4" aria-hidden="true" />On today</p>
               <h2 className="mt-1 font-display text-xl font-semibold">{eventTime ? `Open ${eventTime}` : "Open today"}</h2>
               <p className="mt-1 text-sm text-muted-foreground">{eventPlaceLabel(event, "Venue TBA")}</p>
+              <EventNow schedule={schedule} timezone={event.timezone} />
             </div>
             <div className="flex flex-wrap gap-2">
-              {hasSchedule && <Button asChild className="gap-2"><a href="#schedule"><Calendar className="h-4 w-4" aria-hidden="true" />Today's schedule</a></Button>}
+              {hasSchedule && <Button asChild variant="outline" className="gap-2"><a href="#schedule"><Calendar className="h-4 w-4" aria-hidden="true" />Today's schedule</a></Button>}
               {mapUrl && <Button asChild variant="outline" className="gap-2"><a href={mapUrl} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>}
             </div>
           </div>
@@ -519,115 +577,20 @@ export default function EventDetail() {
             </div>
           </div>
         )}
-            {/* The facts that decide a visit, beyond when, where and price. */}
-            {glance.length > 0 && (
-              <dl className="flex flex-wrap gap-x-10 gap-y-4 rounded-xl border bg-card p-5" data-testid="event-glance">
-                {glance.map((cell) => <div key={cell.label} className="min-w-0">
-                  <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">{cell.icon}{cell.label}</dt>
-                  <dd className="mt-1 font-semibold text-foreground">{cell.value}</dd>
-                  {cell.extra && <dd className="text-sm text-muted-foreground">{cell.extra}</dd>}
-                </div>)}
-              </dl>
-            )}
             {ended && <EventRatingCard eventId={event.id} ended organizerName={event.organizer.name} />}
-            <Card id="overview" className="scroll-mt-44 short:scroll-mt-4"><CardHeader><CardTitle as="h2">About this event</CardTitle></CardHeader><CardContent><p className="whitespace-pre-wrap text-muted-foreground leading-7">{event.description || "More event information will be available soon."}</p></CardContent></Card>
-            <EventExpoPass expoPass={event.expoPass} />
-            <EventTestimonials testimonials={event.testimonials} organizerName={event.organizer.name} returnTo={canonicalPath} />
-
-            <div id="tickets" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
-            {showEventTickets && !ticketsMissing && ticketsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><div className="space-y-3"><Skeleton className="h-16" /><Skeleton className="h-16" /></div></CardContent></Card>}
-            {showEventTickets && ticketsMissing && <Card><CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader><CardContent><ErrorState title="Tickets temporarily unavailable" description={online ? "We couldn’t load ticket availability. Please try again." : "There is no internet right now. Tickets show here once you are back online."} onRetry={() => ticketsQuery.refetch()} /></CardContent></Card>}
-            {showEventTickets && ticketsQuery.data && <Card>
-              <CardHeader><CardTitle as="h2">Tickets</CardTitle></CardHeader>
-              <CardContent className="space-y-4">
-                {ticketsQuery.data.ticketTypes.length === 0
-                  ? <p className="text-sm text-muted-foreground">{ticketsQuery.data.nextSaleStartsAt ? `Sales open ${saleOpensLabel(ticketsQuery.data.nextSaleStartsAt, event.timezone)}.` : "Ticket sales are not available yet."}</p>
-                  : <EventTicketPicker eventId={event.id} tickets={ticketsQuery.data.ticketTypes} groupDiscounts={ticketsQuery.data.groupDiscounts} paidNotOnSale={paidNotOnSale} basket={basket} onChange={setPickedTickets} summaryClassName="lg:hidden" />}
-              </CardContent>
-            </Card>}
-            </div>
-            {showEventTickets && !ended && ticketsQuery.data?.ticketTypes.some((ticket) => ticket.seated) && (
-              <div id="hall" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
-                <LoadBoundary fallback={null}><Suspense fallback={<Skeleton className="h-96 w-full rounded-xl" />}>
-                  <HallCard eventId={event.id} tickets={ticketsQuery.data.ticketTypes.filter((ticket) => ticket.seated)} paidNotOnSale={paidNotOnSale} />
-                </Suspense></LoadBoundary>
-              </div>
-            )}
-
-            {exhibition && <>
-              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhatToExpect highlights={exhibition.highlights} /></div>
-              <div className="rounded-xl border bg-card p-6 empty:hidden"><WhoShouldAttend audiences={exhibition.audiences} /></div>
-            </>}
-            <div id="schedule" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card p-6 empty:hidden"><EventScheduleSection schedule={schedule} timezone={event.timezone} eventId={event.id} /></div>
-            {exhibition && <>
-              <div id="gallery" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card p-6 empty:hidden"><EventGallery media={exhibition.media} exhibitionName={exhibition.name} /></div>
-            </>}
-
-            <div id="participants" className="scroll-mt-44 short:scroll-mt-4 empty:hidden">
-            {participantsEnabled && participantsQuery.isLoading && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><div className="grid sm:grid-cols-2 gap-3"><Skeleton className="h-20" /><Skeleton className="h-20" /></div></CardContent></Card>}
-            {participantsEnabled && participantsQuery.isError && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><ErrorState title="Participants temporarily unavailable" description="We couldn’t load event participants. Please try again." onRetry={() => participantsQuery.refetch()} /></CardContent></Card>}
-            {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participantsQuery.data && participants.length === 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent><p className="text-sm text-muted-foreground">No participants have been announced yet.</p></CardContent></Card>}
-            {participantsEnabled && !participantsQuery.isLoading && !participantsQuery.isError && participants.length > 0 && <Card><CardHeader><CardTitle as="h2">Event participants</CardTitle></CardHeader><CardContent className="space-y-7">{Object.entries(participantGroups).map(([group, items]) => <section key={group}><h3 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{group}</h3><div className="grid sm:grid-cols-2 gap-4">{items.map(participant => <Link key={participant.id} to={`${getPublicEventPath(event.id)}/participants/${participant.id}`} className="flex gap-3 rounded-xl border p-4 transition-colors hover:bg-muted/50">{participant.photoUrl ? <img src={participant.photoUrl} alt="" className="h-14 w-14 rounded-lg object-cover shrink-0" /> : <div className="h-14 w-14 rounded-lg bg-muted flex items-center justify-center shrink-0"><Users className="w-5 h-5 text-muted-foreground" /></div>}<div className="min-w-0"><p className="font-semibold truncate">{participant.name}</p>{(participant.title || participant.organization) && <p className="text-sm text-muted-foreground">{[participant.title, participant.organization].filter(Boolean).join(" · ")}</p>}{participant.bio && <p className="mt-1 text-sm text-muted-foreground line-clamp-3">{participant.bio}</p>}</div></Link>)}</div></section>)}</CardContent></Card>}
-            </div>
-
-            {showGettingThere && (
-              <Card id="venue" className="scroll-mt-44 short:scroll-mt-4">
-                <CardHeader><CardTitle as="h2">Getting there</CardTitle></CardHeader>
-                <CardContent className="space-y-4">
-                  {pin && <LoadBoundary fallback={null}><Suspense fallback={<Skeleton className="h-64 w-full rounded-xl" />}>
-                    <VenueLocationMap latitude={pin.latitude} longitude={pin.longitude} label={venuePin?.name ?? event.venue ?? "the venue"} />
-                  </Suspense></LoadBoundary>}
-                  {venueAddress && <p className="text-sm text-muted-foreground">{venueAddress}</p>}
-                  {gettingThere.length > 0 && <dl className="grid gap-x-6 gap-y-5 sm:grid-cols-2" data-testid="getting-there">
-                    {gettingThere.map((row) => <div key={row.key} className="min-w-0">
-                      <dt className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">{row.key === "transit" ? <TrainFront className={glanceIcon} aria-hidden="true" /> : row.key === "parking" ? <SquareParking className={glanceIcon} aria-hidden="true" /> : <DoorOpen className={glanceIcon} aria-hidden="true" />}{row.label}</dt>
-                      {row.lines.map((line, index) => <Fragment key={index}>
-                        <dd className="mt-1 whitespace-pre-line break-words text-sm">{line.text}</dd>
-                        {line.note && <dd className="break-words text-sm text-muted-foreground">{line.note}</dd>}
-                      </Fragment>)}
-                    </div>)}
-                  </dl>}
-                  {mapUrl && <Button variant="outline" asChild className="gap-2"><a href={mapUrl} target="_blank" rel="noreferrer"><MapPin className="h-4 w-4" aria-hidden="true" />Get directions<span className="sr-only"> (opens in a new tab)</span></a></Button>}
-                </CardContent>
-              </Card>
-            )}
-
-
-
-
-            {linkedExhibitionId && <div id="exhibitors" className="scroll-mt-44 short:scroll-mt-4 space-y-4 empty:hidden">
-              <StallsForYou eventId={event.id} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
-              <ExhibitorDirectory exhibitionId={linkedExhibitionId} onFindStall={publishedFloorPlans.length > 0 ? findStallOnMap : undefined} />
-              {/* Who is where: the visitor's map has exhibitors on it, not stall prices (those are on the exhibit page). */}
-              {hasExhibitorOnMap && <VisitorHallMap floorPlans={publishedFloorPlans} focus={mapFocus} onFindStall={findStallOnMap} exhibitionId={linkedExhibitionId} eventId={event.id} schedule={schedule} timeZone={event.timezone} />}
-              {mapFailed && <div id="hall-map" className="scroll-mt-44 short:scroll-mt-4 rounded-xl border bg-card"><ErrorState title="Could not load the hall map" description={loadProblem(floorPlansQuery.error)} onRetry={() => void floorPlansQuery.refetch()} /></div>}
-            </div>}
-
-            <EventGoodToKnow refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
-
-            <EventOrganizerCard organizer={event.organizer} returnTo={canonicalPath} />
+            {sectionOrder.map((id) => blocks[id] && <Fragment key={id}>{blocks[id]}</Fragment>)}
+            {!wide && venueCard}
+            <EventGoodToKnow facts={facts} refundPolicy={refundText} faqs={exhibition?.faqs} terms={exhibition?.terms ?? event.terms} />
+            {!wide && organizerCard}
             <div className="flex justify-center lg:justify-start"><ReportEventButton eventId={event.id} returnTo={canonicalPath} /></div>
           </div>
 
-          {/* Reaches up over the cover, so the price and the way to buy are on the first screen; then it stays in view. */}
-          {showAside && <aside className="relative z-40 hidden lg:sticky lg:top-48 lg:-mt-60 lg:block lg:self-start">{bookingCard}</aside>}
+          {wide && <EventAside booking={bookingCard}>{venueCard}{organizerCard}</EventAside>}
         </div>
       </section>
-      {/* Below the page: want more, then (exhibitions) the band for exhibitors. On phones the bottom bar sits over the end, so the end makes room for it. */}
-      <div className={mobileBar ? "pb-24 lg:pb-0" : undefined}>
+      {/* Below the page: want more. */}
+      <div>
         <EventMoreLikeThis event={event} />
-        {/* For exhibitors: one band at the very end; stalls and applying are on their own page. */}
-        {isExhibition && !ended && (
-          <section className="gradient-hero text-on-brand" data-testid="event-exhibit-band">
-            <div className="container mx-auto flex flex-wrap items-center justify-between gap-5 px-4 py-10">
-              <div className="min-w-0">
-                <h2 className="font-display text-2xl font-semibold">{stallsAvailable > 0 ? `Exhibiting? ${stallsAvailable} stall${stallsAvailable === 1 ? " is" : "s are"} still available` : "Exhibiting at this event?"}</h2>
-                <p className="mt-1 text-on-brand/80">See the hall map and apply. Once the organizer approves you, pick your stall and pay.</p>
-              </div>
-              <Button asChild variant="hero" size="lg" className="gap-2"><Link to={`${canonicalPath}/exhibit`}><Building2 className="h-4 w-4" aria-hidden="true" />See stalls and apply</Link></Button>
-            </div>
-          </section>
-        )}
         {event.madeWithBadge && (
           <p className="py-6 text-center text-xs text-muted-foreground" data-testid="made-with-badge">
             <Link to="/pricing?utm_source=made_with_badge" className="underline-offset-4 hover:text-foreground hover:underline">
@@ -682,13 +645,13 @@ export default function EventDetail() {
               <Button className="flex-1 gap-2" size="lg" asChild>
                 {ticketsTarget.startsWith("#")
                   ? <a href={ticketsTarget}><Ticket className="w-4 h-4" aria-hidden="true" />{buyableTickets.length === 0 ? "View ticket options" : "Get tickets"}</a>
-                  : <Link to={ticketsTarget}><Ticket className="w-4 h-4" aria-hidden="true" />{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : "Get tickets"}</Link>}
+                  : <Link to={ticketsTarget}><Ticket className="w-4 h-4" aria-hidden="true" />{buyableTickets.length === 0 && !ticketsQuery.isLoading ? "View ticket options" : onlySeats ? "Choose seats" : "Get tickets"}</Link>}
               </Button>
             </div>
           )}
         </div>
       )}
     </main>
-    <Footer />
+    <Footer className={mobileBar ? "pb-20 lg:pb-0" : undefined} />
   </div>;
 }

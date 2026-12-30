@@ -63,7 +63,7 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
 
   return (
     <section aria-labelledby="more-like-this-heading" className="border-t bg-muted/30" data-testid="event-more-like-this">
-      <div className="container mx-auto px-4 py-12">
+      <div className="container mx-auto px-4 py-8 sm:py-12">
         <h2 id="more-like-this-heading" className="font-display text-2xl font-semibold">{items.length > 0 ? "You might also like" : "Find more events"}</h2>
         {items.length > 0 && (
           <>
