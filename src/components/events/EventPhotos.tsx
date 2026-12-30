@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
 
 interface MediaItem {
   id: string;
@@ -9,15 +10,12 @@ interface MediaItem {
   caption: string | null;
 }
 
-// Phase 25 — organizer-uploaded gallery (ExhibitionMedia). A single image
-// renders as a plain image with no gallery chrome at all (per the "don't
-// build a gallery UI for one photo" rule); 2+ images get a main image +
-// thumbnail strip and a keyboard/swipe-friendly lightbox. Radix Dialog
-// (already used elsewhere in this app) supplies Escape-to-close and focus
-// trapping for free, so the lightbox itself is only the image/nav layer.
-export function EventGallery({ media, exhibitionName }: { media: MediaItem[] | undefined; exhibitionName: string }) {
-  const items = media ?? [];
-  const [mainIndex, setMainIndex] = useState(0);
+/**
+ * The organizer's photos: the first three in a row, the rest behind "+3". Each opens full screen, where the arrow keys,
+ * the buttons or a swipe go through all of them. The dialog closes on Escape and gives the focus back.
+ */
+export function EventPhotos({ media, exhibitionName }: { media: MediaItem[]; exhibitionName: string }) {
+  const items = media;
   const [lightboxOpen, setLightboxOpen] = useState(false);
   const [lightboxIndex, setLightboxIndex] = useState(0);
   const [touchStartX, setTouchStartX] = useState<number | null>(null);
@@ -34,54 +32,35 @@ export function EventGallery({ media, exhibitionName }: { media: MediaItem[] | u
 
   if (items.length === 0) return null;
 
-  const altFor = (item: MediaItem) => item.altText || `${exhibitionName} — photo`;
-
-  if (items.length === 1) {
-    return (
-      <div>
-        <h2 className="font-display text-xl font-semibold mb-3">Gallery</h2>
-        <div className="aspect-video rounded-2xl overflow-hidden bg-muted">
-          <img src={items[0].imageUrl} alt={altFor(items[0])} className="w-full h-full object-cover" loading="lazy" />
-        </div>
-        {items[0].caption && <p className="text-sm text-muted-foreground mt-2">{items[0].caption}</p>}
-      </div>
-    );
-  }
+  const altFor = (item: MediaItem) => item.altText || `${exhibitionName}, photo`;
 
   const openLightbox = (idx: number) => {
     setLightboxIndex(idx);
     setLightboxOpen(true);
   };
 
+  const shown = items.slice(0, 3);
+  const hidden = items.length - shown.length;
   return (
     <div>
-      <h2 className="font-display text-xl font-semibold mb-3">Gallery</h2>
-      <button
-        type="button"
-        onClick={() => openLightbox(mainIndex)}
-        className="block w-full aspect-video rounded-2xl overflow-hidden bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-        aria-label={`View ${altFor(items[mainIndex])} full size`}
-      >
-        <img src={items[mainIndex].imageUrl} alt={altFor(items[mainIndex])} className="w-full h-full object-cover" loading="lazy" />
-      </button>
-      {items[mainIndex].caption && <p className="text-sm text-muted-foreground mt-2">{items[mainIndex].caption}</p>}
-
-      <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
-        {items.map((item, idx) => (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => setMainIndex(idx)}
-            aria-label={`Show photo ${idx + 1} of ${items.length}`}
-            aria-current={idx === mainIndex}
-            className={`shrink-0 w-16 h-16 rounded-lg overflow-hidden border-2 transition-colors ${
-              idx === mainIndex ? "border-primary" : "border-transparent hover:border-border"
-            }`}
-          >
-            <img src={item.imageUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-          </button>
-        ))}
-      </div>
+      <ul className={cn("grid gap-2", shown.length === 1 ? "grid-cols-1" : shown.length === 2 ? "grid-cols-2" : "grid-cols-[2fr_1fr_1fr]")}>
+        {shown.map((item, idx) => {
+          const more = idx === shown.length - 1 && hidden > 0;
+          return (
+            <li key={item.id} className={cn("relative overflow-hidden rounded-xl bg-muted", shown.length === 1 ? "aspect-video" : "h-32 sm:h-52")}>
+              <button
+                type="button"
+                onClick={() => openLightbox(idx)}
+                aria-label={more ? `See all ${items.length} photos` : `View ${altFor(item)} full size`}
+                className="block h-full w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+              >
+                <img src={item.imageUrl} alt="" className="h-full w-full object-cover" loading="lazy" />
+                {more && <span className="absolute inset-0 flex items-center justify-center bg-brand-navy-deep/60 text-lg font-semibold text-on-brand" aria-hidden="true">+{hidden}</span>}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
 
       <Dialog open={lightboxOpen} onOpenChange={setLightboxOpen}>
         <DialogContent
@@ -95,12 +74,15 @@ export function EventGallery({ media, exhibitionName }: { media: MediaItem[] | u
             setTouchStartX(null);
           }}
         >
+          <DialogTitle className="sr-only">Photos of {exhibitionName}</DialogTitle>
+          <DialogDescription className="sr-only">Photo {lightboxIndex + 1} of {items.length}</DialogDescription>
           <div className="relative">
             <img
               src={items[lightboxIndex].imageUrl}
               alt={altFor(items[lightboxIndex])}
               className="w-full max-h-[80vh] object-contain bg-black"
             />
+            {items.length > 1 && <>
             <button
               type="button"
               onClick={() => setLightboxIndex((i) => (i - 1 + items.length) % items.length)}
@@ -120,6 +102,7 @@ export function EventGallery({ media, exhibitionName }: { media: MediaItem[] | u
             <p className="absolute bottom-2 left-1/2 -translate-x-1/2 text-xs text-background bg-foreground/60 px-2 py-1 rounded-full">
               {lightboxIndex + 1} / {items.length}
             </p>
+            </>}
           </div>
           {items[lightboxIndex].caption && (
             <p className="text-sm text-muted-foreground p-3 text-center">{items[lightboxIndex].caption}</p>

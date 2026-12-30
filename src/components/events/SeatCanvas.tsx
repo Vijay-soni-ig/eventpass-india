@@ -266,8 +266,9 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
   const stageY = layout.stageY + (stageOffset?.dy ?? 0);
 
   return (
-    <div className="relative">
-      <div className="absolute right-2 top-2 z-10 flex gap-1 rounded-md border bg-background/90 p-1 shadow-sm">
+    <div className="relative flex flex-col-reverse gap-2 md:block">
+      {/* In a corner of the map on wide screens; under it on phones, where the buttons would cover seats. */}
+      <div className="flex gap-1 self-end rounded-md border bg-background/90 p-1 shadow-sm md:absolute md:bottom-2 md:right-2 md:z-10">
         <Button type="button" size="icon" variant="ghost" className="h-11 w-11 md:h-8 md:w-8" aria-label="Zoom in" onClick={() => zoomBy(1.3)}><ZoomIn className="h-4 w-4" /></Button>
         <Button type="button" size="icon" variant="ghost" className="h-11 w-11 md:h-8 md:w-8" aria-label="Zoom out" onClick={() => zoomBy(1 / 1.3)}><ZoomOut className="h-4 w-4" /></Button>
         <Button type="button" size="icon" variant="ghost" className="h-11 w-11 md:h-8 md:w-8" aria-label="Show the whole hall" onClick={reset}><Maximize2 className="h-4 w-4" /></Button>
@@ -351,7 +352,7 @@ export default function SeatCanvas({ seats, layout, ariaLabel, seatClass, textCl
           </g>
         </svg>
         {size.width > 0 && tooSmall && (
-          <p aria-hidden="true" className="pointer-events-none absolute inset-x-0 bottom-3 hidden text-center [@media(pointer:coarse)]:block">
+          <p aria-hidden="true" className="pointer-events-none absolute bottom-4 left-2 hidden [@media(pointer:coarse)]:block">
             <span className="rounded-full bg-foreground/85 px-3 py-1.5 text-xs font-medium text-background">Tap the map to zoom in</span>
           </p>
         )}

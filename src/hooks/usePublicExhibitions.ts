@@ -26,6 +26,8 @@ export interface PublicExhibitorsResponse {
   total: number;
   page: number;
   pageSize: number;
+  /** Products several exhibitors show, to narrow a long list by. Only with the first page of the whole list. */
+  products?: string[];
 }
 
 // The QueryClient uses TanStack Query's default retry policy (3 attempts

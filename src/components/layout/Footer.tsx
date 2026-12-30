@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { openCookieSettings } from "@/lib/analyticsConsent";
 import { Mail, Phone, MapPin, Building2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { cn } from "@/lib/utils";
 import { inApp } from "@/lib/nativeApp";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
@@ -10,10 +11,10 @@ import { publishedGuides } from "@/lib/guides";
 import { STATUS_PAGE_URL } from "@/lib/statusPage";
 
 /** In the app the tabs and the menu lead everywhere; only the pages a store and the law ask for are listed. */
-function AppFooter() {
+function AppFooter({ className }: { className?: string }) {
   const links = [["/help", "Help"], ["/contact", "Contact"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/refund-policy", "Refunds"], ["/grievance", "Grievance"]];
   return (
-    <footer className="border-t border-border px-4 py-4 print:hidden">
+    <footer className={cn("border-t border-border px-4 py-4 print:hidden", className)}>
       <ul className="flex flex-wrap justify-center gap-x-5 text-sm">
         {links.map(([to, label]) => <li key={to}><Link to={to} className="inline-flex min-h-11 items-center text-muted-foreground">{label}</Link></li>)}
       </ul>
@@ -21,13 +22,14 @@ function AppFooter() {
   );
 }
 
-const Footer = () => {
+/** `className` is for a page with a bar fixed to the bottom of the phone screen: the footer makes room for it, so its last links stay reachable. */
+const Footer = ({ className }: { className?: string }) => {
   const { user } = useAuth();
   const listExhibitionHref = getListExhibitionHref(user);
   const contact = useSiteContact();
-  if (inApp) return <AppFooter />;
+  if (inApp) return <AppFooter className={className} />;
   return (
-    <footer className="bg-brand-navy text-white">
+    <footer className={cn("bg-brand-navy text-white", className)}>
       <div className="container mx-auto px-4 py-10 md:py-16">
         <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:gap-12 lg:grid-cols-5">
           {/* Brand */}

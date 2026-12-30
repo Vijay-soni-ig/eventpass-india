@@ -44,7 +44,7 @@ test("a visitor zooms the view from a seat with the wheel, two fingers, the butt
   const problems: string[] = [];
   page.on("pageerror", (error) => problems.push(error.message));
   await page.goto(`/event/${await hallWithView(request)}`);
-  await page.getByRole("button", { name: "Stalls Free", exact: true }).click();
+  await page.getByRole("button", { name: /^See the view from/ }).first().click();
   const dialog = page.getByRole("dialog", { name: /View from Stalls/ });
   const canvas = dialog.locator("canvas");
   await expect(canvas).toBeVisible({ timeout: 30_000 });

@@ -315,7 +315,7 @@ test.describe("Seat selling on the hall map", () => {
     const hall = page.getByRole("group", { name: /Hall and prices/ });
     await expect(hall).toBeVisible();
     await expect(hall.getByText("Stalls · Free")).toBeVisible();
-    await page.getByRole("button", { name: "Circle Free", exact: true }).click();
+    await page.getByRole("button", { name: "See the view from E2E Back" }).click();
     const view = page.getByRole("dialog", { name: /View from Circle, row B, seat/ });
     await expect(view.getByText("Row B is the only row of Circle.")).toBeVisible();
     await view.getByRole("button", { name: "Choose this seat, Free" }).click();

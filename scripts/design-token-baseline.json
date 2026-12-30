@@ -21,9 +21,6 @@
   "src/components/organizer/floorplan/vectorImport/imageLoad.ts": {
     "color-literal": 1
   },
-  "src/components/ui/chart.tsx": {
-    "color-literal": 5
-  },
   "src/components/ui/input-otp.tsx": {
     "arbitrary-motion": 1
   },

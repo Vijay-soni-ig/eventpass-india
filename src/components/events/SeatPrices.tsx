@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { ApproxPrice } from "@/components/ui/approx-price";
 import { TicketWaitlistButton } from "@/components/events/TicketWaitlistButton";
 import { ticketPrice } from "@/lib/eventTicketBasket";
@@ -16,7 +17,7 @@ export interface SeatedTicket {
 }
 
 /** The prices of a hall with the colour each has on the map. With several prices, a press shows only the seats of one. */
-export default function SeatPrices({ tickets, tiers, free, onSale, only, onOnly, returnTo }: {
+export default function SeatPrices({ tickets, tiers, free, onSale, only, onOnly, returnTo, onView, className = "grid grid-cols-2 gap-2" }: {
   tickets: SeatedTicket[];
   tiers: Map<string, SeatTier>;
   /** Free seats of each ticket type, by its id. */
@@ -27,10 +28,14 @@ export default function SeatPrices({ tickets, tiers, free, onSale, only, onOnly,
   onOnly: (ticketTypeId: string | null) => void;
   /** Where the waiting list brings a visitor back to after signing in; no waiting list without it. */
   returnTo?: string;
+  /** Shows the stage as seen from the seats of this price; no link without it, or when it is undefined for a price. */
+  onView?: (ticketTypeId: string) => (() => void) | undefined;
+  /** How the prices are laid out. */
+  className?: string;
 }) {
   return (
     <div className="space-y-1.5">
-      <ul aria-label="Seat prices" className="grid grid-cols-2 gap-2">
+      <ul aria-label="Seat prices" className={className}>
       {tickets.map((ticket) => {
         const left = free.get(ticket.id) ?? 0;
         const canBuy = onSale(ticket) && !ticket.soldOut;
@@ -41,7 +46,7 @@ export default function SeatPrices({ tickets, tiers, free, onSale, only, onOnly,
               <span className="block text-sm font-medium">{ticket.name}</span>
               <span className="block text-sm font-semibold">{ticketPrice(Number(ticket.price), ticket.currency)}</span>
               <span className="block text-xs font-normal text-muted-foreground">
-                {!onSale(ticket) ? "Paid tickets aren't on sale yet" : ticket.soldOut ? "Sold out" : left === 0 ? "No free seats right now" : `${left} free seat${left === 1 ? "" : "s"}`}
+                {!onSale(ticket) ? "Paid tickets aren't on sale yet" : ticket.soldOut ? "Sold out" : left === 0 ? "No free seats right now" : `${left} seat${left === 1 ? "" : "s"} left`}
                 {ticket.lowStock && canBuy && left > 0 && <span className="ml-2 whitespace-nowrap rounded-full bg-warning/15 px-2 py-0.5 font-medium text-warning-ink">Filling fast</span>}
               </span>
             </span>
@@ -56,6 +61,7 @@ export default function SeatPrices({ tickets, tiers, free, onSale, only, onOnly,
             {ticket.currency === "INR" && <ApproxPrice inr={Number(ticket.price)} className="block px-3 pb-2 pl-7" />}
             {ticket.description && <p className="px-3 pb-2.5 pl-10 text-xs text-muted-foreground">{ticket.description}</p>}
             {ticket.accessZones && ticket.accessZones.length > 0 && <p className="px-3 pb-2.5 pl-10 text-xs text-muted-foreground">Works in: {ticket.accessZones.join(", ")}</p>}
+            {onView?.(ticket.id) && <Button type="button" variant="link" size="sm" className="-mt-1 ml-7 min-h-11 px-3 md:h-8 md:min-h-0" onClick={onView(ticket.id)}>See the view<span className="sr-only"> from {ticket.name}</span></Button>}
             {returnTo && ticket.soldOut && onSale(ticket) && <TicketWaitlistButton ticketTypeId={ticket.id} returnTo={returnTo} />}
           </li>
         );
