@@ -236,3 +236,19 @@ test("halls and questions are saved with the exhibition, as a draft", async () =
   const saved = await prisma.exhibition.findUniqueOrThrow({ where: { id: body.exhibition.id }, include: { halls: { orderBy: { sortOrder: "asc" } }, faqs: true } });
   assert.deepEqual([saved.status, saved.halls.map((h) => h.name), saved.faqs[0].answer], ["draft", ["Hall A", "Hall B"], "Yes"]);
 });
+
+test("a Free plan can read three brochures a month, then is asked to upgrade; Enterprise has no monthly count", async () => {
+  const free = await bootstrapOrganizer(baseUrl, `ai-free-${ts}`, ts);
+  for (let i = 0; i < 3; i++) assert.equal((await read({ text: BROCHURE }, free.token)).status, 200);
+  const fourth = await read({ text: BROCHURE }, free.token);
+  assert.deepEqual([fourth.status, fourth.body.code], [429, "AI_PLAN_LIMIT"]);
+  assert.match(fourth.body.error, /upgrade/);
+  assert.equal(requests.length, 3, "the fourth was refused before anything was sent");
+  // A failed request is not counted against the plan.
+  await prisma.aiUsage.updateMany({ where: { organizerId: free.organizerId }, data: { status: "failed" } });
+  assert.equal((await read({ text: BROCHURE }, free.token)).status, 200);
+  const big = await bootstrapOrganizer(baseUrl, `ai-big-${ts}`, ts);
+  await setSubscription(big.organizerId, "enterprise", "active");
+  for (let i = 0; i < 4; i++) assert.equal((await read({ text: BROCHURE }, big.token)).status, 200);
+  await cleanupOrganizers([free.organizerId, big.organizerId]);
+});

@@ -2,6 +2,8 @@ import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
 import { prisma } from "../prisma";
+import { FREE_PLAN_ID, isPaidPeriodOver } from "../planPurchaseSettlement";
+import { aiPlanCap } from "./planCaps";
 
 /**
  * The only door to the AI service. AI help is off until a super admin sets a monthly limit in rupees AND the server
@@ -21,8 +23,8 @@ const TOKENS_PER_PICTURE = 6_000;
 const TIMEOUT_MS = 120_000;
 const BUDGET_LOCK = 7_400_131;
 
-export type AiErrorCode = "AI_OFF" | "AI_LIMIT_REACHED" | "AI_DAILY_LIMIT" | "AI_FAILED";
-const STATUS: Record<AiErrorCode, number> = { AI_OFF: 503, AI_LIMIT_REACHED: 503, AI_DAILY_LIMIT: 429, AI_FAILED: 502 };
+export type AiErrorCode = "AI_OFF" | "AI_LIMIT_REACHED" | "AI_DAILY_LIMIT" | "AI_PLAN_LIMIT" | "AI_FAILED";
+const STATUS: Record<AiErrorCode, number> = { AI_OFF: 503, AI_LIMIT_REACHED: 503, AI_DAILY_LIMIT: 429, AI_PLAN_LIMIT: 429, AI_FAILED: 502 };
 
 export class AiError extends Error {
   readonly status: number;
@@ -111,6 +113,20 @@ async function holdBudget(request: AiRequest<z.ZodType>, mostPaise: number): Pro
     });
     if (today >= request.dailyLimit) {
       throw new AiError("AI_DAILY_LIMIT", `You have used AI help ${request.dailyLimit} times today. Try again tomorrow. ${instead(request)}`);
+    }
+    if (request.organizerId) {
+      const subscription = await tx.subscription.findFirst({ where: { organizerId: request.organizerId }, orderBy: { createdAt: "desc" } });
+      // A paid plan whose period is over counts as Free from that moment, as everywhere else.
+      const planId = subscription ? (isPaidPeriodOver(subscription) ? FREE_PLAN_ID : subscription.planId) : FREE_PLAN_ID;
+      const cap = aiPlanCap(planId, request.feature);
+      if (cap !== null) {
+        const thisMonth = await tx.aiUsage.count({
+          where: { feature: request.feature, organizerId: request.organizerId, status: { not: "failed" }, createdAt: { gte: monthStart() } },
+        });
+        if (thisMonth >= cap) {
+          throw new AiError("AI_PLAN_LIMIT", `Your plan includes ${cap} uses of this AI help each month and they are used up. It starts again next month, or you can upgrade your plan. ${instead(request)}`);
+        }
+      }
     }
     const row = await tx.aiUsage.create({
       data: { feature: request.feature, organizerId: request.organizerId, userId: request.userId, model: AI_MODEL, costPaise: mostPaise },

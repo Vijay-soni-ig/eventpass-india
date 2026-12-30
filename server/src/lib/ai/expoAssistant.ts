@@ -65,7 +65,7 @@ export async function readQuestion(input: { userId: string; question: string; ea
     feature: "expo_assistant",
     userId: input.userId,
     organizerId: null,
-    dailyLimit: 30,
+    dailyLimit: 10,
     shareOfLimit: ASSISTANT_SHARE,
     maxOutputTokens: 3_000,
     effort: "low",
