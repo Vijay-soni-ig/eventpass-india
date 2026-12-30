@@ -20,7 +20,7 @@ async function sideGaps(page: Page) {
     const right = box.right - parseFloat(style.paddingRight) - (main.offsetWidth - main.clientWidth);
     let minLeft = Infinity;
     let maxRight = -Infinity;
-    for (const el of main.querySelectorAll("h1,h2,input,textarea,select,table,button,form")) {
+    for (const el of main.querySelectorAll("h1,h2,input,textarea,select,table,ul,button,form")) {
       const r = el.getBoundingClientRect();
       if (r.width < 8 || r.height < 8) continue;
       minLeft = Math.min(minLeft, r.left);
@@ -39,8 +39,8 @@ const PAGES: Array<{ who: string; path: string; heading: string; leftAligned?: b
   { who: "biz1.owner@eventpass.test", path: "/exhibitor-dashboard/exhibitions/new", heading: "List your exhibition" },
   { who: "platform.admin@eventpass.test", path: "/platform/settings", heading: "System settings" },
   { who: "platform.admin@eventpass.test", path: "/platform/plans", heading: "Plans" },
-  { who: "platform.admin@eventpass.test", path: "/platform/purchases", heading: "Plan purchases", leftAligned: true },
-  { who: "platform.admin@eventpass.test", path: "/platform/pricing", heading: "Fees & pricing" },
+  { who: "platform.admin@eventpass.test", path: "/platform/purchases", heading: "Purchases", leftAligned: true },
+  { who: "platform.admin@eventpass.test", path: "/platform/pricing", heading: "Fees" },
 ];
 
 test.describe("Dashboard screens use the full width", () => {

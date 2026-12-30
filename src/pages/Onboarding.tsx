@@ -1,4 +1,5 @@
 
+import { chosenPlan, planPagePath } from "@/lib/chosenPlan";
 import { useEffect, useState } from "react";
 import { siteOrigin } from "@/lib/nativeApp";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
@@ -60,7 +61,7 @@ function OrganizerOnboarding() {
       publicEmail:organizer.publicEmail||"",publicPhone:organizer.publicPhone||"",publicProfileEnabled:organizer.publicProfileEnabled||false}));
   },[organizer]);
 
-  useEffect(() => { if (onboarding?.completed) navigate(resolveHomeRoute(user?.roles),{replace:true}); },[onboarding?.completed,navigate,user?.roles]);
+  useEffect(() => { if (onboarding?.completed) { const plan = chosenPlan(); navigate(plan ? planPagePath(plan) : resolveHomeRoute(user?.roles),{replace:true}); } },[onboarding?.completed,navigate,user?.roles]);
   useEffect(() => {
     const requested = params.get("step");
     if (requested !== null) {
@@ -159,7 +160,7 @@ function OrganizerOnboarding() {
             <div className="rounded-xl border bg-muted/20 p-4"><div className="flex items-start gap-3"><Globe2 className="mt-0.5 h-5 w-5 text-primary"/><div><p className="font-medium">Your organizer page</p><p className="mt-1 text-sm text-muted-foreground">A home for your organization, contact details, and future events.</p></div></div></div>
             <div className="grid gap-5 sm:grid-cols-2"><div className="space-y-2 sm:col-span-2"><Label htmlFor="organizer-slug">Organizer page URL *</Label><div className="flex items-center gap-2"><span className="hidden text-sm text-muted-foreground sm:inline">/organizers/</span><Input id="organizer-slug" value={form.slug} onChange={e=>setForm(f=>({...f,slug:slugify(e.target.value)}))} onBlur={()=>!form.slug&&setForm(f=>({...f,slug:slugify(f.name)}))} placeholder={slugify(form.name)||"your-organization"}/></div>{pageUrl&&<p className="text-xs text-muted-foreground">Your page: {pageUrl}</p>}{errors.slug&&<p className="text-xs text-destructive">{errors.slug}</p>}</div><div className="space-y-2"><Label htmlFor="public-email">Public email</Label><Input id="public-email" type="email" value={form.publicEmail} onChange={e=>setForm(f=>({...f,publicEmail:e.target.value}))} placeholder="hello@example.com"/></div><div className="space-y-2"><Label htmlFor="public-phone">Public phone</Label><Input id="public-phone" value={form.publicPhone} onChange={e=>setForm(f=>({...f,publicPhone:e.target.value}))} placeholder="+91 ..."/></div></div>
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border p-4"><input type="checkbox" checked={form.publicProfileEnabled} onChange={e=>setForm(f=>({...f,publicProfileEnabled:e.target.checked}))} className="mt-1 h-4 w-4"/><span><span className="block text-sm font-medium">Make my organizer page public now</span><span className="mt-1 block text-xs text-muted-foreground">Optional. You can publish it later.</span></span></label>
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm"><p className="font-medium">After this step</p><p className="mt-1 text-muted-foreground">You go to your dashboard, where you can create your first event.</p></div>
+            <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 text-sm"><p className="font-medium">After this step</p><p className="mt-1 text-muted-foreground">{chosenPlan() ? "You go to the plan you chose, ready to buy." : "You go to your dashboard, where you can create your first event."}</p></div>
           </div>}
         </div>
 

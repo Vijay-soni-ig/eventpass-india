@@ -889,7 +889,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/generate-stalls", fl
     if (error instanceof DuplicateGeneratedStallCodeError) return res.status(409).json({ error: error.message, code: "STALL_CODE_DUPLICATE" });
     if (error instanceof EntitlementError) {
       await logEntitlementBlocked(exhibition.organizerId, req.user!.id, error);
-      return sendEntitlementError(res, error);
+      return sendEntitlementError(res, error, { organizerId: exhibition.organizerId });
     }
     const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 500;
     if (status < 500) return res.status(status).json({ error: error instanceof Error ? error.message : "Unable to generate stalls", code: "code" in (error as object) ? (error as { code?: string }).code : undefined });
@@ -985,7 +985,7 @@ router.post("/:exhibitionId/floor-plan-layouts/:floorPlanId/draw-stalls", floorP
     if (error instanceof DuplicateGeneratedStallCodeError) return res.status(409).json({ error: error.message, code: "STALL_CODE_DUPLICATE" });
     if (error instanceof EntitlementError) {
       await logEntitlementBlocked(exhibition.organizerId, req.user!.id, error);
-      return sendEntitlementError(res, error);
+      return sendEntitlementError(res, error, { organizerId: exhibition.organizerId });
     }
     const status = typeof error === "object" && error !== null && "status" in error && typeof error.status === "number" ? error.status : 500;
     if (status < 500) return res.status(status).json({ error: error instanceof Error ? error.message : "Unable to create stalls", code: "code" in (error as object) ? (error as { code?: string }).code : undefined });

@@ -28,6 +28,10 @@ export class EntitlementError extends Error {
       message: string;
       currentUsage?: number;
       limit?: number | null;
+      /** How many there would have been, when more than one was being added. */
+      needed?: number;
+      /** What was refused is an exhibition, so a plan for events without stalls would not help. */
+      needsStalls?: boolean;
       plan: string;
       action: "upgrade" | "contact_admin";
     }
@@ -78,7 +82,10 @@ async function loadEntitlementContext(client: PrismaClientOrTx, organizerId: str
     const free = await client.plan.findUnique({ where: { id: FREE_PLAN_ID } });
     if (free) return { subscription: { ...subscription, planId: free.id, currentPeriodEnd: null }, plan: withAddOns(free, extras) };
   }
-  return { subscription, plan: withAddOns(subscription.plan, extras) };
+  // A purchase sold with more events than the plan allows today keeps what it was sold with.
+  const { plan } = subscription;
+  const eventLimit = plan.eventLimit !== null && subscription.eventLimitOverride !== null ? Math.max(plan.eventLimit, subscription.eventLimitOverride) : plan.eventLimit;
+  return { subscription, plan: withAddOns({ ...plan, eventLimit }, extras) };
 }
 
 /**
@@ -223,6 +230,7 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
       resource: "exhibition",
+      needsStalls: true,
       message: `Your ${plan.name} plan is for events without stalls. Choose Basic or a bigger plan to run an exhibition.`,
       currentUsage: 0,
       limit: 0,
@@ -237,6 +245,7 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
       throw new EntitlementError({
         code: "PLAN_LIMIT_EXCEEDED",
         resource: "exhibition",
+      needsStalls: true,
         message: `Your Starter plan's free first exhibition has already been used. Upgrade your plan or contact an admin to create another exhibition.`,
         currentUsage: everCreated,
         limit: 1,
@@ -254,6 +263,7 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
       resource: "exhibition",
+      needsStalls: true,
       message: `Your ${plan.name} plan allows ${plan.eventLimit} active event${plan.eventLimit === 1 ? "" : "s"}, and exhibitions and other events count together (drafts too). Finish or archive one, or upgrade your plan.`,
       currentUsage: activeCount,
       limit: plan.eventLimit,
@@ -264,7 +274,6 @@ export async function assertCanCreateExhibition(tx: Prisma.TransactionClient, or
   return { wasTrialFirstExhibition: false };
 }
 
-/** Whether a plan includes exhibitions (floor plans, stalls, exhibitors). The Events plans do not. */
 /**
  * Free-plan event pages show a small "Made with ExhibitTix" link; every paid
  * plan hides it. Read-only and fails closed to "hidden" so a lookup problem
@@ -279,6 +288,7 @@ export async function showsMadeWithBadge(organizerId: string, client: PrismaClie
   }
 }
 
+/** Whether a plan includes exhibitions (floor plans, stalls, exhibitors). The Events plans do not. */
 export function planAllowsExhibitions(plan: Pick<Plan, "features">): boolean {
   const features = plan.features as Record<string, unknown> | null;
   return !(features && features.exhibition_management === false);
@@ -299,6 +309,13 @@ export async function countEventAttendees(db: Prisma.TransactionClient | typeof 
   return (held._sum.quantity ?? 0) - givenBack;
 }
 
+/** The plan's cap on attendees for one event, with the extra attendees bought for it. Null: no cap. */
+export async function eventAttendeeLimit(db: PrismaClientOrTx, organizerId: string, eventId: string, now: Date = new Date()): Promise<{ limit: number | null; planName: string }> {
+  const { plan } = await loadEntitlementContext(db, organizerId);
+  if (plan.attendeePerEventLimit === null) return { limit: null, planName: plan.name };
+  return { limit: plan.attendeePerEventLimit + (await eventAttendeeExtras(db, organizerId, eventId, now)), planName: plan.name };
+}
+
 /**
  * The plan's cap on attendees for one event (Plan.attendeePerEventLimit),
  * for every kind of event, with or without an exhibition. Call inside the
@@ -307,19 +324,18 @@ export async function countEventAttendees(db: Prisma.TransactionClient | typeof 
  */
 export async function assertWithinEventAttendeeLimit(tx: Prisma.TransactionClient, organizerId: string, eventId: string, adding: number, now: Date = new Date()): Promise<void> {
   // Only the cap: subscription status keeps gating exhibition tickets alone, as before.
-  const { plan } = await loadEntitlementContext(tx, organizerId);
-  if (plan.attendeePerEventLimit === null) return;
-  // Extra attendees bought for this event raise its cap.
-  const limit = plan.attendeePerEventLimit + (await eventAttendeeExtras(tx, organizerId, eventId, now));
+  const { limit, planName } = await eventAttendeeLimit(tx, organizerId, eventId, now);
+  if (limit === null) return;
   const count = await countEventAttendees(tx, eventId, now);
   if (count + adding > limit) {
     throw new EntitlementError({
       code: "PLAN_LIMIT_EXCEEDED",
       resource: "visitor",
-      message: `This event has reached the ${limit.toLocaleString("en-IN")} attendees its organizer's ${plan.name} plan allows.`,
+      message: `This event has reached the ${limit.toLocaleString("en-IN")} attendees its organizer's ${planName} plan allows.`,
       currentUsage: count,
+      needed: count + adding,
       limit,
-      plan: plan.name,
+      plan: planName,
       action: "upgrade",
     });
   }
@@ -409,6 +425,7 @@ export async function assertCanCreateStall(tx: Prisma.TransactionClient, organiz
       resource: "stall",
       message: `Your ${plan.name} plan allows ${plan.stallLimit} stalls.`,
       currentUsage: count,
+      needed: count + countToAdd,
       limit: plan.stallLimit,
       plan: plan.name,
       action: "upgrade",
@@ -501,10 +518,13 @@ export async function logEntitlementBlocked(organizerId: string, actorUserId: st
  * SUBSCRIPTION_NOT_ELIGIBLE -> 403 (the account itself can't do this,
  * regardless of usage); PLAN_LIMIT_EXCEEDED -> 409 (the request conflicts
  * with current entitlement usage, not a pure authorization failure).
+ *
+ * `context` is for the organizer's own screens: it lets them ask limitOffer()
+ * what would raise the limit. Visitor-facing routes leave it out.
  */
-export function sendEntitlementError(res: Response, err: EntitlementError): Response {
+export function sendEntitlementError(res: Response, err: EntitlementError, context: { organizerId?: string; eventId?: string } = {}): Response {
   const status = err.details.code === "SUBSCRIPTION_NOT_ELIGIBLE" ? 403 : 409;
-  return res.status(status).json({ error: err.details });
+  return res.status(status).json({ error: { ...err.details, ...context } });
 }
 
 // ---------------------------------------------------------------------------

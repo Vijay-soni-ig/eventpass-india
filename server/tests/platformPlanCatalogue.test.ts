@@ -59,3 +59,31 @@ test("admin can edit a plan's price and limits; bad input and required plans are
 
   assert.ok(await prisma.auditLog.findFirst({ where: { action: "platform.plan_updated", entityId: "plan-growth" } }));
 });
+
+test("the website text and the recommended mark are edited here, validated, and shown to visitors", async () => {
+  const before = await prisma.plan.findMany({ select: { id: true, name: true, active: true, websiteTagline: true, websitePoints: true, websiteSupport: true, recommended: true } });
+  try {
+    const patch = (id: string, body: unknown) => call("PATCH", `/api/platform/plan-catalogue/${id}`, body);
+    const publicPlans = async () => (await call("GET", "/api/pricing/plans", undefined, "")).body.plans as Array<Record<string, unknown>>;
+    const starting = await publicPlans();
+    assert.deepEqual(starting.filter((p) => p.recommended).map((p) => p.code).sort(), ["events_monthly", "starter"]);
+
+    const edit = await patch("plan-basic", { name: "Local", websiteTagline: "For your town", websitePoints: ["One", "Two"], websiteSupport: "Chat", recommended: true });
+    assert.equal(edit.status, 200, JSON.stringify(edit.body));
+    const plans = await publicPlans();
+    const basic = plans.find((p) => p.code === "basic")!;
+    assert.deepEqual([basic.name, basic.tagline, basic.points, basic.support, basic.recommended], ["Local", "For your town", ["One", "Two"], "Chat", true]);
+    assert.equal(basic.description, undefined, "the internal note stays internal");
+    // One recommendation among plans with stalls; the one for events without stalls is its own.
+    assert.deepEqual(plans.filter((p) => p.recommended).map((p) => p.code).sort(), ["basic", "events_monthly"]);
+
+    assert.equal((await patch("plan-growth", { active: false })).status, 200);
+    assert.ok(!(await publicPlans()).some((p) => p.code === "growth"), "a plan that is off is not on the website");
+
+    assert.equal((await patch("plan-basic", { websiteTagline: "x".repeat(81) })).status, 400);
+    assert.equal((await patch("plan-basic", { websitePoints: Array(7).fill("x") })).status, 400);
+    assert.equal((await patch("plan-basic", { websitePoints: [""] })).status, 400);
+  } finally {
+    for (const { id, ...data } of before) await prisma.plan.update({ where: { id }, data });
+  }
+});

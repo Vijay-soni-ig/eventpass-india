@@ -97,7 +97,7 @@ router.post("/repeat", exhibitionMutationRateLimit, async (req, res) => {
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(source.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: source.organizerId });
     }
     throw err;
   }
@@ -167,7 +167,7 @@ async function repeatStandaloneEvent(req: Request, res: Response, eventId: strin
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(source.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: source.organizerId });
     }
     throw err;
   }

@@ -7,6 +7,7 @@ export interface SubscriptionPlan {
   name: string;
   price: string | number;
   currency: string;
+  billingInterval: string;
   eventLimit: number | null;
   visitorLimit: number | null;
   exhibitorLimit: number | null;
@@ -33,6 +34,9 @@ export interface OrganizerSubscriptionEntry {
   subscription: OrganizerSubscription | null;
   usage: EntitlementUsage[];
   trialConsumed: boolean;
+  /** The upcoming event closest to its attendee limit. Null: nothing sold yet. */
+  fullestEvent: { id: string; title: string; attendees: number; limit: number | null } | null;
+  attendeePerEventLimit: number | null;
 }
 
 /**
@@ -176,5 +180,47 @@ export function useOrganizerAddOns(organizerId: string | undefined) {
     queryKey: ["organizer-add-ons", organizerId],
     queryFn: () => api.get<AddOnQuoteResponse>(`/api/organizer/subscription/${organizerId}/add-ons`),
     enabled: Boolean(organizerId),
+  });
+}
+
+export interface LimitOffer {
+  resource: EntitlementUsage["resource"];
+  currentUsage: number;
+  limit: number | null;
+  planName: string;
+  event: { id: string; title: string } | null;
+  canPurchase: boolean;
+  /** Who can buy, when this person can't. */
+  askNames: string[];
+  addOn: { kind: AddOnKind; packs: number; quantity: number; amount: number; validUntil: string | null } | null;
+  plan: {
+    code: PlanQuote["code"]; name: string; amount: number; listPrice: number; offerCode: PlanOfferCode | null;
+    eventLimit: number | null; attendeePerEventLimit: number | null; visitorLimit: number | null; exhibitorLimit: number | null; stallLimit: number | null; teamMemberLimit: number | null;
+  } | null;
+}
+
+export interface LimitQuestion {
+  organizerId: string;
+  resource: EntitlementUsage["resource"];
+  /** How many in total the person was trying to have. */
+  needed?: number;
+  eventId?: string;
+  needsStalls?: boolean;
+}
+
+/** The smallest add-on and the cheapest plan that raise one limit. */
+export function useLimitOffer(question: LimitQuestion | null) {
+  const params = new URLSearchParams();
+  if (question) {
+    params.set("resource", question.resource);
+    if (question.needed) params.set("needed", String(question.needed));
+    if (question.eventId) params.set("eventId", question.eventId);
+    if (question.needsStalls) params.set("needsStalls", "true");
+  }
+  return useQuery({
+    queryKey: ["organizer-limit-offer", question],
+    queryFn: () => api.get<{ offer: LimitOffer }>(`/api/organizer/subscription/${question!.organizerId}/limit-offer?${params}`).then((r) => r.offer),
+    enabled: question !== null,
+    staleTime: 0,
   });
 }

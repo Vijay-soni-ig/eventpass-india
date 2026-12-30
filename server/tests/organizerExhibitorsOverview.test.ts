@@ -32,7 +32,7 @@ const getOverview = async (token: string) => {
 test("lists every exhibitor application across the organizer's exhibitions in one response", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "overview-owner", ts);
   organizerIds.push(owner.organizerId);
-  await setSubscription(owner.organizerId, "growth", "active"); // Free allows one active exhibition
+  await setSubscription(owner.organizerId, "growth-annual", "active"); // Free allows one active exhibition
   const second = await createExhibition(baseUrl, owner.token, `Overview second ${ts}`);
   assert.equal(second.status, 201, JSON.stringify(second.body));
   const secondId = second.body.exhibition.id as string;

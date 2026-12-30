@@ -25,7 +25,7 @@ after(async () => {
 test("a duplicated exhibition keeps its cover, zones, content, add-ons and floor plans (as drafts)", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "duplicate-complete", ts);
   organizerIds.push(owner.organizerId);
-  await setSubscription(owner.organizerId, "growth", "active");
+  await setSubscription(owner.organizerId, "growth-annual", "active");
   const sourceId = owner.firstExhibitionId;
   await prisma.exhibition.update({ where: { id: sourceId }, data: { coverImageUrl: "/uploads/covers/source.jpg" } });
   const a1 = await prisma.stall.create({ data: { exhibitionId: sourceId, code: "A-1", price: 5000, zone: "Entrance" } });

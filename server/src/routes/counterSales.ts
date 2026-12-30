@@ -154,7 +154,7 @@ router.post("/", counterSaleRateLimit, async (req, res) => {
     if (error instanceof EntitlementError) {
       const event = await prisma.event.findUnique({ where: { id: input.eventId }, select: { organizerId: true } });
       if (event) await logEntitlementBlocked(event.organizerId, req.user!.id, error);
-      return sendEntitlementError(res, error);
+      return sendEntitlementError(res, error, event ? { organizerId: event.organizerId, eventId: input.eventId } : {});
     }
     return sendCounterError(res, error);
   }

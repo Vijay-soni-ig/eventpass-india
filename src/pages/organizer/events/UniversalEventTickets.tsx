@@ -1,3 +1,4 @@
+import { AttendeesRunningOut } from "@/components/organizer/plan/AttendeesRunningOut";
 import { useMemo, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import { ArrowLeft, ExternalLink, Info, Pencil, Plus, Ticket } from "lucide-react";
@@ -171,6 +172,7 @@ export default function UniversalEventTickets() {
       />
       <UniversalEventWorkspaceNav eventId={event.id} />
 
+      {!closed && <AttendeesRunningOut organizerId={event.organizerId} eventId={event.id} />}
       <GetPaidNotice show={canManage && !closed && tickets.some((t) => Number(t.price) > 0)} />
 
       {closed && (

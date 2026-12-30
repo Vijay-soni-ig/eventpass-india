@@ -1,3 +1,4 @@
+import { AttendeesRunningOut } from "@/components/organizer/plan/AttendeesRunningOut";
 import { StackTable } from "@/components/ui/stack-table";
 import { Fragment, useState } from "react";
 import { useOutletContext } from "react-router-dom";
@@ -140,6 +141,7 @@ export default function Tickets() {
 
   return (
     <div className="space-y-4">
+      {canManageTickets && exhibition.status !== "completed" && exhibition.status !== "cancelled" && <AttendeesRunningOut organizerId={exhibition.organizerId} eventId={exhibition.eventId ?? undefined} />}
       {exhibition.eventId && <SaleAlertsWaitingNotice eventId={exhibition.eventId} enabled={canManageTickets} />}
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>

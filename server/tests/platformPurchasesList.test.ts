@@ -57,3 +57,12 @@ test("the platform-wide purchase list can show only add-ons, only plans, or both
 
   assert.equal((await get("/api/platform/plan-purchases?kind=nonsense")).status, 400);
 });
+
+test("the list says what came in and what was refunded, whatever the filters show", async () => {
+  const all = await get("/api/platform/plan-purchases");
+  assert.equal(typeof all.body.received, "number");
+  const paid = await prisma.payment.aggregate({ where: { status: { in: ["paid", "partially_refunded", "refunded"] }, OR: [{ planPurchase: { isNot: null } }, { addOnPurchase: { isNot: null } }] }, _sum: { amount: true, refundedAmount: true } });
+  assert.equal(all.body.received, Number(paid._sum.amount ?? 0));
+  assert.equal(all.body.refunded, Number(paid._sum.refundedAmount ?? 0));
+  assert.equal((await get("/api/platform/plan-purchases?kind=add_on&status=refunded")).body.received, all.body.received);
+});

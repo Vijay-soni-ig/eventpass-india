@@ -25,7 +25,7 @@ after(async () => {
 test("stall facilities and note are saved, validated, published and copied", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "stall-facilities", ts);
   organizerIds.push(owner.organizerId);
-  await setSubscription(owner.organizerId, "growth", "active");
+  await setSubscription(owner.organizerId, "growth-annual", "active");
   const id = owner.firstExhibitionId;
   const req = async (method: string, path: string, body?: unknown) => {
     const res = await fetch(`${baseUrl}/api/exhibitions/${id}${path}`, {

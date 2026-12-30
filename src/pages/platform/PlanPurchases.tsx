@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
@@ -40,7 +41,14 @@ export default function PlatformPlanPurchases() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Plan purchases" description="Every plan and add-on pack organizers have bought, with refunds." />
+      <PageHeader title="Purchases" description="Every plan and add-on organizers have bought." />
+
+      {data && (
+        <div className="grid grid-cols-2 gap-3 sm:max-w-md">
+          <StatCard title="Total received" value={formatCurrency(data.received)} />
+          <StatCard title="Total refunded" value={formatCurrency(data.refunded)} />
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-4">
         <div className="space-y-1.5">
@@ -86,7 +94,7 @@ export default function PlatformPlanPurchases() {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-sm">{p.planName}</span>
                     <StatusBadge status={p.status} />
-                    {openRefund && <span className="text-xs text-warning-ink">Refund waiting for gateway</span>}
+                    {openRefund && <span className="text-xs text-warning-ink">Refund on its way</span>}
                   </div>
                   <p className="text-xs text-muted-foreground">
                     <Link to={`/platform/organizers/${p.organizer.id}`} className="font-medium text-foreground hover:underline">{p.organizer.name}</Link>

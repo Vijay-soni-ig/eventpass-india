@@ -3,17 +3,18 @@ import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { Search, Repeat, Download, ArrowRight } from "lucide-react";
+import { Search, Repeat, Download } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { StatCard } from "@/components/ui/stat-card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Progress } from "@/components/ui/progress";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { cn, formatCurrency } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import { auditActionLabel } from "@/lib/auditActionLabel";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import { toast } from "sonner";
@@ -27,7 +28,7 @@ import {
 import { SubscriptionPanel } from "@/components/platform/SubscriptionPanel";
 import { formatDateTime } from "@/lib/dateFormat";
 
-const STATUS_OPTIONS = ["trialing", "active", "cancelled", "expired", "inactive"] as const;
+const STATUS_OPTIONS = [["active", "Active"], ["trialing", "On trial"], ["expired", "Expired"], ["cancelled", "Cancelled"], ["inactive", "Inactive"]] as const;
 
 /** The entitlement resource with the highest utilization against a real limit — the most useful single number to show in a table cell. Returns null when every resource is unlimited. */
 function primaryUsage(usage: { resource: string; currentUsage: number; limit: number | null }[] | null) {
@@ -99,7 +100,7 @@ function SubscriptionDetailDrawer({ organizerId, organizerName, onClose }: { org
   );
 }
 
-type QuickFilter = "all" | "trialing" | "active" | "expiringSoon" | "expired" | "cancelled";
+type QuickFilter = "all" | "trialing" | "active" | "expiringSoon" | "expired" | "cancelled" | "inactive";
 
 export default function PlatformSubscriptions() {
   const [searchInput, setSearchInput] = useState("");
@@ -129,27 +130,11 @@ export default function PlatformSubscriptions() {
   const { data, isLoading, isError, refetch } = usePlatformSubscriptions({ ...listFilters, page, limit: pageSize });
   const { data: plansData = [] } = usePlatformPlans();
 
-  const summary = data?.summary;
   const allRows = data?.subscriptions ?? [];
 
   const plans = plansData.map((plan) => [plan.id, plan.name] as [string, string]);
   const rows = allRows;
   const totalPages = Math.max(1, Math.ceil((data?.total ?? 0) / pageSize));
-
-  const totalSubscriptions = (summary?.active ?? 0) + (summary?.trialing ?? 0) + (summary?.expired ?? 0) + (summary?.cancelled ?? 0) + (summary?.inactive ?? 0);
-
-  const kpis: { key: QuickFilter | "total"; label: string; value: number | undefined }[] = [
-    { key: "total", label: "Total subscriptions", value: totalSubscriptions },
-    { key: "active", label: "Active", value: summary?.active },
-    { key: "trialing", label: "Trial", value: summary?.trialing },
-    { key: "expiringSoon", label: "Expiring soon", value: summary?.expiringSoon },
-  ];
-  const secondaryKpis = [
-    { label: "Expired", value: summary?.expired ?? 0 },
-    { label: "Cancelled", value: summary?.cancelled ?? 0 },
-    { label: "Inactive", value: summary?.inactive ?? 0 },
-    { label: "MRR", value: formatCurrency(summary?.mrr ?? 0) },
-  ];
 
   const hasActiveFilters = !!searchInput || filter !== "all" || planFilter !== "all";
   const clearFilters = () => {
@@ -206,7 +191,7 @@ export default function PlatformSubscriptions() {
     <div className="space-y-4">
 
       <PageHeader
-        title="Subscriptions" description="Manage plans, subscription status, usage and entitlements across all organizers."
+        title="Subscribers" description="Which plan every organizer is on."
         actions={
           <>
             <div className="flex flex-wrap items-center gap-2">
@@ -214,62 +199,38 @@ export default function PlatformSubscriptions() {
             <Download className="w-4 h-4 mr-2" />
             {exporting ? "Exporting..." : "Export CSV"}
           </Button>
-          <Button variant="outline" onClick={() => refetch()}>
-            Refresh
-          </Button>
         </div>
           </>
         }
       />
 
       {isLoading ? (
-        <LoadingState label="Loading subscriptions..." />
+        <LoadingState label="Loading subscribers..." />
       ) : isError || !data ? (
-        <ErrorState description="Couldn't load subscriptions." onRetry={() => refetch()} />
+        <ErrorState description="Couldn't load subscribers." onRetry={() => refetch()} />
       ) : (
         <>
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            {kpis.map((kpi) => (
-              <button
-                key={kpi.key}
-                onClick={() => { if (kpi.key !== "total") { setFilter(filter === kpi.key ? "all" : (kpi.key as QuickFilter)); setPage(1); } }}
-                className={cn(
-                  "bg-card border border-border rounded-lg p-3.5 text-left transition-colors",
-                  kpi.key !== "total" && "hover:border-primary/40",
-                  filter === kpi.key && "border-primary bg-primary/5"
-                )}
-              >
-                <p className="text-xs text-muted-foreground">{kpi.label}</p>
-                <p className="text-2xl font-semibold mt-0.5">{kpi.value ?? 0}</p>
-              </button>
-            ))}
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            {secondaryKpis.map((kpi) => (
-              <div key={kpi.label} className="bg-card border border-border rounded-lg p-3 flex items-center justify-between">
-                <p className="text-xs text-muted-foreground">{kpi.label}</p>
-                <p className="text-sm font-semibold">{kpi.value}</p>
-              </div>
-            ))}
+            <StatCard title="Paying" value={data.summary.paying.toLocaleString("en-IN")} />
+            <StatCard title="On Free" value={data.summary.free.toLocaleString("en-IN")} />
+            <StatCard title="Ending in 7 days" value={data.summary.expiringSoon.toLocaleString("en-IN")} />
+            <StatCard title="Monthly income" value={formatCurrency(data.summary.mrr)} />
           </div>
 
           <div className="flex flex-wrap gap-2 sticky top-0 z-10 bg-background/95 backdrop-blur py-2 -my-2">
             <div className="relative flex-1 min-w-[200px] max-w-md">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input aria-label="Search subscriptions" placeholder="Search subscriptions..." className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+              <Input aria-label="Search organizers" placeholder="Search organizers" className="pl-9" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
             </div>
             <PhoneFilters>
-              <Select value={filter === "expiringSoon" ? "all" : filter} onValueChange={(v) => { setFilter(v as QuickFilter); setPage(1); }}>
+              <Select value={filter} onValueChange={(v) => { setFilter(v as QuickFilter); setPage(1); }}>
                 <SelectTrigger aria-label="Filter by status" className="w-40">
                   <SelectValue placeholder="Status" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All status</SelectItem>
-                  {STATUS_OPTIONS.map((s) => (
-                    <SelectItem key={s} value={s} className="capitalize">
-                      {s}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="all">Any status</SelectItem>
+                  <SelectItem value="expiringSoon">Ending in 7 days</SelectItem>
+                  {STATUS_OPTIONS.map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}
                 </SelectContent>
               </Select>
               <Select value={planFilter} onValueChange={(value) => { setPlanFilter(value); setPage(1); }}>
@@ -296,8 +257,8 @@ export default function PlatformSubscriptions() {
           {rows.length === 0 ? (
             <EmptyState
               icon={Repeat}
-              title={allRows.length === 0 ? "No subscriptions yet" : "No subscriptions match your current filters."}
-              description={(data?.total ?? 0) === 0 ? "Subscriptions will appear here when organizers start using a plan." : undefined}
+              title={allRows.length === 0 ? "No subscribers yet" : "No organizers match these filters."}
+              description={(data?.total ?? 0) === 0 ? "Organizers appear here when they sign up." : undefined}
               action={
                 hasActiveFilters ? (
                   <Button variant="outline" size="sm" onClick={clearFilters}>
@@ -315,9 +276,7 @@ export default function PlatformSubscriptions() {
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Plan</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
                     <th className="text-left p-3 text-xs font-medium text-muted-foreground">Usage</th>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Started</th>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Renews / Expires</th>
-                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
+                    <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ends</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -327,11 +286,10 @@ export default function PlatformSubscriptions() {
                     return (
                       <tr key={row.organizerId} className="hover:bg-secondary/30 transition-colors">
                         <td className="p-3">
-                          <p className="font-medium text-sm">{row.organizerName}</p>
-                          {sub && <p className="text-xs text-muted-foreground">{billingCycleLabel(sub.plan.billingInterval)}</p>}
+                          <button type="button" className="text-left text-sm font-medium text-primary hover:underline" onClick={() => setSelected({ id: row.organizerId, name: row.organizerName })}>{row.organizerName}</button>
                         </td>
                         <td className="p-3 text-sm text-muted-foreground">
-                          {sub ? (sub.plan.code === "enterprise" ? `${sub.plan.name} (Custom)` : `${sub.plan.name} · ${formatCurrency(Number(sub.plan.price))}`) : "—"}
+                          {sub ? (sub.plan.code === "enterprise" ? `${sub.plan.name} (Custom)` : Number(sub.plan.price) > 0 ? `${sub.plan.name} · ${formatCurrency(Number(sub.plan.price))}` : sub.plan.name) : "—"}
                         </td>
                         <td className="p-3">{sub ? <StatusBadge status={sub.status} /> : <span className="text-sm text-muted-foreground">No plan</span>}</td>
                         <td className="p-3 w-40">
@@ -347,23 +305,11 @@ export default function PlatformSubscriptions() {
                           )}
                         </td>
                         <td className="p-3 text-sm text-muted-foreground">
-                          {sub?.currentPeriodStart
-                            ? new Date(sub.currentPeriodStart).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-                            : sub
-                              ? new Date(sub.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
-                              : "—"}
-                        </td>
-                        <td className="p-3 text-sm text-muted-foreground">
                           {sub?.currentPeriodEnd
                             ? new Date(sub.currentPeriodEnd).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
                             : sub?.trialEndsAt
                               ? new Date(sub.trialEndsAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })
                               : "—"}
-                        </td>
-                        <td className="p-3">
-                          <Button size="sm" variant="outline" onClick={() => setSelected({ id: row.organizerId, name: row.organizerName })}>
-                            View <ArrowRight className="w-3 h-3 ml-1" />
-                          </Button>
                         </td>
                       </tr>
                     );

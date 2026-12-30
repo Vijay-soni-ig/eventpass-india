@@ -26,7 +26,7 @@ test("exhibitor applications require an explicit authorized business when the us
   // This scenario needs a second exhibition as its target. The bootstrap helper
   // provisions a Starter subscription with a one-exhibition allowance, so move
   // this isolated test organizer to Growth before creating the target.
-  await setSubscription(organizer.organizerId, "growth", "active");
+  await setSubscription(organizer.organizerId, "growth-annual", "active");
 
   const secondExhibition = await createExhibition(baseUrl, organizer.token, "Multi-business application target " + ts);
   assert.equal(secondExhibition.status, 201, JSON.stringify(secondExhibition.body));

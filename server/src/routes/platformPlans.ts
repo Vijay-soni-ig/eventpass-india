@@ -3,6 +3,8 @@ import { z } from "zod";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { DEFAULT_LAUNCH_OFFERS, loadLaunchOffers } from "../lib/planPurchase";
+import { AI_PLAN_CAPS } from "../lib/ai/planCaps";
+import { planAllowsExhibitions } from "../lib/entitlementService";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
 
 /**
@@ -21,8 +23,9 @@ const REQUIRED_ACTIVE = new Set(["plan-free", "plan-starter"]);
 const view = (p: {
   id: string; code: string; name: string; description: string | null; billingInterval: string; price: unknown; currency: string;
   active: boolean; eventLimit: number | null; visitorLimit: number | null; exhibitorLimit: number | null; stallLimit: number | null;
-  teamMemberLimit: number | null; attendeePerEventLimit: number | null; updatedAt: Date;
-}, subscribers: number) => ({ ...p, price: Number(p.price), subscriberCount: subscribers });
+  teamMemberLimit: number | null; attendeePerEventLimit: number | null; updatedAt: Date; features: unknown;
+  websiteTagline: string | null; websitePoints: string[]; websiteSupport: string | null; recommended: boolean;
+}, subscribers: number) => ({ ...p, price: Number(p.price), subscriberCount: subscribers, alwaysOn: REQUIRED_ACTIVE.has(p.id), aiHelp: AI_PLAN_CAPS[p.id] ?? null, exhibitions: planAllowsExhibitions(p as Parameters<typeof planAllowsExhibitions>[0]) });
 
 // -------- Launch offers --------
 
@@ -128,6 +131,10 @@ const patchSchema = z
     stallLimit: limit,
     teamMemberLimit: limit,
     attendeePerEventLimit: limit,
+    websiteTagline: z.string().trim().min(1).max(80),
+    websitePoints: z.array(z.string().trim().min(1).max(80)).max(6),
+    websiteSupport: z.string().trim().min(1).max(60),
+    recommended: z.boolean(),
   })
   .partial();
 
@@ -142,7 +149,16 @@ router.patch("/:id", platformAdminMutationRateLimit, async (req, res) => {
     return res.status(409).json({ error: `${existing.name} is what new organizers start on, so it can't be switched off.` });
   }
 
-  const plan = await prisma.plan.update({ where: { id: existing.id }, data: parsed.data });
+  const plan = await prisma.$transaction(async (tx) => {
+    if (parsed.data.recommended) {
+      // One recommendation among the plans with stalls and one among those without: a new one takes over.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('exhibittix:recommended-plan'))`;
+      const others = await tx.plan.findMany({ where: { recommended: true, id: { not: existing.id } } });
+      const ids = others.filter((p) => planAllowsExhibitions(p) === planAllowsExhibitions(existing)).map((p) => p.id);
+      if (ids.length > 0) await tx.plan.updateMany({ where: { id: { in: ids } }, data: { recommended: false } });
+    }
+    return tx.plan.update({ where: { id: existing.id }, data: parsed.data });
+  });
   const subscribers = await prisma.subscription.count({ where: { planId: plan.id, status: { in: ["active", "trialing"] } } });
 
   await logAudit({

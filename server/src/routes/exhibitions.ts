@@ -432,7 +432,7 @@ router.post("/", exhibitionMutationRateLimit, async (req, res) => {
     if (err instanceof InvalidVenueError) return res.status(400).json({ error: err.message });
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId });
     }
     throw err;
   }
@@ -1046,7 +1046,7 @@ router.post("/:id/duplicate", exhibitionMutationRateLimit, async (req, res) => {
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(existing.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: existing.organizerId });
     }
     throw err;
   }
@@ -1543,7 +1543,7 @@ router.post("/:id/stalls", exhibitionMutationRateLimit, async (req, res) => {
     if (err instanceof DuplicateStallCodeError) return res.status(409).json({ error: err.message });
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(existing.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: existing.organizerId });
     }
     throw err;
   }
@@ -2060,7 +2060,7 @@ router.patch("/:id/exhibitors/:participantId", exhibitionMutationRateLimit, asyn
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(existing.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: existing.organizerId });
     }
     throw err;
   }

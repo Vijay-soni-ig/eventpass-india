@@ -1026,6 +1026,9 @@ export interface PlatformSubscriptionsSummary {
   cancelled: number;
   inactive: number;
   noPlan: number;
+  /** On an active plan that costs money. */
+  paying: number;
+  free: number;
   mrr: number;
 }
 
@@ -1493,7 +1496,7 @@ export function useAllPlanPurchases(filter: { status?: string; kind?: "plan" | "
   if (filter.kind) params.set("kind", filter.kind);
   return useQuery({
     queryKey: ["platform-plan-purchases-all", filter],
-    queryFn: () => api.get<{ purchases: PlatformPlanPurchase[]; total: number; page: number; pageSize: number }>(`/api/platform/plan-purchases?${params}`),
+    queryFn: () => api.get<{ purchases: PlatformPlanPurchase[]; total: number; page: number; pageSize: number; received: number; refunded: number }>(`/api/platform/plan-purchases?${params}`),
     placeholderData: (previous) => previous,
   });
 }
@@ -1721,10 +1724,20 @@ export interface CataloguePlan {
   teamMemberLimit: number | null;
   attendeePerEventLimit: number | null;
   subscriberCount: number;
+  /** New organizers start on it, so it can't be switched off. */
+  alwaysOn: boolean;
+  /** Includes floor plans, stalls and exhibitors. */
+  exhibitions: boolean;
+  websiteTagline: string | null;
+  websitePoints: string[];
+  websiteSupport: string | null;
+  recommended: boolean;
+  /** AI help each month: brochure fills and questions. Null: no monthly count. */
+  aiHelp: { expo_draft: number; ask_event: number } | null;
 }
 
 export type CataloguePlanPatch = Partial<
-  Pick<CataloguePlan, "name" | "description" | "price" | "active" | "eventLimit" | "visitorLimit" | "exhibitorLimit" | "stallLimit" | "teamMemberLimit" | "attendeePerEventLimit">
+  Pick<CataloguePlan, "name" | "description" | "price" | "active" | "eventLimit" | "visitorLimit" | "exhibitorLimit" | "stallLimit" | "teamMemberLimit" | "attendeePerEventLimit" | "websiteTagline" | "websitePoints" | "websiteSupport" | "recommended">
 >;
 
 export function usePlanCatalogue() {

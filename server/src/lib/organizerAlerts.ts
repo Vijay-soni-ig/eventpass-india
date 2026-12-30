@@ -3,6 +3,8 @@ import { prisma } from "./prisma";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { getTicketInventoryUsage } from "./ticketInventory";
 import { localDate } from "./eventFeedback";
+import { eventAttendeeLimit } from "./entitlementService";
+import { NEARLY_FULL_PERCENT, upcomingEventAttendees } from "./limitOffers";
 import { zonedWallTimeToUtc } from "./eventReminders";
 
 /**
@@ -116,7 +118,7 @@ type StockAlert = { key: string; eventType: "ORGANIZER_TICKETS_LOW" | "ORGANIZER
 export async function runOrganizerStockAlertTick(now = new Date(), { force = false, organizerId }: { force?: boolean; organizerId?: string } = {}): Promise<number> {
   if (!force && now.getTime() - lastStockCheckAt < STOCK_CHECK_EVERY_MS) return 0;
   lastStockCheckAt = now.getTime();
-  const alerts = [...(await ticketStockAlerts(now, organizerId)), ...(await stallStockAlerts(now, organizerId))];
+  const alerts = [...(await ticketStockAlerts(now, organizerId)), ...(await stallStockAlerts(now, organizerId)), ...(await attendeeLimitAlerts(now, organizerId))];
   const sent = await alreadyQueued(alerts.map((alert) => alert.key));
   let queued = 0;
   for (const alert of alerts) {
@@ -205,6 +207,38 @@ async function stallStockAlerts(now: Date, organizerId?: string): Promise<StockA
       },
     };
   });
+}
+
+/**
+ * Events whose attendees are close to, or at, what the organizer's plan allows. Ticket buyers are stopped there, so the
+ * team hears about it while they can still add room. Told once per level; buying more attendees starts again.
+ */
+async function attendeeLimitAlerts(now: Date, organizerId?: string): Promise<StockAlert[]> {
+  const smallest = await prisma.plan.aggregate({ where: { attendeePerEventLimit: { gt: 0 } }, _min: { attendeePerEventLimit: true } });
+  if (smallest._min.attendeePerEventLimit === null) return [];
+  const events = await upcomingEventAttendees(now, { organizerId, atLeast: Math.ceil((smallest._min.attendeePerEventLimit * NEARLY_FULL_PERCENT) / 100) });
+  const alerts: StockAlert[] = [];
+  for (const event of events) {
+    const { limit, planName } = await eventAttendeeLimit(prisma, event.organizerId, event.id, now);
+    if (limit === null || event.attendees * 100 < limit * NEARLY_FULL_PERCENT) continue;
+    const full = event.attendees >= limit;
+    const count = (n: number) => n.toLocaleString("en-IN");
+    alerts.push({
+      key: `organizer-attendees-${full ? "full" : "nearly"}:${event.id}:${limit}`,
+      eventType: "ORGANIZER_TICKETS_LOW",
+      entityType: "Event",
+      entityId: event.id,
+      payload: {
+        organizerId: event.organizerId,
+        title: full ? `${event.title} has reached its attendee limit` : `${event.title} is close to its attendee limit`,
+        message: full
+          ? `All ${count(limit)} attendees your ${planName} plan allows are in, so nobody else can book. Add more attendees to keep selling.`
+          : `${count(event.attendees)} of the ${count(limit)} attendees your ${planName} plan allows are in. Bookings stop at ${count(limit)}.`,
+        actionUrl: event.exhibitionId ? `/organizer/exhibitions/${event.exhibitionId}/tickets` : `/organizer/events/${event.id}/tickets`,
+      },
+    });
+  }
+  return alerts;
 }
 
 /** Yesterday, once it is past 09:00 in India; null before that. */

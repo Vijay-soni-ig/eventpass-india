@@ -33,7 +33,7 @@ test("a copy keeps the source's length and names a different city", () => {
 test("repeat: draft copies on new dates in one series; the public page lists the other dates", async () => {
   const org = await bootstrapOrganizer(baseUrl, "series-a", ts);
   organizerIds.push(org.organizerId);
-  await setSubscription(org.organizerId, "growth", "active");
+  await setSubscription(org.organizerId, "growth-annual", "active");
   const auth = { "Content-Type": "application/json", Authorization: `Bearer ${org.token}` };
   const source = await prisma.exhibition.findUniqueOrThrow({ where: { id: org.firstExhibitionId }, select: { eventId: true, name: true } });
   const sourceEventId = source.eventId as string;
@@ -95,7 +95,7 @@ test("manage: list the dates, rename, remove a date, dissolve at one; another or
   const org = await bootstrapOrganizer(baseUrl, "series-m", ts + 10);
   const other = await bootstrapOrganizer(baseUrl, "series-n", ts + 11);
   organizerIds.push(org.organizerId, other.organizerId);
-  await setSubscription(org.organizerId, "growth", "active");
+  await setSubscription(org.organizerId, "growth-annual", "active");
   const auth = { "Content-Type": "application/json", Authorization: `Bearer ${org.token}` };
   const otherAuth = { "Content-Type": "application/json", Authorization: `Bearer ${other.token}` };
   const source = await prisma.exhibition.findUniqueOrThrow({ where: { id: org.firstExhibitionId }, select: { eventId: true } });
@@ -134,7 +134,7 @@ test("repeat a standalone event: draft copies with their own tickets, sale windo
   const org = await bootstrapOrganizer(baseUrl, "series-ev", ts + 20);
   const other = await bootstrapOrganizer(baseUrl, "series-ev-other", ts + 21);
   organizerIds.push(org.organizerId, other.organizerId);
-  await setSubscription(org.organizerId, "growth", "active");
+  await setSubscription(org.organizerId, "growth-annual", "active");
   const auth = { "Content-Type": "application/json", Authorization: `Bearer ${org.token}` };
   const made = await fetch(`${baseUrl}/api/events`, {
     method: "POST",

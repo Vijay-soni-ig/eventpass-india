@@ -1,157 +1,109 @@
 /**
- * The public plan list (pricing v2, approved 13 Dec 2026). The Pricing page
- * and the in-app plan purchase panel both read it, so the two never disagree.
- * What an organizer is actually charged always comes from the server (the
- * plan rows and launch offers); these are the advertised list prices.
- *
- * ExhibitTix takes 0% commission on tickets and stalls on every plan.
+ * The subscription plans as the website and the organizer's plan page show them.
+ * Names, prices, limits and words all come from the plan rows a platform admin edits
+ * (GET /api/pricing/plans); WRITTEN_PLANS is only what shows when they can't be loaded.
+ * What an organizer is charged always comes from the server.
  */
 
-export type PlanCode = "free" | "events_monthly" | "events_yearly" | "basic" | "starter" | "growth" | "growth_annual" | "enterprise";
+export const PLAN_ORDER = ["free", "events_monthly", "events_yearly", "basic", "starter", "growth", "growth_annual", "enterprise"] as const;
+export type PlanCode = (typeof PLAN_ORDER)[number];
 export type PlanAudience = "exhibitions" | "events";
-export type PlanSize = "Small" | "Medium" | "Large";
 
-export interface CataloguePlanInfo {
-  code: PlanCode;
+/** One plan as the server sends it. */
+export interface LivePlan {
+  code: string;
   name: string;
-  size: PlanSize;
-  /** Who it is for, in a few words. */
-  eyebrow: string;
-  price: string;
-  cadence: string;
-  description: string;
-  /** Short limits line, e.g. "1,000 attendees · 50 stalls · 3 team seats". */
-  limits: string;
-  /** Which switch on the Pricing page shows this plan first. A plan can suit both. */
-  audiences: PlanAudience[];
+  price: number;
+  currency: string;
+  billingInterval: string;
+  eventLimit: number | null;
+  attendeePerEventLimit: number | null;
+  stallLimit: number | null;
+  teamMemberLimit: number | null;
   /** Includes floor plans, stalls and exhibitors. */
   exhibitions: boolean;
-  features: string[];
-  featured?: PlanAudience;
+  tagline: string | null;
+  points: string[];
+  support: string | null;
+  recommended: boolean;
+  /** Monthly AI help. Null: no monthly count. Missing: AI help is not switched on. */
+  aiHelp?: { fills: number; questions: number } | null;
 }
 
-export const PLAN_CATALOGUE: CataloguePlanInfo[] = [
-  {
-    code: "free",
-    name: "Free",
-    size: "Small",
-    eyebrow: "Trying it out, small meetups",
-    price: "₹0",
-    cadence: "forever",
-    description: "Run one small event end to end, with every feature switched on.",
-    limits: "1 live event · 300 attendees · 20 stalls · 2 team seats",
-    audiences: ["exhibitions", "events"],
-    exhibitions: true,
-    features: ["Event page, paid and free tickets", "Floor plan and stall booking", "QR check-in and lead capture", "Your own Razorpay or direct UPI"],
-  },
-  {
-    code: "events_monthly",
-    name: "Events Monthly",
-    size: "Small",
-    eyebrow: "Workshops, classes, meetups, shows",
-    price: "₹1,999",
-    cadence: "per month",
-    description: "For organizers who run events often. As many events as you like, one monthly price.",
-    limits: "Unlimited events · 500 attendees each · 3 team seats",
-    audiences: ["events"],
-    exhibitions: false,
-    featured: "events",
-    features: ["Everything for ticketed events", "QR check-in, promo codes, sales by source", "Repeat an event on more dates", "Email support", "No stalls or floor plan"],
-  },
-  {
-    code: "events_yearly",
-    name: "Events Yearly",
-    size: "Small",
-    eyebrow: "Events all year, paid once",
-    price: "₹19,999",
-    cadence: "per year",
-    description: "Events Monthly for a whole year. Two months free.",
-    limits: "Unlimited events · 500 attendees each · 3 team seats",
-    audiences: ["events"],
-    exhibitions: false,
-    features: ["Everything in Events Monthly", "2 months free compared with monthly"],
-  },
-  {
-    code: "basic",
-    name: "Basic",
-    size: "Small",
-    eyebrow: "Small fairs, local expos",
-    price: "₹4,999",
-    cadence: "per event",
-    description: "For a local fair, a small expo or a conference of up to 1,000 people.",
-    limits: "1 event · 1,000 attendees · 50 stalls · 3 team seats",
-    audiences: ["exhibitions", "events"],
-    exhibitions: true,
-    features: ["Everything in Free, with bigger limits", "Conferences and seminars too", "Email support"],
-  },
-  {
-    code: "starter",
-    name: "Starter",
-    size: "Medium",
-    eyebrow: "Regular exhibitions and conferences",
-    price: "₹14,999",
-    cadence: "per event",
-    description: "For regular exhibitions and conferences of a few thousand people.",
-    limits: "1 event · 3,000 attendees · 150 stalls · 5 team seats",
-    audiences: ["exhibitions", "events"],
-    exhibitions: true,
-    features: ["Everything in Basic", "Higher limits for bigger events", "Email support, reply within 1 business day"],
-  },
-  {
-    code: "growth",
-    name: "Growth",
-    size: "Medium",
-    eyebrow: "Large trade shows",
-    price: "₹24,999",
-    cadence: "per event",
-    description: "For large trade shows with hundreds of exhibitors.",
-    limits: "1 event · 10,000 attendees · 500 stalls · 15 team seats",
-    audiences: ["exhibitions"],
-    exhibitions: true,
-    featured: "exhibitions",
-    features: ["Everything in Starter", "Priority email and phone support", "Help setting up your first floor plan"],
-  },
-  {
-    code: "growth_annual",
-    name: "Growth Annual",
-    size: "Large",
-    eyebrow: "Full event calendars",
-    price: "₹1,49,000",
-    cadence: "per year",
-    description: "Growth for every event you run in a year, at one price.",
-    limits: "Up to 12 events a year · Growth limits for each",
-    audiences: ["exhibitions"],
-    exhibitions: true,
-    features: ["Everything in Growth", "Onboarding call for your team", "Cheaper than Growth from the 6th event"],
-  },
-  {
-    code: "enterprise",
-    name: "Enterprise",
-    size: "Large",
-    eyebrow: "Associations, venues, groups",
-    price: "From ₹3,00,000",
-    cadence: "per year",
-    description: "Unlimited events and volume, with terms built around your business.",
-    limits: "Unlimited events, attendees, stalls and seats",
-    audiences: ["exhibitions", "events"],
-    exhibitions: true,
-    features: ["Everything in Growth Annual", "Named account manager", "Service-level agreement"],
-  },
+const plan = (code: PlanCode, name: string, price: number, billingInterval: string, [eventLimit, attendeePerEventLimit, stallLimit, teamMemberLimit]: Array<number | null>, tagline: string, points: string[], support: string, recommended = false): LivePlan => ({
+  code, name, price, currency: "INR", billingInterval, eventLimit, attendeePerEventLimit, stallLimit, teamMemberLimit,
+  exhibitions: !code.startsWith("events_"), tagline, points, support, recommended,
+});
+
+/** The approved price list (13 Dec 2026), the same as the plan rows are created with. */
+export const WRITTEN_PLANS: LivePlan[] = [
+  plan("free", "Free", 0, "custom", [1, 300, 20, 2], "Try it with one small event", ["Every feature included"], "Help centre"),
+  plan("events_monthly", "Events Monthly", 1999, "monthly", [null, 500, 0, 3], "Workshops, classes, meetups and shows", ["Repeat an event on more dates"], "Email", true),
+  plan("events_yearly", "Events Yearly", 19999, "yearly", [null, 500, 0, 3], "Events all year, paid once", ["Repeat an event on more dates"], "Email"),
+  plan("basic", "Basic", 4999, "custom", [1, 1000, 50, 3], "Small fairs and conferences", ["Everything in Free"], "Email"),
+  plan("starter", "Starter", 14999, "custom", [1, 3000, 150, 5], "Regular exhibitions and conferences", ["Everything in Basic"], "Email, reply in 1 working day", true),
+  plan("growth", "Growth", 24999, "custom", [1, 10000, 500, 15], "Large trade shows", ["Help with your first floor plan"], "Phone and priority email"),
+  plan("growth_annual", "Growth Annual", 149000, "yearly", [12, 10000, 500, 15], "Growth for every event you run in a year", ["Onboarding call for your team"], "Phone and priority email"),
+  plan("enterprise", "Enterprise", 0, "custom", [null, null, null, null], "No limits, your own terms and contact person", ["Service-level agreement"], "Your own account manager"),
 ];
 
-export function planInfo(code: string): CataloguePlanInfo | undefined {
-  return PLAN_CATALOGUE.find((plan) => plan.code === code);
+/** Which switch of the Pricing page shows a plan. The big exhibition plans say nothing to someone without stalls. */
+const AUDIENCES: Record<PlanCode, PlanAudience[]> = {
+  free: ["exhibitions", "events"], events_monthly: ["events"], events_yearly: ["events"], basic: ["exhibitions", "events"], starter: ["exhibitions", "events"],
+  growth: ["exhibitions"], growth_annual: ["exhibitions"], enterprise: ["exhibitions", "events"],
+};
+
+export const isPlanCode = (code: string): code is PlanCode => (PLAN_ORDER as readonly string[]).includes(code);
+
+/** The plans on sale, smallest first. A plan the server leaves out is switched off, so it is not shown. */
+export function plansOnSale(live: { plans: LivePlan[] } | undefined): LivePlan[] {
+  const list = live?.plans ?? WRITTEN_PLANS;
+  return PLAN_ORDER.flatMap((code) => list.find((p) => p.code === code) ?? []);
 }
 
-/** Plans shown under one Pricing page switch, in list order. */
-export function plansFor(audience: PlanAudience, list: CataloguePlanInfo[] = PLAN_CATALOGUE): CataloguePlanInfo[] {
-  return list.filter((plan) => plan.audiences.includes(audience));
+export function plansFor(audience: PlanAudience, plans: LivePlan[]): LivePlan[] {
+  return plans.filter((p) => isPlanCode(p.code) && AUDIENCES[p.code].includes(audience));
 }
 
-/** Add-ons, one event, one-time. Shown on the Pricing page; bought in the app once add-ons are live. */
-export const ADD_ONS: Array<{ name: string; prices: Array<[plan: string, price: string]> }> = [
-  { name: "Extra attendees", prices: [["Free", "+250 for ₹1,499 (once)"], ["Events plans", "+500 for ₹999 per event"], ["Basic", "+500 for ₹2,499 (up to 2,000)"], ["Starter", "+500 for ₹2,499 (up to 5,000)"], ["Growth", "+2,500 for ₹7,499"]] },
-  { name: "Extra stalls", prices: [["Free", "+10 for ₹1,999 (once)"], ["Basic", "+25 for ₹2,999 (up to 100)"], ["Starter", "+25 for ₹3,999 (up to 250)"], ["Growth", "+50 for ₹5,999"]] },
-  { name: "Extra team seat", prices: [["Any plan", "₹499 each"]] },
-  { name: "Extra event on Growth Annual", prices: [["13th event onward", "₹9,999 each"]] },
-];
+/** The one plan marked "Recommended" in a list: the plan made for these events first, then any other. */
+export function recommendedIn(plans: LivePlan[], audience: PlanAudience): string | null {
+  const marked = plans.filter((p) => p.recommended);
+  return (marked.find((p) => p.exhibitions === (audience === "exhibitions")) ?? marked[0])?.code ?? null;
+}
+
+/** Whole rupees stay whole; Indian digit grouping (₹1,49,000). */
+export function formatInr(amount: number): string {
+  return `₹${amount.toLocaleString("en-IN", { minimumFractionDigits: Number.isInteger(amount) ? 0 : 2, maximumFractionDigits: 2 })}`;
+}
+
+/** "₹4,999". Enterprise is quoted, so its price is only where it starts. */
+export function planPrice(p: Pick<LivePlan, "code" | "price">): string {
+  if (p.code === "enterprise") return `From ${formatInr(p.price > 0 ? p.price : 300000)}`;
+  return formatInr(p.price);
+}
+
+/** What the price is for: "per event", "per month", "per year", or "forever" for Free. */
+export function planCadence(p: Pick<LivePlan, "code" | "billingInterval">): string {
+  if (p.code === "free") return "forever";
+  if (p.billingInterval === "monthly") return "per month";
+  return p.billingInterval === "yearly" || p.code === "enterprise" ? "per year" : "per event";
+}
+
+const count = (n: number) => n.toLocaleString("en-IN");
+const some = (n: number, one: string, many = `${one}s`) => `${count(n)} ${n === 1 ? one : many}`;
+
+type Limits = Pick<LivePlan, "code" | "billingInterval" | "eventLimit" | "attendeePerEventLimit" | "stallLimit" | "teamMemberLimit">;
+
+/** ["1 event", "1,000 attendees", "50 stalls", "3 team seats"], from the plan's real limits. */
+export function planLimits(p: Limits): string[] {
+  const each = p.eventLimit === 1 ? "" : " each";
+  return [
+    p.eventLimit === null ? "Unlimited events" : p.code === "free" ? some(p.eventLimit, "live event") : p.billingInterval === "yearly" ? `${some(p.eventLimit, "event")} a year` : some(p.eventLimit, "event"),
+    p.attendeePerEventLimit === null ? "Unlimited attendees" : `${some(p.attendeePerEventLimit, "attendee")}${each}`,
+    ...(p.stallLimit === null ? ["Unlimited stalls"] : p.stallLimit > 0 ? [some(p.stallLimit, "stall")] : []),
+    p.teamMemberLimit === null ? "Unlimited team seats" : some(p.teamMemberLimit, "team seat"),
+  ];
+}
+
+/** "1 event · 1,000 attendees · 50 stalls · 3 team seats" */
+export const limitsText = (p: Limits): string => planLimits(p).join(" · ");

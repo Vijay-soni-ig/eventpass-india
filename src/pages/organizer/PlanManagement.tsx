@@ -1,172 +1,170 @@
-import { ArrowLeft, ArrowRight, ExternalLink, ShieldCheck } from "lucide-react";
-import { Link } from "react-router-dom";
-import { Badge } from "@/components/ui/badge";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
+import { AllPlans } from "@/components/organizer/plan/AllPlans";
+import { LimitChoices } from "@/components/organizer/plan/LimitChoices";
+import { ReferralCard } from "@/components/organizer/plan/ReferralCard";
+import { UsageList } from "@/components/organizer/plan/UsageList";
+import { addOnText, usePlanCheckout } from "@/components/organizer/plan/usePlanCheckout";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
-import { useOrganizerSubscriptions } from "@/hooks/organizer/useSubscription";
-import { PlanPurchasePanel } from "@/components/organizer/PlanPurchasePanel";
-import { AddOnsPanel } from "@/components/organizer/AddOnsPanel";
-import { formatMoney } from "@/lib/money";
+import { PageHeader } from "@/components/ui/page-header";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { useLimitOffer, useOrganizerAddOns, useOrganizerPlanQuotes, useOrganizerSubscriptions, type AddOnPurchaseRecord, type OrganizerSubscriptionEntry, type PlanPurchaseRecord } from "@/hooks/organizer/useSubscription";
+import { useQueryClient } from "@tanstack/react-query";
+import { ApiError } from "@/lib/apiClient";
+import { forgetChosenPlan } from "@/lib/chosenPlan";
+import { formatShortDate } from "@/lib/dateFormat";
+import { formatInr, isPlanCode, planCadence, planPrice } from "@/lib/planCatalogue";
+import { mostUrgent, usageRows, type UsageRow } from "@/lib/planUsage";
 
-const RESOURCE_LABEL: Record<string, string> = {
-  exhibition: "Active events",
-  exhibitor: "Exhibitors",
-  visitor: "Visitors",
-  stall: "Stalls",
-  team_member: "Team members",
-};
+const HEADER = { title: "Plan & billing", description: "What you have, what you have used and what you paid." };
 
-const formatPrice = (price: string | number, currency: string) => {
-  const amount = Number(price);
-  if (!Number.isFinite(amount)) return String(price);
-  try {
-    return new Intl.NumberFormat("en-IN", { style: "currency", currency: currency || "INR", maximumFractionDigits: 0 }).format(amount);
-  } catch {
-    return formatMoney(amount);
-  }
-};
+function suggestionTitle(row: UsageRow): string {
+  const full = row.limit !== null && row.used >= row.limit;
+  const what = row.label.toLowerCase();
+  if (row.event) return full ? `${row.event.title} is full` : `${row.event.title} is nearly full`;
+  return full ? `You have used all ${row.limit!.toLocaleString("en-IN")} ${what}` : `Your ${what} are running out`;
+}
 
-const statusLabel: Record<string, string> = {
-  trialing: "Free first exhibition",
-  active: "Active",
-  cancelled: "Cancelled",
-  expired: "Expired",
-  inactive: "Inactive",
-};
+/** The one thing to do about the limit that runs out first. */
+function Suggestion({ organizerId, row }: { organizerId: string; row: UsageRow }) {
+  const { data: offer } = useLimitOffer({ organizerId, resource: row.resource, eventId: row.event?.id });
+  const { buyAddOn, buyPlan, starting, paymentWindow } = usePlanCheckout(organizerId);
+  return (
+    <section aria-labelledby="running-out" className="space-y-3 rounded-xl border border-warning/40 bg-warning/10 p-5">
+      <h2 id="running-out" className="font-semibold">{suggestionTitle(row)}</h2>
+      {offer && <div className="[&_li]:bg-card"><LimitChoices offer={offer} starting={starting} onAddOn={buyAddOn} onPlan={buyPlan} /></div>}
+      {paymentWindow}
+    </section>
+  );
+}
+
+function PastPayments({ organizerId, plans, addOns }: { organizerId: string; plans: PlanPurchaseRecord[]; addOns: AddOnPurchaseRecord[] }) {
+  const rows = [
+    ...plans.map((p) => ({ id: p.id, what: p.planName, amount: p.amount, status: p.status as string, date: p.paidAt ?? p.createdAt, until: p.periodEnd, invoice: p.status === "paid" })),
+    ...addOns.map((a) => ({ id: a.id, what: `${addOnText(a.kind, a.quantityAdded)}${a.event ? ` for ${a.event.title}` : ""}`, amount: a.amount, status: a.status as string, date: a.paidAt ?? a.createdAt, until: a.validUntil, invoice: false })),
+  ].filter((r) => ["paid", "refunded", "pending"].includes(r.status)).sort((a, b) => b.date.localeCompare(a.date));
+  if (rows.length === 0) return <p className="text-sm text-muted-foreground">Nothing paid yet.</p>;
+  return (
+    <ul className="divide-y divide-border text-sm">
+      {rows.map((r) => (
+        <li key={r.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-2.5">
+          <div>
+            <p className="font-medium">{r.what} {r.status !== "paid" && <StatusBadge status={r.status} label={r.status === "pending" ? "Not paid yet" : "Refunded"} />}</p>
+            <p className="text-muted-foreground">{formatShortDate(r.date)}{r.status === "paid" && r.until ? `, valid until ${formatShortDate(r.until)}` : ""}</p>
+          </div>
+          <p className="flex items-center gap-4">
+            <span className="font-medium">{r.amount === 0 ? "Free" : formatInr(r.amount)}</span>
+            {r.invoice && <Link className="font-medium text-primary underline-offset-2 hover:underline" to={`/organizer/plan/${organizerId}/purchases/${r.id}/invoice`}>View invoice</Link>}
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function PlanPage({ entry }: { entry: OrganizerSubscriptionEntry }) {
+  const organizerId = entry.organizer.id;
+  const subscription = entry.subscription!;
+  const { plan, status } = subscription;
+  const queryClient = useQueryClient();
+  const quotes = useOrganizerPlanQuotes(organizerId);
+  const addOns = useOrganizerAddOns(organizerId);
+  const { buyPlan, starting, paymentWindow } = usePlanCheckout(organizerId);
+
+  // "?choose=starter" comes from the website's plan buttons: open the plans with that one first.
+  const [params] = useSearchParams();
+  const choose = params.get("choose");
+  const chosen = choose && isPlanCode(choose) ? choose : null;
+  useEffect(forgetChosenPlan, []);
+
+  const ended = status === "cancelled" || status === "expired" || status === "inactive";
+  const trialUsed = status === "trialing" && entry.trialConsumed;
+  const enterprise = plan.code === "enterprise" && !ended;
+  const rows = usageRows(entry);
+  const urgent = ended || trialUsed ? null : mostUrgent(rows);
+  const [open, setOpen] = useState<string[]>(choose || ended || trialUsed ? ["plans"] : []);
+
+  return (
+    <div className="w-full max-w-none space-y-5">
+      <PageHeader {...HEADER} />
+
+      <section aria-labelledby="your-plan" className="space-y-5 rounded-xl border border-border bg-card p-5">
+        <div className="space-y-1">
+          <h2 id="your-plan" className="flex flex-wrap items-center gap-2 font-display text-xl font-semibold">
+            {plan.name}
+            {status !== "active" && <StatusBadge status={status} label={status === "trialing" ? "Free first exhibition" : "Ended"} />}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {status === "trialing" ? "Free for your first exhibition" : enterprise ? "At the price agreed with you" : `${planPrice({ code: plan.code, price: Number(plan.price) })} ${planCadence({ code: plan.code, billingInterval: plan.billingInterval })}`}
+            {subscription.currentPeriodEnd && !ended && plan.code !== "free" ? `, valid until ${formatShortDate(subscription.currentPeriodEnd)}` : ""}
+          </p>
+          {(ended || trialUsed) && <p className="pt-1 text-sm font-medium">{trialUsed ? "Your free first exhibition is used. Choose a plan to run your next event." : "This plan has ended. Choose a plan to run your next event."}</p>}
+        </div>
+        <UsageList rows={rows} />
+      </section>
+
+      {urgent && !chosen && <Suggestion organizerId={organizerId} row={urgent} />}
+
+      {enterprise ? (
+        <p className="text-sm text-muted-foreground">Want to change something in your plan? <Link to="/organizer-demo" className="font-medium text-primary underline-offset-2 hover:underline">Talk to us</Link>.</p>
+      ) : null}
+
+      {quotes.isLoading ? <LoadingState label="Loading plans..." /> : quotes.isError || !quotes.data ? (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+          {quotes.error instanceof ApiError && quotes.error.status === 403 ? "Your role does not include billing." : "Plans could not be loaded."}
+          <Button variant="outline" size="sm" onClick={() => void quotes.refetch()}>Try again</Button>
+          {quotes.error instanceof ApiError && quotes.error.requestId && <span className="text-xs text-muted-foreground">Reference {quotes.error.requestId}</span>}
+        </div>
+      ) : (
+        <Accordion type="multiple" value={open} onValueChange={setOpen} className="divide-y divide-border rounded-xl border border-border bg-card px-5 [&>*]:border-0">
+          {!enterprise && (
+            <AccordionItem value="plans">
+              <AccordionTrigger>All plans</AccordionTrigger>
+              <AccordionContent><AllPlans quotes={quotes.data} currentCode={ended ? undefined : plan.code} chosen={chosen} starting={starting} onBuy={buyPlan} /></AccordionContent>
+            </AccordionItem>
+          )}
+          {quotes.data.referral && (
+            <AccordionItem value="referral">
+              <AccordionTrigger>Refer an organizer, get {formatInr(quotes.data.referral.rewardAmount)}</AccordionTrigger>
+              <AccordionContent>
+                <ReferralCard organizerId={organizerId} referral={quotes.data.referral} canManage={quotes.data.canPurchase} onChanged={() => void queryClient.invalidateQueries({ queryKey: ["organizer-plan-quotes"] })} />
+              </AccordionContent>
+            </AccordionItem>
+          )}
+          <AccordionItem value="payments">
+            <AccordionTrigger>Past payments</AccordionTrigger>
+            <AccordionContent><PastPayments organizerId={organizerId} plans={quotes.data.purchases} addOns={addOns.data?.purchases ?? []} /></AccordionContent>
+          </AccordionItem>
+        </Accordion>
+      )}
+      {paymentWindow}
+    </div>
+  );
+}
 
 export default function OrganizerPlanManagement() {
-  const { data: entries, isLoading, isError, error, refetch, isFetching } = useOrganizerSubscriptions();
-
-  if (isLoading) return <LoadingState label="Loading your plan and usage…" />;
-
+  const { data: entries, isLoading, isError, error, refetch } = useOrganizerSubscriptions();
+  if (isLoading) return <LoadingState label="Loading your plan..." />;
   if (isError) {
-    const message = error instanceof Error ? error.message : "We couldn't load your plan details.";
+    const noAccess = error instanceof ApiError && error.status === 403;
     return (
-      <div className="w-full max-w-none space-y-4">
-        <Button asChild variant="ghost" size="sm"><Link to="/organizer"><ArrowLeft className="mr-2 h-4 w-4" />Back to dashboard</Link></Button>
-        <Card>
-          <CardHeader>
-            <CardTitle>Plan details unavailable</CardTitle>
-            <CardDescription>{message}. If your role does not include billing access, ask your organizer owner or administrator to review the plan.</CardDescription>
-          </CardHeader>
-          <CardContent><Button onClick={() => void refetch()} disabled={isFetching}>Try again</Button></CardContent>
-        </Card>
+      <div className="w-full max-w-none space-y-5">
+        <PageHeader {...HEADER} />
+        <ErrorState title={noAccess ? "You can't see billing" : undefined} description={noAccess ? "Your role does not include billing. Ask the account owner." : "Your plan could not be loaded."} onRetry={noAccess ? undefined : () => void refetch()} />
       </div>
     );
   }
-
   const entry = entries?.find((item) => item.subscription) ?? entries?.[0];
-
-  return (
-    <div className="w-full max-w-none space-y-6">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div>
-          <Button asChild variant="ghost" size="sm" className="-ml-3 mb-2"><Link to="/organizer"><ArrowLeft className="mr-2 h-4 w-4" />Back to dashboard</Link></Button>
-          <h1 className="font-display text-page-title">Plan &amp; billing</h1>
-          <p className="mt-1 text-sm text-muted-foreground">Review your current plan, monitor usage, and explore upgrade options for your event business.</p>
-        </div>
-        <Button asChild variant="outline"><Link to="/pricing">Compare all plans <ExternalLink className="ml-2 h-4 w-4" /></Link></Button>
+  if (!entry?.subscription) {
+    return (
+      <div className="w-full max-w-none space-y-5">
+        <PageHeader {...HEADER} />
+        <p className="text-sm">Your account has no plan yet. <Link to="/organizer-demo" className="font-medium text-primary underline-offset-2 hover:underline">Talk to us</Link> and we will set it up.</p>
       </div>
-
-      {!entry ? (
-        <Card>
-          <CardHeader>
-            <CardTitle>No organizer plan found</CardTitle>
-            <CardDescription>We couldn't find a subscription for this workspace. No plan has been changed. Ask your platform administrator to review the workspace subscription.</CardDescription>
-          </CardHeader>
-          <CardContent><Button asChild><Link to="/organizer-demo">Contact the ExhibitTix team <ArrowRight className="ml-2 h-4 w-4" /></Link></Button></CardContent>
-        </Card>
-      ) : (
-        <>
-          <Card className="overflow-hidden">
-            <div className="h-1.5 bg-primary" />
-            <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <CardTitle className="text-xl">{entry.subscription?.plan.name ?? "Plan not assigned"}</CardTitle>
-                  <Badge variant={entry.subscription?.status === "active" ? "default" : "secondary"}>
-                    {entry.subscription ? statusLabel[entry.subscription.status] ?? entry.subscription.status : "No subscription"}
-                  </Badge>
-                </div>
-                <CardDescription>{entry.organizer.name} · Current workspace plan</CardDescription>
-              </div>
-              {entry.subscription && (
-                <div className="sm:text-right">
-                  <p className="text-2xl font-semibold">{formatPrice(entry.subscription.plan.price, entry.subscription.plan.currency)}</p>
-                  <p className="text-xs text-muted-foreground">Plan price</p>
-                </div>
-              )}
-            </CardHeader>
-            <CardContent className="grid gap-4 border-t border-border pt-5 sm:grid-cols-3">
-              <div className="rounded-lg bg-muted/40 p-4">
-                <p className="text-xs text-muted-foreground">Subscription status</p>
-                <p className="mt-1 font-medium">{entry.subscription ? statusLabel[entry.subscription.status] ?? entry.subscription.status : "Not assigned"}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 p-4">
-                <p className="text-xs text-muted-foreground">Billing period starts</p>
-                <p className="mt-1 font-medium">{entry.subscription?.currentPeriodStart ? new Date(entry.subscription.currentPeriodStart).toLocaleDateString("en-IN") : "Not scheduled"}</p>
-              </div>
-              <div className="rounded-lg bg-muted/40 p-4">
-                <p className="text-xs text-muted-foreground">Billing period ends</p>
-                <p className="mt-1 font-medium">{entry.subscription?.currentPeriodEnd ? new Date(entry.subscription.currentPeriodEnd).toLocaleDateString("en-IN") : "Not scheduled"}</p>
-              </div>
-            </CardContent>
-          </Card>
-
-          <section aria-labelledby="plan-usage-heading" className="space-y-3">
-            <div>
-              <h2 id="plan-usage-heading" className="text-lg font-semibold">Plan usage</h2>
-              <p className="text-sm text-muted-foreground">Live usage against limits enforced by ExhibitTix.</p>
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              {entry.usage.map((usage) => {
-                const percentage = usage.limit === null || usage.limit <= 0 ? 0 : Math.min(100, usage.currentUsage / usage.limit * 100);
-                const atLimit = usage.limit !== null && usage.currentUsage >= usage.limit;
-                return (
-                  <Card key={usage.resource}>
-                    <CardContent className="p-4">
-                      <div className="flex items-start justify-between gap-3">
-                        <p className="text-sm text-muted-foreground">{RESOURCE_LABEL[usage.resource] ?? usage.resource}</p>
-                        <span className={atLimit ? "text-sm font-semibold text-destructive" : "text-sm font-semibold"}>
-                          {usage.currentUsage.toLocaleString("en-IN")} / {usage.limit === null ? "Unlimited" : usage.limit.toLocaleString("en-IN")}
-                        </span>
-                      </div>
-                      {usage.limit !== null && (
-                        <div className="mt-3 h-2 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${RESOURCE_LABEL[usage.resource] ?? usage.resource} usage`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percentage}>
-                          <div className={`h-full rounded-full ${atLimit ? "bg-destructive" : "bg-primary"}`} style={{ width: `${percentage}%` }} />
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                );
-              })}
-            </div>
-          </section>
-
-          {entry.trialConsumed && entry.subscription?.status === "trialing" && (
-            <div className="rounded-xl border border-warning/40 bg-warning/10 p-4 text-sm">
-              <p className="font-medium">Your free first exhibition has been used.</p>
-              <p className="mt-1 text-muted-foreground">Buy a plan below to run your next event.</p>
-            </div>
-          )}
-
-          <PlanPurchasePanel organizerId={entry.organizer.id} />
-
-          <AddOnsPanel organizerId={entry.organizer.id} />
-
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2"><ShieldCheck className="h-5 w-5 text-primary" />Need more than Growth?</CardTitle>
-              <CardDescription>Enterprise has no limits, custom terms and a dedicated contact. Compare every plan or talk to us.</CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3 sm:flex-row">
-              <Button asChild variant="outline"><Link to="/pricing">View plans and pricing <ArrowRight className="ml-2 h-4 w-4" /></Link></Button>
-              <Button asChild variant="outline"><Link to="/organizer-demo">Talk to us about Enterprise</Link></Button>
-            </CardContent>
-          </Card>
-        </>
-      )}
-    </div>
-  );
+    );
+  }
+  return <PlanPage entry={entry} />;
 }
