@@ -29,10 +29,10 @@ async function createStandalone(token: string, title: string) {
   return { status: res.status, body: await res.json() };
 }
 
-test("standalone Universal Events count toward plan.eventLimit (Growth: 5 active incl. exhibitions)", async () => {
+test("standalone Universal Events count toward plan.eventLimit (Growth bought with 5 events: 5 active incl. exhibitions)", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "standalone-limit", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth", "active", 5);
 
   // bootstrap already created 1 exhibition, so 4 standalone events fit.
   for (let i = 0; i < 4; i++) {
@@ -52,7 +52,7 @@ test("standalone Universal Events count toward plan.eventLimit (Growth: 5 active
 test("completing a standalone event frees its slot", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "standalone-complete", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth", "active", 5);
   const created: string[] = [];
   for (let i = 0; i < 4; i++) {
     const r = await createStandalone(token, `Fill ${i} ${ts}`);
@@ -68,7 +68,7 @@ test("completing a standalone event frees its slot", async () => {
 test("organizer usage summary counts standalone events as active events", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "standalone-usage", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth", "active", 5);
   assert.equal((await createStandalone(token, `Usage ${ts}`)).status, 201);
   const summary = await getOrganizerEntitlement(organizerId);
   const usage = summary.usage.find((u) => u.resource === "exhibition");

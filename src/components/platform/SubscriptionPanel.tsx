@@ -93,7 +93,7 @@ export function SubscriptionPanel({
       </div>
 
       <div className="bg-card border border-border rounded-xl p-4 space-y-3">
-        <p className="text-sm font-medium">Plan usage (live — this is what Phase 20C's backend checks actually enforce)</p>
+        <p className="text-sm font-medium">How much of the plan is used</p>
         <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 text-sm">
           {usage.map((u) => {
             const overLimit = u.limit !== null && u.currentUsage >= u.limit;
@@ -102,7 +102,7 @@ export function SubscriptionPanel({
                 <p className="text-muted-foreground text-xs">{USAGE_RESOURCE_LABEL[u.resource] ?? u.resource}</p>
                 <p className={overLimit ? "text-destructive font-medium" : ""}>
                   {u.currentUsage.toLocaleString("en-IN")} / {u.limit === null ? "Unlimited" : u.limit.toLocaleString("en-IN")}
-                  {overLimit && " (over limit)"}
+                  {overLimit && " (limit reached)"}
                 </p>
               </div>
             );

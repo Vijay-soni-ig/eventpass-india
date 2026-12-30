@@ -70,7 +70,7 @@ async function payment(amount: number, refunded = 0) {
 test("lists each exhibition with tickets from converted older bookings and the event checkout, stalls, exhibitors and net revenue", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "exhibition-list-owner", ts);
   organizerIds.push(owner.organizerId);
-  await setSubscription(owner.organizerId, "growth", "active");
+  await setSubscription(owner.organizerId, "growth-annual", "active");
   const exhibitionId = owner.firstExhibitionId;
   const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: exhibitionId } });
   eventIds.push(exhibition.eventId!);
@@ -164,7 +164,7 @@ test("lists each exhibition with tickets from converted older bookings and the e
 test("an exhibition with sales is archived, not deleted, and can be restored", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "exhibition-archive-owner", ts);
   organizerIds.push(owner.organizerId);
-  await setSubscription(owner.organizerId, "growth", "active");
+  await setSubscription(owner.organizerId, "growth-annual", "active");
   const exhibitionId = owner.firstExhibitionId;
   const { eventId } = await prisma.exhibition.findUniqueOrThrow({ where: { id: exhibitionId } });
   eventIds.push(eventId!);
@@ -199,7 +199,7 @@ test("an exhibition with sales is archived, not deleted, and can be restored", a
 test("an exhibition with nothing sold is deleted, and its event goes with it", async () => {
   const owner = await bootstrapOrganizer(baseUrl, "exhibition-delete-owner", ts);
   organizerIds.push(owner.organizerId);
-  await setSubscription(owner.organizerId, "growth", "active");
+  await setSubscription(owner.organizerId, "growth-annual", "active");
   const draft = await createExhibition(baseUrl, owner.token, `Delete me ${ts}`, { status: "draft" });
   assert.equal(draft.status, 201, JSON.stringify(draft.body));
   const { id, eventId } = draft.body.exhibition as { id: string; eventId: string };

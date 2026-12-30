@@ -259,7 +259,7 @@ export default function CreateExhibition() {
         <PageHeader title="Create exhibition" description="Set up your exhibition in a few simple steps" />
       </div>
 
-      <PlanFullNotice />
+      <PlanFullNotice needsStalls />
 
       {review ? (
         <div ref={reviewRef} className="scroll-mt-20">

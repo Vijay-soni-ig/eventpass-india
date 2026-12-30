@@ -322,7 +322,7 @@ export async function changePlan(params: { subscriptionId: string; newPlanId: st
 
     const updated = await tx.subscription.update({
       where: { id: existing.id },
-      data: { planId: newPlan.id },
+      data: { planId: newPlan.id, ...(newPlan.id === existing.planId ? {} : { eventLimitOverride: null }) },
       include: { plan: true },
     });
     return { previousPlanId: existing.planId, updated };

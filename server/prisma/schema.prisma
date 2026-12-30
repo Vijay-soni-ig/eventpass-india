@@ -1825,6 +1825,12 @@ model Plan {
   /// Cap on attendees for each single event (Events plans). Null: no per-event cap.
   attendeePerEventLimit Int?
   features              Json?
+  /// Words shown on the website and in the organizer's plan list, edited by platform admins.
+  websiteTagline        String?
+  websitePoints         String[]            @default([])
+  websiteSupport        String?
+  /// Marked "Recommended" on the website. One plan with stalls and one without, at most.
+  recommended           Boolean             @default(false)
   createdAt             DateTime            @default(now())
   updatedAt             DateTime            @updatedAt
   subscriptions         Subscription[]
@@ -1968,6 +1974,8 @@ model PlanPurchase {
   currency             String             @default("INR")
   /// Which launch offer set the price: founding_first_growth_free, founding_half_price, launch_annual, or null.
   offerCode            String?
+  /// Event limit this purchase was sold with, when it is more than the plan allows today.
+  eventLimitOverride   Int?
   periodStart          DateTime?
   periodEnd            DateTime?
   paidAt               DateTime?
@@ -2036,6 +2044,8 @@ model Subscription {
   status             SubscriptionStatus @default(inactive)
   currentPeriodStart DateTime?
   currentPeriodEnd   DateTime?
+  /// Event limit of the purchase in force, when it is more than the plan allows today.
+  eventLimitOverride Int?
   trialEndsAt        DateTime?
   createdAt          DateTime           @default(now())
   updatedAt          DateTime           @updatedAt

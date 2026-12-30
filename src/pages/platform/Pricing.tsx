@@ -21,6 +21,7 @@ import {
 import { toast } from "sonner";
 import { formatCurrency } from "@/lib/utils";
 import { formatDateTime } from "@/lib/dateFormat";
+import { useCanManage } from "@/hooks/platform/useCanManage";
 import { ApiError } from "@/lib/apiClient";
 import {
   usePricingVersions,
@@ -53,15 +54,19 @@ function describeRules(v: PricingVersionData): string[] {
       ? `Tax: ${v.taxPercent}% on ${v.taxBasis === "base_plus_fee" ? "price + platform fee" : "price"}`
       : "No tax added",
   );
-  lines.push(v.processingFeePercent != null ? `Payment gateway cost tracked at ${v.processingFeePercent}%` : "Payment gateway cost not tracked");
+  if (v.processingFeePercent != null) lines.push(`Payment gateway charge counted in reports: ${v.processingFeePercent}%`);
   return lines;
 }
+
+/** The first rows carry notes for developers, not for whoever reads the history. */
+const WRITTEN_AT_SETUP = new Set(["legacy-unversioned", "launch-2026", "launch-2026-12"]);
 
 const num = (s: string) => (s.trim() === "" ? undefined : Number(s));
 
 export default function PlatformPricing() {
   const { data, isLoading, isError, refetch } = usePricingVersions();
   const publish = usePublishPricingVersion();
+  const canManage = useCanManage("pricing");
 
   const [feeType, setFeeType] = useState<PricingVersionData["platformFeeType"]>("none");
   const [feePercent, setFeePercent] = useState("");
@@ -73,11 +78,12 @@ export default function PlatformPricing() {
   const [taxBasis, setTaxBasis] = useState<"base_amount" | "base_plus_fee">("base_amount");
   const [description, setDescription] = useState("");
   const [seeded, setSeeded] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [legalUpdated, setLegalUpdated] = useState(false);
 
   if (isLoading) return <LoadingState label="Loading fees..." />;
-  if (isError || !data) return <ErrorState description="Couldn't load fees and pricing." onRetry={() => refetch()} />;
+  if (isError || !data) return <ErrorState description="Couldn't load fees." onRetry={() => refetch()} />;
 
   const current = data.versions.find((v) => v.id === data.currentId) ?? null;
 
@@ -125,6 +131,7 @@ export default function PlatformPricing() {
     publish.mutate(payload, {
       onSuccess: () => {
         setConfirm(false);
+        setEditing(false);
         setLegalUpdated(false);
         setDescription("");
         toast.success("New fees are now in effect for new payments.");
@@ -138,12 +145,11 @@ export default function PlatformPricing() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Fees & pricing" description="Set the platform fee, tax and gateway cost applied to new payments." />
+      <PageHeader title="Fees" description="What ExhibitTix takes from ticket, stall and plan payments." />
 
       <div className="bg-card border border-border rounded-xl p-5 space-y-2">
         <div className="flex items-center gap-2">
-          <h2 className="text-sm font-semibold">In effect now</h2>
-          <StatusBadge status="active" />
+          <h2 className="text-sm font-semibold">What is charged now</h2>
         </div>
         {current ? (
           <>
@@ -155,11 +161,12 @@ export default function PlatformPricing() {
             <p className="text-xs text-muted-foreground">Since {formatDateTime(current.effectiveFrom)}</p>
           </>
         ) : (
-          <p className="text-sm text-destructive">No fee rules are active. New payments will fail until you publish some below.</p>
+          <p className="text-sm text-destructive">No fee rules are active. New payments will fail until you set some.</p>
         )}
+        {canManage && !editing && <div className="pt-2"><Button onClick={() => setEditing(true)}>Change fees</Button></div>}
       </div>
 
-      <div className="bg-card border border-border rounded-xl p-5 space-y-4">
+      {editing && <div className="bg-card border border-border rounded-xl p-5 space-y-4">
         <div>
           <h2 className="text-sm font-semibold">Change fees</h2>
           <p className="text-xs text-muted-foreground">
@@ -241,12 +248,13 @@ export default function PlatformPricing() {
         </div>
 
         {validation && <p className="text-xs text-destructive">{validation}</p>}
-        <div className="flex justify-end">
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={() => { setEditing(false); setSeeded(false); }}>Cancel</Button>
           <Button onClick={() => { setLegalUpdated(false); setConfirm(true); }} disabled={!!validation || publish.isPending}>
             Publish new fees
           </Button>
         </div>
-      </div>
+      </div>}
 
       <div className="bg-card border border-border rounded-xl p-5 space-y-3">
         <h2 className="text-sm font-semibold">History</h2>
@@ -259,7 +267,7 @@ export default function PlatformPricing() {
                 <span className="text-xs text-muted-foreground">{v.paymentCount} payment{v.paymentCount === 1 ? "" : "s"}</span>
               </div>
               <p className="text-xs text-muted-foreground">{describeRules(v).join(" · ")}</p>
-              {v.description && <p className="text-xs">{v.description}</p>}
+              {v.description && !WRITTEN_AT_SETUP.has(v.code) && <p className="text-xs">{v.description}</p>}
             </li>
           ))}
         </ul>
@@ -275,7 +283,7 @@ export default function PlatformPricing() {
             {startsCharging && (
               <div role="alert" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-left text-xs text-warning-ink space-y-2">
                 <p className="font-semibold">This starts charging a platform fee. The site promises 0% commission today.</p>
-                <p>These update by themselves: the Pricing page, plan purchase panel, About, How exhibitions work, the price examples and the payment account card.</p>
+                <p>These update by themselves: the Pricing page, plan purchase panel, About, How exhibitions work and the payment account card.</p>
                 <p>These are written text and do not: the Terms of Service ("0% commission" clause) and the Refund policy ("no ExhibitTix fee"). Update them first.</p>
                 <div className="flex items-start gap-2 pt-1">
                   <Checkbox id="legal-updated" checked={legalUpdated} onCheckedChange={(v) => setLegalUpdated(v === true)} />

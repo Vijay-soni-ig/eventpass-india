@@ -128,14 +128,20 @@ router.get("/", async (req, res) => {
   const take = page * pageSize;
   const wantPlans = kind !== "add_on";
   const wantAddOns = kind !== "plan";
-  const [rows, total, addOns, addOnTotal] = await Promise.all([
+  // What came in and what went back, whatever the type and status filters show.
+  const ofOrganizer = organizerId ? { organizerId } : {};
+  const [rows, total, addOns, addOnTotal, money] = await Promise.all([
     wantPlans ? prisma.planPurchase.findMany({ where, include: purchaseInclude, orderBy: { createdAt: "desc" }, take }) : Promise.resolve([]),
     wantPlans ? prisma.planPurchase.count({ where }) : Promise.resolve(0),
     wantAddOns ? prisma.addOnPurchase.findMany({ where: addOnWhere, include: addOnInclude, orderBy: { createdAt: "desc" }, take }) : Promise.resolve([]),
     wantAddOns ? prisma.addOnPurchase.count({ where: addOnWhere }) : Promise.resolve(0),
+    prisma.payment.aggregate({
+      where: { status: { in: ["paid", "partially_refunded", "refunded"] }, OR: [{ planPurchase: ofOrganizer }, { addOnPurchase: ofOrganizer }] },
+      _sum: { amount: true, refundedAmount: true },
+    }),
   ]);
   const merged = [...rows.map(view), ...addOns.map(addOnView)].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  res.json({ purchases: merged.slice((page - 1) * pageSize, take), total: total + addOnTotal, page, pageSize });
+  res.json({ purchases: merged.slice((page - 1) * pageSize, take), total: total + addOnTotal, page, pageSize, received: Number(money._sum.amount ?? 0), refunded: Number(money._sum.refundedAmount ?? 0) });
 });
 
 const refundSchema = z.object({

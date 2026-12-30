@@ -67,10 +67,10 @@ export const platformNavItems: NavItem[] = [
   { label: "Payments", icon: CreditCard, path: "/platform/payments", section: "Money & plans" },
   { label: "Money problems", icon: AlertTriangle, path: "/platform/money", section: "Money & plans" },
   { label: "Payouts", icon: Banknote, path: "/platform/payouts", section: "Money & plans" },
-  { label: "Plan purchases", icon: Receipt, path: "/platform/purchases", section: "Money & plans" },
-  { label: "Subscriptions", icon: Repeat, path: "/platform/subscriptions", section: "Money & plans" },
   { label: "Plans", icon: Layers, path: "/platform/plans", section: "Money & plans" },
-  { label: "Fees & pricing", icon: Percent, path: "/platform/pricing", section: "Money & plans" },
+  { label: "Fees", icon: Percent, path: "/platform/pricing", section: "Money & plans" },
+  { label: "Subscribers", icon: Repeat, path: "/platform/subscriptions", section: "Money & plans" },
+  { label: "Purchases", icon: Receipt, path: "/platform/purchases", section: "Money & plans" },
   { label: "Reports", icon: FileBarChart, path: "/platform/reports", section: "Money & plans" },
 
   { label: "Find anything", icon: Search, path: "/platform/lookup", section: "Support & privacy" },
@@ -118,10 +118,10 @@ export const PLATFORM_TAB_GROUPS: TabGroup[] = [
     { label: "Payouts", path: "/platform/payouts" },
   ] },
   { label: "Plans & fees", members: [
-    { label: "Plan purchases", path: "/platform/purchases" },
-    { label: "Subscriptions", path: "/platform/subscriptions" },
     { label: "Plans", path: "/platform/plans" },
-    { label: "Fees & pricing", path: "/platform/pricing" },
+    { label: "Fees", path: "/platform/pricing" },
+    { label: "Subscribers", path: "/platform/subscriptions" },
+    { label: "Purchases", path: "/platform/purchases" },
   ] },
   { label: "Support", members: [
     { label: "Support tickets", path: "/platform/support" },

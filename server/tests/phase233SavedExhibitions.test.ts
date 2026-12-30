@@ -261,7 +261,7 @@ test("saved-events list: pagination, ordering (most recent first), and empty sta
   // Create 3 more exhibitions to save, so ordering can be verified beyond the one shared fixture event.
   // A fresh Starter-plan organizer only allows one non-completed exhibition at a time — raise the
   // plan for this test only so the extra creates aren't blocked by that entitlement limit.
-  await setSubscription(org.organizerId, "growth", "active");
+  await setSubscription(org.organizerId, "growth-annual", "active");
   const extraExhibitionIds: string[] = [];
   for (let i = 0; i < 3; i++) {
     const created = await fetch(`${baseUrl}/api/exhibitions`, {

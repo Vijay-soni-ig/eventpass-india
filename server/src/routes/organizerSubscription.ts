@@ -7,6 +7,7 @@ import { applyReferralCode, listPlanPurchases, PlanPurchaseError, PURCHASABLE_PL
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { getOrganizerEntitlement } from "../lib/entitlementService";
+import { fullestEvent, limitOffer, LIMIT_RESOURCES } from "../lib/limitOffers";
 import { ADD_ON_KINDS, AddOnError, listAddOnPurchases, MAX_PACKS_PER_PURCHASE, quoteAddOns, startAddOnPurchase } from "../lib/addOns";
 
 const router = Router();
@@ -51,7 +52,10 @@ router.get("/", async (req, res) => {
   // is a read-only report (getOrganizerEntitlement never gates anything —
   // only the assert* functions used at actual write points do), computed
   // fresh per request, never cached.
-  const usageByOrganizer = await Promise.all(organizers.map((o) => getOrganizerEntitlement(o.id)));
+  const [usageByOrganizer, fullestByOrganizer] = await Promise.all([
+    Promise.all(organizers.map((o) => getOrganizerEntitlement(o.id))),
+    Promise.all(organizers.map((o) => fullestEvent(o.id))),
+  ]);
 
   const results = organizers.map((organizer, i) => ({
     organizer,
@@ -63,6 +67,9 @@ router.get("/", async (req, res) => {
     subscription: subscriptions.find((s) => s.organizerId === organizer.id) ?? null,
     usage: usageByOrganizer[i].usage,
     trialConsumed: usageByOrganizer[i].trialConsumed,
+    /** The upcoming event closest to its attendee limit, with extra attendees bought for it counted in. Null: nothing sold yet. */
+    fullestEvent: fullestByOrganizer[i],
+    attendeePerEventLimit: usageByOrganizer[i].plan.attendeePerEventLimit,
   }));
 
   res.json({ subscriptions: results });
@@ -86,6 +93,29 @@ router.get("/:organizerId/plans", async (req, res) => {
     referralSummary(req.params.organizerId),
   ]);
   res.json({ plans: quotes, founding, purchases, referral, canPurchase: purchaseIds.includes(req.params.organizerId) });
+});
+
+const limitOfferQuery = z.object({
+  resource: z.enum(LIMIT_RESOURCES),
+  needed: z.coerce.number().int().min(1).max(1_000_000).optional(),
+  eventId: z.string().min(1).max(100).optional(),
+  needsStalls: z.enum(["true", "false"]).optional(),
+});
+
+/**
+ * What would raise a full limit, for the window shown where the person was stopped. Any active member of the organizer
+ * may ask, because anyone can run into a limit; prices go only to a person who can buy, the others get who to ask.
+ */
+router.get("/:organizerId/limit-offer", async (req, res) => {
+  const { organizerId } = req.params;
+  const memberOf = await organizerIdsWithPermission(req.user!, "dashboard:view");
+  if (!memberOf.includes(organizerId)) return res.status(403).json({ error: "You do not have access to this organizer" });
+  const parsed = limitOfferQuery.safeParse(req.query);
+  if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const buyerOf = await organizerIdsWithPermission(req.user!, "plan:purchase");
+  const offer = await limitOffer({ organizerId, ...parsed.data, needsStalls: parsed.data.needsStalls === "true", canPurchase: buyerOf.includes(organizerId) });
+  if (!offer) return res.status(404).json({ error: "Event not found" });
+  res.json({ offer });
 });
 
 /** Printable invoice for one paid plan purchase. Same "payment:view" scope; another organizer's purchase is a 404. */

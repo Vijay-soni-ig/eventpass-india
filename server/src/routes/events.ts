@@ -564,7 +564,7 @@ router.post("/", eventMutationRateLimit, async (req, res) => {
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId });
     }
     if (err instanceof InvalidGenreError || err instanceof InvalidEventLanguageError || err instanceof InvalidEventFormatError) return res.status(400).json({ error: err.message });
     if (err instanceof Error && (err.message.includes("active Event Category") || err.message.includes("venueId must reference"))) {
@@ -626,7 +626,7 @@ router.post("/:id/duplicate", eventMutationRateLimit, async (req, res) => {
   } catch (err) {
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(source.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: source.organizerId });
     }
     throw err;
   }

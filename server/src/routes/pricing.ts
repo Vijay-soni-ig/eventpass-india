@@ -3,6 +3,9 @@ import { z } from "zod";
 import { calculatePricing } from "../lib/pricingEngine";
 import { prisma } from "../lib/prisma";
 import { loadLaunchOffers } from "../lib/planPurchase";
+import { aiAvailable } from "../lib/ai/gateway";
+import { AI_PLAN_CAPS } from "../lib/ai/planCaps";
+import { planAllowsExhibitions } from "../lib/entitlementService";
 import { getActivePricingVersion } from "../lib/pricingVersion";
 import { publicReadRateLimit } from "../middleware/rateLimit";
 
@@ -57,10 +60,12 @@ router.get("/quote", publicReadRateLimit, async (req, res) => {
  * visitor needs: no ids, subscriber counts or internal flags.
  */
 router.get("/plans", publicReadRateLimit, async (_req, res) => {
-  const [plans, rates, offers] = await Promise.all([
+  const [plans, rates, offers, aiOn, foundingClaimed] = await Promise.all([
     prisma.plan.findMany({ where: { active: true }, orderBy: { price: "asc" } }),
     prisma.addOnRate.findMany({ orderBy: [{ planCode: "asc" }, { kind: "asc" }] }),
     loadLaunchOffers(),
+    aiAvailable(),
+    prisma.foundingOrganizer.count(),
   ]);
   // What ExhibitTix takes on paid ticket and stall orders. Null: nothing (0% commission), the public claim today.
   const version = await getActivePricingVersion().catch(() => null);
@@ -76,7 +81,8 @@ router.get("/plans", publicReadRateLimit, async (_req, res) => {
   res.json({
     commission,
     launchOffers: {
-      founding: offers.foundingEnabled
+      // Once every place is taken the offer is over, even before an admin switches it off.
+      founding: offers.foundingEnabled && foundingClaimed < offers.foundingSlotLimit
         ? { slotLimit: offers.foundingSlotLimit, discountPercent: offers.foundingDiscountPercent, discountMonths: offers.foundingDiscountMonths, firstGrowthFree: offers.firstGrowthFree }
         : null,
       annual: offers.annualLaunchPrice !== null && offers.annualLaunchDeadline > new Date() ? { price: offers.annualLaunchPrice, deadline: offers.annualLaunchDeadline.toISOString() } : null,
@@ -91,6 +97,13 @@ router.get("/plans", publicReadRateLimit, async (_req, res) => {
       attendeePerEventLimit: p.attendeePerEventLimit,
       stallLimit: p.stallLimit,
       teamMemberLimit: p.teamMemberLimit,
+      exhibitions: planAllowsExhibitions(p),
+      tagline: p.websiteTagline,
+      points: p.websitePoints,
+      support: p.websiteSupport,
+      recommended: p.recommended,
+      // Null: no monthly count for this plan. Left out while AI help is not switched on, so the site never offers it.
+      ...(aiOn ? { aiHelp: AI_PLAN_CAPS[p.id] ? { fills: AI_PLAN_CAPS[p.id].expo_draft, questions: AI_PLAN_CAPS[p.id].ask_event } : null } : {}),
     })),
     addOnRates: rates.map((r) => ({ planCode: r.planCode, kind: r.kind, packSize: r.packSize, price: Number(r.price), maxTotal: r.maxTotal, maxPacks: r.maxPacks })),
   });

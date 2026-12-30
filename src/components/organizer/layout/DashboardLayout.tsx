@@ -1,3 +1,5 @@
+import { PlanLimitWindow } from "@/components/organizer/plan/PlanLimitWindow";
+import { inApp } from "@/lib/nativeApp";
 import {
   LayoutDashboard,
   Calendar,
@@ -84,7 +86,7 @@ export function DashboardLayout() {
   const thirdChoice = hasExhibition !== false && permitted.some((item) => item.label === "Exhibitors") ? "Tickets" : "Exhibitors";
   const mobileNavItems = permitted.filter((item) => item.label !== thirdChoice);
 
-  return (
+  return (<>
     <Shell
       navItems={navItems}
       mobileNavItems={mobileNavItems}
@@ -94,5 +96,7 @@ export function DashboardLayout() {
       profilePath="/organizer/profile"
       settingsPath="/organizer/settings"
     />
-  );
+    {/* Plans can't be bought in the phone app, so it keeps the plain message. */}
+    {!inApp && <PlanLimitWindow />}
+  </>);
 }

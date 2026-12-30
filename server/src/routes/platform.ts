@@ -500,6 +500,8 @@ interface PlatformSubscriptionSummaryRow {
   cancelled: bigint;
   inactive: bigint;
   no_plan: bigint;
+  paying: bigint;
+  free: bigint;
   mrr: Prisma.Decimal | number | string;
 }
 interface PlatformSubscriptionUsageRow {
@@ -552,7 +554,7 @@ router.get("/subscriptions", async (req, res) => {
     prisma.$queryRaw<PlatformSubscriptionSummaryRow[]>`
       WITH latest_sub AS (
         SELECT DISTINCT ON (s."organizerId")
-          s."organizerId" AS organizer_id, s.status, s."trialEndsAt", s."currentPeriodEnd", p.price, p."billingInterval"
+          s."organizerId" AS organizer_id, s.status, s."trialEndsAt", s."currentPeriodEnd", p.code, p.price, p."billingInterval"
         FROM subscriptions s
         JOIN plans p ON p.id = s."planId"
         ORDER BY s."organizerId", s."createdAt" DESC
@@ -567,6 +569,8 @@ router.get("/subscriptions", async (req, res) => {
         COUNT(*) FILTER (WHERE ls.status = 'cancelled')::bigint AS cancelled,
         COUNT(*) FILTER (WHERE ls.status = 'inactive')::bigint AS inactive,
         COUNT(*) FILTER (WHERE ls.status IS NULL)::bigint AS no_plan,
+        COUNT(*) FILTER (WHERE ls.status = 'active' AND ls.code <> 'free')::bigint AS paying,
+        COUNT(*) FILTER (WHERE ls.status IN ('active', 'trialing') AND ls.code = 'free')::bigint AS free,
         -- Recurring revenue is what paying subscriptions bring in: a trial has not paid anything yet.
         ROUND(COALESCE(SUM(CASE
           WHEN ls.status = 'active' AND ls."billingInterval" = 'monthly' THEN ls.price
@@ -678,7 +682,7 @@ router.get("/subscriptions", async (req, res) => {
     const usageRow = usageByOrganizer.get(organizer.organizer_id);
     const usage = subscription && usageRow
       ? [
-          { resource: "exhibition" as const, currentUsage: usageRow.exhibition_count, limit: subscription.plan.eventLimit },
+          { resource: "exhibition" as const, currentUsage: usageRow.exhibition_count, limit: subscription.plan.eventLimit === null ? null : Math.max(subscription.plan.eventLimit, subscription.eventLimitOverride ?? 0) },
           { resource: "exhibitor" as const, currentUsage: usageRow.exhibitor_count, limit: subscription.plan.exhibitorLimit },
           { resource: "visitor" as const, currentUsage: usageRow.visitor_count, limit: subscription.plan.visitorLimit },
           { resource: "stall" as const, currentUsage: usageRow.stall_count, limit: subscription.plan.stallLimit },
@@ -704,6 +708,8 @@ router.get("/subscriptions", async (req, res) => {
       cancelled: Number(summary?.cancelled ?? 0),
       inactive: Number(summary?.inactive ?? 0),
       noPlan: Number(summary?.no_plan ?? 0),
+      paying: Number(summary?.paying ?? 0),
+      free: Number(summary?.free ?? 0),
       mrr: Number(summary?.mrr ?? 0),
     },
     subscriptions: rows,

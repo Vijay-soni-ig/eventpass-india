@@ -21,7 +21,7 @@ before(async () => {
   const organizer = await bootstrapOrganizer(baseUrl, "publish-linked", ts);
   organizerIds.push(organizer.organizerId);
   organizerToken = organizer.token;
-  await setSubscription(organizer.organizerId, "growth", "active");
+  await setSubscription(organizer.organizerId, "growth-annual", "active");
 });
 
 after(async () => {

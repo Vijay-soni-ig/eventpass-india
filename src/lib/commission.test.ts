@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { commissionLabel, commissionShort, estimatedFee, feePayerText, hasCommission, type LiveCommission } from "@/lib/commission";
-import { EXAMPLE_EVENT, exampleSales, pricingExampleRows } from "@/lib/pricingExample";
+import { commissionLabel, commissionShort, feePayerText, hasCommission, type LiveCommission } from "@/lib/commission";
 
 const percent = (feePercent: number, paidBy: LiveCommission["paidBy"] = "organizer"): LiveCommission => ({ feeType: "percentage", feePercent, feeFixedAmount: null, paidBy });
 
@@ -22,31 +21,5 @@ describe("commission wording", () => {
   it("says who pays", () => {
     expect(feePayerText(percent(3, "attendee"))).toBe("added at checkout and paid by the buyer");
     expect(feePayerText(percent(3, "organizer"))).toBe("taken from your payout");
-  });
-
-  it("estimates the fee for the worked examples", () => {
-    expect(estimatedFee(percent(2), 500000, 1000)).toBe(10000);
-    expect(estimatedFee({ feeType: "percentage_plus_fixed", feePercent: 2, feeFixedAmount: 5, paidBy: "organizer" }, 500000, 1000)).toBe(15000);
-  });
-});
-
-describe("the worked example follows the live commission", () => {
-  it("is unchanged with no commission", () => {
-    const rows = pricingExampleRows();
-    expect(rows.at(-1)).toEqual({ label: "ExhibitTix Starter, 0% commission", fee: EXAMPLE_EVENT.starterPlanPrice, kept: exampleSales() - EXAMPLE_EVENT.starterPlanPrice });
-  });
-
-  it("uses today's plan price and adds an organizer-paid fee to what they pay", () => {
-    const sales = exampleSales();
-    const row = pricingExampleRows(EXAMPLE_EVENT, { starterPlanPrice: 15999, commission: percent(1) }).at(-1)!;
-    expect(row.label).toBe("ExhibitTix Starter + 1% platform fee");
-    expect(row.fee).toBe(15999 + Math.round(sales * 0.01));
-    expect(row.kept).toBe(sales - row.fee);
-  });
-
-  it("leaves what the organizer keeps alone when buyers pay the fee", () => {
-    const row = pricingExampleRows(EXAMPLE_EVENT, { commission: percent(1, "attendee") }).at(-1)!;
-    expect(row.label).toBe("ExhibitTix Starter + 1% platform fee paid by buyers");
-    expect(row.fee).toBe(EXAMPLE_EVENT.starterPlanPrice);
   });
 });

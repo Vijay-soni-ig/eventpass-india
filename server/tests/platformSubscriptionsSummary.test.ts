@@ -28,7 +28,7 @@ after(async () => {
 async function summaryFor(token: string, search: string) {
   const res = await fetch(`${baseUrl}/api/platform/subscriptions?search=${encodeURIComponent(search)}&limit=100`, { headers: { Authorization: `Bearer ${token}` } });
   assert.equal(res.status, 200);
-  return (await res.json()) as { summary: { active: number; trialing: number; inactive: number; mrr: number }; total: number; subscriptions: { organizerId: string }[] };
+  return (await res.json()) as { summary: { active: number; trialing: number; inactive: number; paying: number; free: number; mrr: number }; total: number; subscriptions: { organizerId: string }[] };
 }
 
 test("MRR counts active subscriptions only, and the summary counts inactive ones", async () => {
@@ -52,6 +52,9 @@ test("MRR counts active subscriptions only, and the summary counts inactive ones
   assert.equal(result.summary.active, 1);
   assert.equal(result.summary.trialing, 1);
   assert.equal(result.summary.inactive, 1);
+  // A trial of a paid plan is neither paying nor on Free.
+  assert.equal(result.summary.paying, 1);
+  assert.equal(result.summary.free, 0);
   // Only the paying subscription adds to MRR.
   assert.equal(result.summary.mrr, Number((Number(plan.price) / 12).toFixed(2)));
   // Ties in creation time do not shuffle pages: the same set comes back page by page.

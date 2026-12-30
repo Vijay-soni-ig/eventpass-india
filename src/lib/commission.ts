@@ -1,4 +1,4 @@
-import { formatInr } from "@/lib/livePlans";
+import { formatInr } from "@/lib/planCatalogue";
 
 /**
  * What ExhibitTix takes on paid ticket and stall orders, as the server reports it
@@ -37,11 +37,4 @@ export function commissionLabel(commission: CommissionInput): string {
 /** Who pays it, in plain words. */
 export function feePayerText(commission: LiveCommission): string {
   return commission.paidBy === "attendee" ? "added at checkout and paid by the buyer" : "taken from your payout";
-}
-
-/** A rough fee in rupees on a sales total, for the worked examples: the percentage part plus the fixed part for each order. */
-export function estimatedFee(commission: LiveCommission, sales: number, orders: number): number {
-  const percent = commission.feeType !== "fixed" && commission.feePercent !== null ? (sales * commission.feePercent) / 100 : 0;
-  const fixed = commission.feeType !== "percentage" && commission.feeFixedAmount !== null ? commission.feeFixedAmount * orders : 0;
-  return Math.round(percent + fixed);
 }

@@ -259,7 +259,7 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
     }
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(req.params.organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId: req.params.organizerId });
     }
     throw err;
   }
@@ -328,7 +328,7 @@ router.post("/:organizerId/member/:id/resend", organizerMemberMutationRateLimit,
     if (err instanceof Error && err.message === "Pending invitation not found") return res.status(404).json({ error: err.message });
     if (err instanceof EntitlementError) {
       await logEntitlementBlocked(organizerId, req.user!.id, err);
-      return sendEntitlementError(res, err);
+      return sendEntitlementError(res, err, { organizerId });
     }
     throw err;
   }

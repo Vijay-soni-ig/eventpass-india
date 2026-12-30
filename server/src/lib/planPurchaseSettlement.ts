@@ -57,7 +57,7 @@ export async function settleReferralsOnPaid(tx: Prisma.TransactionClient, purcha
 }
 
 /** Switches the organizer's current subscription to the bought plan. Runs inside the caller's transaction. */
-export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purchase: { id: string; organizerId: string; planId: string }, now: Date) {
+export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purchase: { id: string; organizerId: string; planId: string; eventLimitOverride?: number | null }, now: Date) {
   const plan = await tx.plan.findUniqueOrThrow({ where: { id: purchase.planId }, select: { billingInterval: true } });
   const current = await tx.subscription.findFirst({ where: { organizerId: purchase.organizerId }, orderBy: { createdAt: "desc" } });
   const previous = current ? { planId: current.planId, status: current.status } : null;
@@ -71,10 +71,10 @@ export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purcha
   const subscription = current
     ? await tx.subscription.update({
         where: { id: current.id },
-        data: { planId: purchase.planId, status: "active", currentPeriodStart: periodStart, currentPeriodEnd: periodEnd, trialEndsAt: null },
+        data: { planId: purchase.planId, status: "active", currentPeriodStart: periodStart, currentPeriodEnd: periodEnd, trialEndsAt: null, eventLimitOverride: purchase.eventLimitOverride ?? null },
       })
     : await tx.subscription.create({
-        data: { organizerId: purchase.organizerId, planId: purchase.planId, status: "active", currentPeriodStart: now, currentPeriodEnd: periodEnd },
+        data: { organizerId: purchase.organizerId, planId: purchase.planId, status: "active", currentPeriodStart: now, currentPeriodEnd: periodEnd, eventLimitOverride: purchase.eventLimitOverride ?? null },
       });
   await tx.planPurchase.update({ where: { id: purchase.id }, data: { status: "paid", paidAt: now, periodStart: renewsFrom, periodEnd } });
   return { subscription, previous, periodEnd };
@@ -86,7 +86,7 @@ export async function activatePurchasedPlan(tx: Prisma.TransactionClient, purcha
  */
 export async function applyPlanPurchaseOutcome(
   tx: Prisma.TransactionClient,
-  purchase: { id: string; organizerId: string; planId: string; status: string; purchasedByUserId: string; offerCode: string | null; amount: Prisma.Decimal | number },
+  purchase: { id: string; organizerId: string; planId: string; status: string; purchasedByUserId: string; offerCode: string | null; amount: Prisma.Decimal | number; eventLimitOverride?: number | null },
   outcome: "paid" | "failed" | "cancelled" | "refunded",
   paymentId: string
 ) {
@@ -195,7 +195,7 @@ async function fallBackToLivePlan(
     if (other.planId === current.planId && other.periodEnd?.getTime() === current.currentPeriodEnd?.getTime()) return null;
     await tx.subscription.update({
       where: { id: current.id },
-      data: { planId: other.planId, status: "active", currentPeriodStart: other.periodStart ?? now, currentPeriodEnd: other.periodEnd, trialEndsAt: null },
+      data: { planId: other.planId, status: "active", currentPeriodStart: other.periodStart ?? now, currentPeriodEnd: other.periodEnd, trialEndsAt: null, eventLimitOverride: other.eventLimitOverride },
     });
     return { fromPlanId: current.planId, toPlanId: other.planId };
   }
@@ -203,7 +203,7 @@ async function fallBackToLivePlan(
   if (!free) throw new Error('No "plan-free" Plan row found. Run migration 20261203220000_launch_plan_catalogue.');
   await tx.subscription.update({
     where: { id: current.id },
-    data: { planId: free.id, status: "active", currentPeriodStart: now, currentPeriodEnd: null, trialEndsAt: null },
+    data: { planId: free.id, status: "active", currentPeriodStart: now, currentPeriodEnd: null, trialEndsAt: null, eventLimitOverride: null },
   });
   return { fromPlanId: current.planId, toPlanId: free.id };
 }

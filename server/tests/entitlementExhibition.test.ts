@@ -65,11 +65,23 @@ test("a second exhibition on a legacy still-trialing Starter subscription is blo
   assert.equal(await prisma.exhibition.count({ where: { organizerId } }), 1);
 });
 
-// Test — Growth boundary (5 non-completed exhibitions allowed, 6th blocked).
-test("Growth allows exactly 5 non-completed exhibitions, blocks the 6th", async () => {
-  const { organizerId, token } = await bootstrapOrganizer(baseUrl, "growth-boundary", ts);
+// Growth is sold as one event; purchases made while it allowed 5 keep 5 (Subscription.eventLimitOverride).
+test("Growth bought now allows one non-completed exhibition", async () => {
+  const { organizerId, token } = await bootstrapOrganizer(baseUrl, "growth-one", ts);
   organizerIds.push(organizerId);
   await setSubscription(organizerId, "growth", "active");
+  const second = await createExhibition(baseUrl, token, "Growth 2nd");
+  assert.equal(second.status, 409, JSON.stringify(second.body));
+  assert.equal(second.body.error.limit, 1);
+  assert.equal(second.body.error.organizerId, organizerId, "the organizer's screen can ask what to offer");
+  assert.equal(second.body.error.needsStalls, true);
+});
+
+// Test — Growth boundary (5 non-completed exhibitions allowed, 6th blocked).
+test("Growth bought when it covered 5 events keeps exactly 5 non-completed exhibitions, blocks the 6th", async () => {
+  const { organizerId, token } = await bootstrapOrganizer(baseUrl, "growth-boundary", ts);
+  organizerIds.push(organizerId);
+  await setSubscription(organizerId, "growth", "active", 5);
 
   // Already has 1 from bootstrap; create 3 more (total 4), then a 5th
   // should succeed, and a 6th should be blocked.
@@ -94,7 +106,7 @@ test("Growth allows exactly 5 non-completed exhibitions, blocks the 6th", async 
 test("completing an exhibition frees its slot for a new one under Growth", async () => {
   const { organizerId, token, firstExhibitionId } = await bootstrapOrganizer(baseUrl, "growth-complete", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth", "active", 5);
   for (let i = 0; i < 4; i++) {
     const r = await createExhibition(baseUrl, token, `Fill ${i}`);
     assert.equal(r.status, 201);
@@ -143,7 +155,7 @@ test("duplicating an exhibition is also blocked once the plan's exhibition limit
 test("concurrency: two simultaneous exhibition creations for the final Growth slot — exactly one succeeds", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "growth-race", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth", "active", 5);
   // 1 from bootstrap + 3 more = 4/5, leaving exactly one slot.
   for (let i = 0; i < 3; i++) {
     const r = await createExhibition(baseUrl, token, `Prefill ${i}`);

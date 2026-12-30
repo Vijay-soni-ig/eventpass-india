@@ -1,3 +1,4 @@
+import { announcePlanLimit } from "@/lib/planLimit";
 import { answerOrSaved, forgetPrivateAnswers } from "@/lib/nativeApp";
 
 const API_URL = import.meta.env.VITE_API_URL || "";
@@ -90,6 +91,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     } catch {
       // ignore non-JSON error bodies
     }
+    // The organizer pages answer this with ways to raise the limit, right where the person was stopped.
+    if (details?.code === "PLAN_LIMIT_EXCEEDED") announcePlanLimit(details, message);
     throw new ApiError(res.status, message, details, res.headers.get("X-Request-Id") ?? undefined, errorBody);
   }
 

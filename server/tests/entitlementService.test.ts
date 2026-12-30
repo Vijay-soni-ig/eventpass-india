@@ -60,10 +60,10 @@ test("assertCanCreateExhibition: Starter+active allows one non-completed exhibit
   await assert.doesNotReject(() => withTx((tx) => assertCanCreateExhibition(tx, organizerId)));
 });
 
-test("assertCanCreateExhibition: Growth allows up to 5 non-completed exhibitions", async () => {
+test("assertCanCreateExhibition: Growth bought when it covered 5 events still allows 5 non-completed exhibitions", async () => {
   const { organizerId } = await bootstrapOrganizer(baseUrl, "svc-growth", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth", "active", 5);
 
   // Already has 1 (bootstrap). Create 3 more directly (bypassing the route,
   // since this test is about the assert function's own boundary math).

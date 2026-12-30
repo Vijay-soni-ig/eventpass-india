@@ -24,8 +24,8 @@ test("cross-tenant: organizer A's heavy usage does not leak into organizer B's e
   const a = await bootstrapOrganizer(baseUrl, "sec-tenant-a", ts);
   const b = await bootstrapOrganizer(baseUrl, "sec-tenant-b", ts);
   organizerIds.push(a.organizerId, b.organizerId);
-  await setSubscription(a.organizerId, "growth", "active");
-  await setSubscription(b.organizerId, "growth", "active");
+  await setSubscription(a.organizerId, "growth", "active", 5);
+  await setSubscription(b.organizerId, "growth", "active", 5);
 
   // Push A's exhibition count well past what B has (1, from bootstrap).
   for (let i = 0; i < 4; i++) {
@@ -145,7 +145,7 @@ test("an organizer role without the relevant manage permission cannot create sta
 test("platform admin plan-change succeeds for an organizer whose usage is already far over the target plan's limits", async () => {
   const { organizerId, token } = await bootstrapOrganizer(baseUrl, "sec-admin-unblocked", ts);
   organizerIds.push(organizerId);
-  await setSubscription(organizerId, "growth", "active");
+  await setSubscription(organizerId, "growth-annual", "active");
   for (let i = 0; i < 3; i++) {
     await inviteTeamMember(baseUrl, token, organizerId, `phase20c-sec-admin-${i}-${ts}@example.com`);
   }

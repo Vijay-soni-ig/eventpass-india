@@ -36,7 +36,7 @@ test("Free, Starter, Growth, Growth Annual and Enterprise plans exist, are activ
   assert.ok(growth, "plan-growth must exist");
   assert.equal(growth!.active, true);
   assert.equal(Number(growth!.price), 24999);
-  assert.equal(growth!.eventLimit, 5);
+  assert.equal(growth!.eventLimit, 1);
   assert.equal(growth!.visitorLimit, 10000);
   assert.equal(growth!.exhibitorLimit, 500);
   assert.equal(growth!.stallLimit, 500);
