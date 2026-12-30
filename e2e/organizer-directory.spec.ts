@@ -68,3 +68,22 @@ test("the homepage Popular organizers row links to the directory", async ({ page
   // The row only shows when some organizer has events on sale; when it does, it points here.
   if (await link.count()) await expect(link).toHaveAttribute("href", "/find-organizers");
 });
+
+test("on a phone, a long name on the Following page never pushes the button off the screen", async ({ page }) => {
+  const signup = await page.request.post("/api/auth/signup", {
+    data: { acceptedTerms: true, email: `e2e-following-${Date.now()}@example.com`, password: "E2eStartPass456!", fullName: "E2E Following", userType: "visitor" },
+  });
+  expect(signup.status()).toBe(201);
+  const { token } = await signup.json();
+  await page.addInitScript((value) => localStorage.setItem("eventpass_token", value), token);
+  const name = "Himalaya Tea Traders International Export House";
+  const answer = (body: unknown) => ({ status: 200, contentType: "application/json", body: JSON.stringify(body) });
+  await page.route("**/api/exhibitor-follows/mine", (route) => route.fulfill(answer({ exhibitors: [{ id: "tea", companyName: name, logoUrl: null, directoryCity: "Darjeeling", businessType: null, followerCount: 3 }] })));
+  await page.route("**/api/exhibitor-follows/tea", (route) => route.fulfill(answer({ following: true, followerCount: 3 })));
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/following");
+  const button = page.getByRole("button", { name: `Following ${name}` });
+  await expect(button).toBeVisible();
+  const box = await button.boundingBox();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(320);
+});

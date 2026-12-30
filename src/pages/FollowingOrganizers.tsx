@@ -34,7 +34,7 @@ export default function Following() {
       {failed ? (
         <ErrorState title="Couldn't load who you follow" description="Please try again." onRetry={() => { void query.refetch(); void exhibitorsQuery.refetch(); }} />
       ) : query.isLoading || exhibitorsQuery.isLoading ? (
-        <div className="grid gap-4 sm:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 w-full rounded-xl" />)}</div>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">{Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-28 w-full rounded-xl" />)}</div>
       ) : organizers.length + exhibitors.length === 0 ? (
         <EmptyState icon={Heart} title="You're not following anyone yet" description="Follow an organizer to hear about their new events, or an exhibitor to hear where they will be." action={<div className="flex flex-wrap justify-center gap-3"><Button asChild variant="outline"><Link to="/find-organizers">Browse organizers</Link></Button><Button asChild variant="outline"><Link to="/exhibitor-directory">Browse exhibitors</Link></Button></div>} />
       ) : (
@@ -42,7 +42,7 @@ export default function Following() {
           {organizers.length > 0 && (
             <section aria-labelledby="following-organizers" className="space-y-3">
               <h2 id="following-organizers" className="font-display text-lg font-semibold">Organizers</h2>
-              <ul className="grid gap-4 sm:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {organizers.map((organizer) => (
                   <li key={organizer.id}>
                     <Card className="flex h-full items-center gap-4 p-4">
@@ -52,7 +52,7 @@ export default function Following() {
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-muted"><Building2 className="h-6 w-6" aria-hidden="true" /></div>
                       )}
                       <div className="min-w-0 flex-1">
-                        {organizer.slug ? <Link to={`/organizers/${organizer.slug}`} className="block truncate font-semibold hover:text-primary">{organizer.name}</Link> : <p className="truncate font-semibold">{organizer.name}</p>}
+                        {organizer.slug ? <Link to={`/organizers/${organizer.slug}`} className="line-clamp-2 break-words font-semibold hover:text-primary">{organizer.name}</Link> : <p className="line-clamp-2 break-words font-semibold">{organizer.name}</p>}
                         <p className="truncate text-sm text-muted-foreground">{formatPlace(null, organizer.city) || organizer.state}</p>
                         <p className="text-sm text-muted-foreground">{followerCountLabel(organizer.followerCount)}</p>
                       </div>
@@ -66,7 +66,7 @@ export default function Following() {
           {exhibitors.length > 0 && (
             <section aria-labelledby="following-exhibitors" className="space-y-3">
               <h2 id="following-exhibitors" className="font-display text-lg font-semibold">Exhibitors</h2>
-              <ul className="grid gap-4 sm:grid-cols-2">
+              <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 {exhibitors.map((exhibitor) => (
                   <li key={exhibitor.id}>
                     <Card className="flex h-full items-center gap-4 p-4">
@@ -76,7 +76,7 @@ export default function Following() {
                         <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-muted"><Building2 className="h-6 w-6" aria-hidden="true" /></div>
                       )}
                       <div className="min-w-0 flex-1">
-                        <Link to={`/exhibitor-directory/${exhibitor.id}`} className="block truncate font-semibold hover:text-primary">{exhibitor.companyName}</Link>
+                        <Link to={`/exhibitor-directory/${exhibitor.id}`} className="line-clamp-2 break-words font-semibold hover:text-primary">{exhibitor.companyName}</Link>
                         <p className="truncate text-sm text-muted-foreground">{exhibitor.directoryCity || exhibitor.businessType}</p>
                         <p className="text-sm text-muted-foreground">{followerCountLabel(exhibitor.followerCount)}</p>
                       </div>
