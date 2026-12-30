@@ -27,6 +27,7 @@ import { PlatformBreadcrumb } from "@/components/platform/PlatformBreadcrumb";
 import { formatCurrency } from "@/lib/utils";
 import { auditActionLabel } from "@/lib/auditActionLabel";
 import { toast } from "sonner";
+import { DOCUMENT_REVIEW_LABEL, KYC_FIELDS, getKycMeta } from "@/lib/exhibitorKyc";
 import { ApiError, api } from "@/lib/apiClient";
 import { formatShortDate, formatDateTime } from "@/lib/dateFormat";
 import {
@@ -39,7 +40,6 @@ import {
   usePlatformExhibitorAudit,
   usePlatformExhibitorKycDocuments,
   useReviewExhibitorKycDocument,
-  useStartExhibitorKycReview,
 } from "@/hooks/platform/usePlatformAdmin";
 
 interface ParticipationRow {
@@ -154,8 +154,8 @@ export default function PlatformExhibitorDetail() {
   const { data: exhibitor, isLoading, isError, refetch } = usePlatformExhibitor(id);
   const kycDocumentsQuery = usePlatformExhibitorKycDocuments(id);
   const reviewKycDocument = useReviewExhibitorKycDocument();
-  const startKycReview = useStartExhibitorKycReview();
-  const [reviewReason, setReviewReason] = useState("");
+  // The reason belongs to one document: the same text must not reject the others.
+  const [rejecting, setRejecting] = useState<{ documentId: string; reason: string } | null>(null);
   const suspend = useSuspendExhibitor();
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -170,9 +170,9 @@ export default function PlatformExhibitorDetail() {
   if (isError || !exhibitor) return <ErrorState title="Exhibitor not found" onRetry={() => refetch()} />;
 
   const handleKycReview = (documentId: string, decision: "approve" | "reject") => {
-    if (decision === "reject" && reviewReason.trim().length < 5) return toast.error("Enter a rejection reason of at least 5 characters");
-    reviewKycDocument.mutate({ exhibitorId: exhibitor.id, documentId, decision, ...(decision === "reject" ? { reason: reviewReason.trim() } : {}) }, {
-      onSuccess: () => { toast.success(decision === "approve" ? "Document approved" : "Document rejected"); setReviewReason(""); },
+    const reason = rejecting?.documentId === documentId ? rejecting.reason.trim() : "";
+    reviewKycDocument.mutate({ exhibitorId: exhibitor.id, documentId, decision, ...(decision === "reject" ? { reason } : {}) }, {
+      onSuccess: () => { toast.success(decision === "approve" ? "Document approved" : "Document rejected"); setRejecting(null); },
       onError: (err) => toast.error(err instanceof ApiError ? err.message : "Failed to review document"),
     });
   };
@@ -292,18 +292,32 @@ export default function PlatformExhibitorDetail() {
 
         <TabsContent value="kyc" className="space-y-4">
           <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
-            <StatCard title="KYC Workflow" value={(exhibitor.kycWorkflowStatus ?? "pending").replace(/_/g, " ")} icon={ShieldCheck} />
+            <StatCard title="Verification" value={getKycMeta(exhibitor.kycWorkflowStatus).label} icon={ShieldCheck} />
             <StatCard title="GST" value={exhibitor.gst ?? "—"} icon={Store} />
             <StatCard title="PAN" value={exhibitor.pan ?? "—"} icon={Store} />
-            <StatCard title="Registration No." value={exhibitor.registrationNumber ?? "—"} icon={Store} />
+            <StatCard title="Registration number" value={exhibitor.registrationNumber ?? "—"} icon={Store} />
           </div>
           <div className="rounded-xl border border-border bg-card p-4 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3"><div><h3 className="font-semibold">Submitted KYC documents</h3><p className="text-sm text-muted-foreground">Review private exhibitor documents. Decisions are recorded in the audit log.</p></div>{exhibitor.kycWorkflowStatus === "submitted" && <Button size="sm" onClick={() => startKycReview.mutate(exhibitor.id, { onSuccess: () => toast.success("KYC review started"), onError: (err) => toast.error(err instanceof ApiError ? err.message : "Could not start review") })} disabled={startKycReview.isPending}>Start review</Button>}</div>
-            {kycDocumentsQuery.isLoading ? <LoadingState label="Loading KYC documents..." /> : kycDocumentsQuery.isError ? <ErrorState description="Couldn't load KYC documents." onRetry={() => kycDocumentsQuery.refetch()} /> : (kycDocumentsQuery.data?.documents.length ?? 0) === 0 ? <EmptyState icon={Store} title="No categorized KYC documents submitted" /> :
+            <div>
+              <h3 className="font-semibold">Business papers</h3>
+              <p className="text-sm text-muted-foreground">Open each file and compare it with the numbers above. The exhibitor can book stalls once every paper is approved.</p>
+            </div>
+            {kycDocumentsQuery.isLoading ? <LoadingState label="Loading papers..." /> : kycDocumentsQuery.isError ? <ErrorState description="Couldn't load the papers." onRetry={() => kycDocumentsQuery.refetch()} /> : (kycDocumentsQuery.data?.documents.length ?? 0) === 0 ? <EmptyState icon={Store} title="No papers sent yet" /> :
               <div className="divide-y divide-border">{kycDocumentsQuery.data!.documents.map((document) => (
                 <div key={document.id} className="py-4 space-y-3">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div><p className="font-medium">{document.name}</p><p className="text-xs text-muted-foreground">{document.category.replace(/_/g, " ")} · {document.reviewStatus.replace(/_/g, " ")}</p>{document.rejectionReason && <p className="text-sm text-destructive mt-1">Rejection reason: {document.rejectionReason}</p>}</div><Button size="sm" variant="outline" onClick={() => void handleKycDocumentDownload(document.id, document.name)}>View private file</Button></div>
-                  {document.reviewStatus === "pending_review" && <div className="flex flex-col sm:flex-row gap-2"><Input aria-label={`Rejection reason for ${document.name}`} placeholder="Reason required to reject (minimum 5 characters)" value={reviewReason} onChange={(e) => setReviewReason(e.target.value)} /><Button size="sm" onClick={() => handleKycReview(document.id, "approve")} disabled={reviewKycDocument.isPending}>Approve</Button><Button size="sm" variant="destructive" onClick={() => handleKycReview(document.id, "reject")} disabled={reviewKycDocument.isPending || reviewReason.trim().length < 5}>Reject</Button></div>}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2"><div><p className="font-medium">{document.name}</p><p className="text-xs text-muted-foreground">{KYC_FIELDS.find((field) => field.category === document.category)?.title ?? document.category.replace(/_/g, " ")} · {DOCUMENT_REVIEW_LABEL[document.reviewStatus] ?? document.reviewStatus.replace(/_/g, " ")}</p>{document.rejectionReason && <p className="text-sm text-destructive mt-1">Not accepted: {document.rejectionReason}</p>}</div><Button size="sm" variant="outline" onClick={() => void handleKycDocumentDownload(document.id, document.name)}>Open file</Button></div>
+                  {document.reviewStatus === "pending_review" && (rejecting?.documentId === document.id ? (
+                    <div className="flex flex-col gap-2 sm:flex-row">
+                      <Input autoFocus aria-label={`Why ${document.name} is not accepted`} placeholder="What is wrong? The exhibitor reads this." value={rejecting.reason} onChange={(e) => setRejecting({ documentId: document.id, reason: e.target.value })} />
+                      <Button size="sm" variant="destructive" className="shrink-0" onClick={() => handleKycReview(document.id, "reject")} disabled={reviewKycDocument.isPending || rejecting.reason.trim().length < 5}>Reject</Button>
+                      <Button size="sm" variant="ghost" className="shrink-0" onClick={() => setRejecting(null)}>Cancel</Button>
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <Button size="sm" onClick={() => handleKycReview(document.id, "approve")} disabled={reviewKycDocument.isPending}>Approve</Button>
+                      <Button size="sm" variant="outline" onClick={() => setRejecting({ documentId: document.id, reason: "" })} disabled={reviewKycDocument.isPending}>Not accepted</Button>
+                    </div>
+                  ))}
                   {document.reviewedByUser && <p className="text-xs text-muted-foreground">Reviewed by {document.reviewedByUser.fullName ?? document.reviewedByUser.email}{document.reviewedAt ? ` · ${formatDateTime(document.reviewedAt)}` : ""}</p>}
                 </div>
               ))}</div>}

@@ -346,7 +346,7 @@ export default function MyParticipations() {
                       {p.exhibition?.startDate && (
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
-                          {formatShortDate(p.exhibition.startDate)}
+                          {formatShortDate(p.exhibition.startDate)}{p.exhibition.endDate && p.exhibition.endDate !== p.exhibition.startDate ? ` – ${formatShortDate(p.exhibition.endDate)}` : ""}
                         </span>
                       )}
                     </div>

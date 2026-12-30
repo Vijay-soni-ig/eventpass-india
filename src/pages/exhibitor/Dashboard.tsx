@@ -19,6 +19,7 @@ import { useOnboarding } from "@/hooks/useOnboarding";
 import { KycStatusBanner } from "@/components/exhibitor/KycStatusBanner";
 import { OnboardingChecklist } from "@/components/exhibitor/OnboardingChecklist";
 import { BookingNextSteps } from "@/components/exhibitor/BookingNextSteps";
+import { bookingNextActions } from "@/lib/exhibitorBookings";
 import { hasPendingExhibitorOnboarding } from "@/lib/exhibitorOnboarding";
 import { Reveal } from "@/components/ui/reveal";
 import { formatShortDate } from "@/lib/dateFormat";
@@ -71,6 +72,8 @@ export default function Dashboard() {
     navigate(q ? `/exhibitor-dashboard/discover?q=${encodeURIComponent(q)}` : "/exhibitor-dashboard/discover");
   };
   const completeness = businessQuery.data ? getExhibitorProfileCompletion(business) : null;
+  const verificationInNextSteps = !participationsQuery.isError && !!business && business.kycWorkflowStatus !== "verified"
+    && bookingNextActions(participations, undefined, business.kycWorkflowStatus).actions.some((item) => item.participation.status === "approved");
   const showChecklist = hasPendingExhibitorOnboarding(onboardingQuery.data);
   const formatCurrency = formatExhibitorCurrency;
   // No business yet means nothing booked; otherwise the count is known only once the bookings have loaded.
@@ -142,7 +145,7 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!participationsQuery.isError && <BookingNextSteps participations={participations} />}
+      {!participationsQuery.isError && <BookingNextSteps participations={participations} kycStatus={business?.kycWorkflowStatus} />}
 
       {businessQuery.isSelectionRequired ? (
         <div className="bg-muted/50 border border-border rounded-lg p-3.5 text-sm text-muted-foreground">
@@ -165,7 +168,8 @@ export default function Dashboard() {
         </div>
       )}
 
-      {!businessQuery.isSelectionRequired && <KycStatusBanner business={business} />}
+      {/* Next steps already says it when an approved booking waits for the verification. */}
+      {!businessQuery.isSelectionRequired && !verificationInNextSteps && <KycStatusBanner business={business} />}
       <OnboardingChecklist onboarding={onboardingQuery.data} />
 
       <Reveal className="grid grid-cols-2 gap-3 lg:grid-cols-4">

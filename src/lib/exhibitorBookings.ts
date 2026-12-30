@@ -1,5 +1,8 @@
 import { formatDateTime } from "@/lib/dateFormat";
 import type { Participation } from "@/hooks/exhibitor/useParticipations";
+import { isKycInReview, type ExhibitorKycWorkflowStatus } from "@/lib/exhibitorKyc";
+
+const KYC_PATH = "/exhibitor-dashboard/kyc";
 
 /**
  * A booking is "past" once its exhibition has ended, or when it was cancelled or
@@ -51,6 +54,8 @@ export interface BookingNextAction<T> {
   title: string;
   detail: string;
   action: string;
+  /** Where the button goes, when that is not the booking itself. */
+  to?: string;
 }
 
 /**
@@ -60,7 +65,9 @@ export interface BookingNextAction<T> {
  */
 export function bookingNextActions<T extends Pick<Participation, "status" | "exhibition" | "holdExpiresAt" | "heldStalls">>(
   items: T[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  /** The business's verification: a stall can't be booked before it is approved, so that comes first. */
+  kycStatus?: ExhibitorKycWorkflowStatus | null
 ): { actions: BookingNextAction<T>[]; awaitingReview: number } {
   const live = items.filter((item) => !isPastBooking(item, now));
   const name = (item: T) => item.exhibition?.name ?? "your exhibition";
@@ -81,7 +88,20 @@ export function bookingNextActions<T extends Pick<Participation, "status" | "exh
         detail: "The stall is held for you for a limited time. Review the booking and pay to keep it.",
         action: "Review booking",
       })),
-    ...live.filter((item) => item.status === "approved").map((item) => ({
+    ...live.filter((item) => item.status === "approved").map((item) => kycStatus && kycStatus !== "verified" ? isKycInReview(kycStatus) ? {
+      participation: item,
+      title: `You are approved for ${name(item)}`,
+      detail: "We are checking your business papers, usually within 24–48 hours. You can book a stall after that; look at the map until then.",
+      action: "See the stalls",
+    } : {
+      participation: item,
+      title: `Verify your business to book at ${name(item)}`,
+      detail: kycStatus === "resubmission_required"
+        ? "The organizer approved you, but one of your papers was not accepted. Replace it, then pick your stall."
+        : "The organizer approved you. Upload your business papers, then pick your stall. We check them within 24–48 hours.",
+      action: kycStatus === "resubmission_required" ? "Fix papers" : "Verify now",
+      to: KYC_PATH,
+    } : ({
       participation: item,
       title: `Choose your stall at ${name(item)}`,
       detail: item.exhibition?.stallBookingOpensAt && new Date(item.exhibition.stallBookingOpensAt) > now && !item.heldStalls?.length

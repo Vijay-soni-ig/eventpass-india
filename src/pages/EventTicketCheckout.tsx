@@ -140,6 +140,15 @@ export default function EventTicketCheckout() {
   const [directCheckout, setDirectCheckout] = useState<DirectCheckout | null>(null);
   const [chosenMethod, setChosenMethod] = useState<"gateway" | "direct" | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Stays on the page after a payment that didn't go through: a message that vanishes leaves people unsure if they paid.
+  const [paymentFailed, setPaymentFailed] = useState(false);
+  // Each step starts at its top, also when the button that led there was far down a phone screen.
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    window.scrollTo({ top: 0 });
+  }, [step]);
   const [confirmedOrderId, setConfirmedOrderId] = useState("");
   const reservationKey = useRef(crypto.randomUUID());
   // Only while choosing: from the order on, the tickets are held. Friends pay for seats that are kept for them already.
@@ -348,6 +357,7 @@ export default function EventTicketCheckout() {
       return;
     }
     setSubmitting(true);
+    setPaymentFailed(false);
     try {
       type CreatedOrder = { order: { id: string; status: string }; payment: Payment; checkout: PaymentOrder | null };
       let created: CreatedOrder;
@@ -472,6 +482,7 @@ export default function EventTicketCheckout() {
       }
     }
     if (step === "payment") heldByMe();
+    setHoldExpiresAt(null);
     setActiveReservationId(null);
     setDirectCheckout(null);
     reservationKey.current = crypto.randomUUID();
@@ -484,12 +495,13 @@ export default function EventTicketCheckout() {
     if (status === "paid") { setHoldExpiresAt(null); setStep("confirmed"); }
     else {
       heldByMe();
+      setHoldExpiresAt(null);
       setActiveReservationId(null);
       setStep("details");
       setGateway(null);
       reservationKey.current = crypto.randomUUID();
       orderKey.current = crypto.randomUUID();
-      toast.error("Payment failed", { description: "No payment was confirmed. Please start a new checkout attempt." });
+      setPaymentFailed(true);
       refreshTickets().catch(() => undefined);
     }
   };
@@ -621,6 +633,7 @@ export default function EventTicketCheckout() {
                   </p>
                 )}
                 {checkoutUnavailable && <p role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">Online ticket booking is not available for this event right now. Please try again later or contact the organizer.</p>}
+                {basketLines.length > 0 && !visitDateValid && <p className="text-sm text-muted-foreground max-lg:hidden" role="status">Choose the day you will visit to continue.</p>}
                 {/* A phone has the total and Continue in the bar at the bottom as soon as something is chosen. */}
                 <Button className={basketLines.length > 0 ? "hidden w-full lg:inline-flex" : "w-full"} size="lg" onClick={beginCheckout} disabled={basketLines.length === 0 || checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
                               </>}
@@ -630,6 +643,7 @@ export default function EventTicketCheckout() {
                   <div className="mx-auto flex max-w-xl items-center justify-between gap-3">
                     <div className="min-w-0" aria-live="polite">
                       <p className="text-xs text-muted-foreground">{totalQuantity} ticket{totalQuantity === 1 ? "" : "s"}{lostSeats ? <span className="font-medium text-warning-ink"> · a seat was just taken</span> : ""}</p>
+                      {!visitDateValid && <p className="text-xs font-medium text-warning-ink">Choose your day first</p>}
                       <p className="text-lg font-bold">{pricingReady ? (total <= 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}</p>
                     </div>
                     <Button size="lg" onClick={beginCheckout} disabled={checkoutUnavailable || !visitDateValid || !pricingReady}>Continue</Button>
@@ -638,6 +652,12 @@ export default function EventTicketCheckout() {
               )}
 
               {step === "details" && <>
+                {paymentFailed && (
+                  <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm">
+                    <p className="font-medium">The payment didn't go through</p>
+                    <p className="mt-1 text-muted-foreground">You don't have a ticket yet. Your details are still here, so you can try again. If your bank shows a charge, <Link to="/contact" className="font-medium text-primary underline-offset-4 hover:underline">tell us</Link> before you pay again.</p>
+                  </div>
+                )}
                 {lostSeats && (
                   <div className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
                     <div><p className="font-medium">{lostSeats.text}</p><p className="mt-1">Your order now has {totalQuantity} ticket{totalQuantity === 1 ? "" : "s"}.{lostSeats.promo ? " Please apply your promo code again." : ""}</p></div>
@@ -712,7 +732,7 @@ export default function EventTicketCheckout() {
           </div>
           {basketLines.length > 0 && <><div className="border-t pt-4 flex justify-between font-semibold"><span>Total</span><span>{pricingReady ? (total === 0 ? "Free" : `₹${total.toLocaleString("en-IN")}`) : pricingQuery.isError ? "Unavailable" : "Calculating…"}{pricingReady && <ApproxPrice inr={total} />}</span></div>
           {linkedCheckoutEnabled && visitDate && <div className="rounded-lg bg-muted/50 p-3 text-sm"><span className="text-muted-foreground">Visit date</span><p className="font-medium">{formatShortDate(visitDate)}</p></div>}
-          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && !payingDirect && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Secure payment</p>}{step !== "confirmed" && <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdRemaining !== null && !holdEnded ? `Held for ${formatCountdown(holdRemaining)}` : holdEnded ? "Hold ended" : total > 0 ? `Held for ${holdMinutes} minutes once you continue to payment` : "Reserved when you continue"}</p>}</div></>}
+          <div className="text-xs text-muted-foreground space-y-2">{total > 0 && !payingDirect && <p className="flex gap-2"><ShieldCheck className="h-4 w-4 shrink-0"/>Secure payment</p>}{step !== "confirmed" && holdRemaining !== null && <p className="flex gap-2"><Clock className="h-4 w-4 shrink-0"/>{holdEnded ? "Hold ended" : `Held for ${formatCountdown(holdRemaining)}`}</p>}</div></>}
         </CardContent></Card></aside>
       </div>
     </main>

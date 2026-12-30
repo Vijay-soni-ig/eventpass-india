@@ -107,6 +107,37 @@ test.describe("A hall with exhibitors", () => {
     }
   });
 
+  test("someone new applies from the event's exhibit page: signs up, comes back to it, and later sees where the application stands", async ({ browser, browserName }) => {
+    const context = await browser.newContext(phoneFor(browserName));
+    const page = await context.newPage();
+    try {
+      await page.goto(`/event/${boothHall.EVENT_ID}/exhibit`);
+      await page.locator("#exhibitor-cta").getByRole("button", { name: "Apply to exhibit" }).tap();
+      await expect(page).toHaveURL(/\/auth\?tab=signup&as=exhibitor/);
+      await expect(page.getByRole("radio", { name: "Exhibitor" })).toBeChecked();
+      await page.getByLabel("Full name").fill("Kavita Joshi");
+      await page.getByLabel("Email", { exact: true }).fill(`new-exhibitor-${randomUUID()}@example.com`);
+      await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
+      await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
+      await page.getByLabel("Business name").fill("Joshi Ceramics");
+      await page.getByLabel("Phone").fill("9876500011");
+      await page.getByRole("checkbox").first().tap();
+      await page.getByRole("button", { name: "Create account" }).tap();
+
+      await expect(page).toHaveURL(new RegExp(`/event/${boothHall.EVENT_ID}/exhibit`));
+      const box = page.locator("#exhibitor-cta");
+      await box.getByRole("button", { name: "Apply to exhibit" }).tap();
+      await expect(box).toContainText("Application sent");
+      await page.reload();
+      await expect(box).toContainText("Application sent");
+      await expect(page.getByRole("button", { name: "Apply to exhibit" })).toHaveCount(0);
+      await box.getByRole("link", { name: "Verify your business" }).tap();
+      await expect(page).toHaveURL(/\/exhibitor-dashboard\/kyc/);
+    } finally {
+      await context.close();
+    }
+  });
+
   test("a visitor plans a route on a phone: opens a stall, gets directions, adds stops and ticks them off", async ({ browser, browserName }) => {
     test.setTimeout(90_000);
     const context = await browser.newContext(phoneFor(browserName));

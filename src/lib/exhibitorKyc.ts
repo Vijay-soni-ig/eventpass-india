@@ -65,7 +65,7 @@ export const KYC_FIELDS: KycFieldConfig[] = [
     placeholder: "27AABCU9603R1ZN",
     maxLength: 15,
     pattern: /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/i,
-    formatHint: "Optional — only if you are GST registered (15 characters)",
+    formatHint: "Only if you are GST registered (15 characters)",
     uploadLabel: "Upload GST certificate",
     required: false,
     extraCheck: (value) => (isValidGstin(value) ? null : "This GSTIN is not valid — please check the number"),

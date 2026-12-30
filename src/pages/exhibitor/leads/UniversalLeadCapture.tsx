@@ -1,5 +1,5 @@
 import { sortByStallCode } from "@/lib/stallCodes";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { PageHeader } from "@/components/ui/page-header";
 import { QrCode, Keyboard, CheckCircle2, AlertCircle, Users, MapPin } from "lucide-react";
@@ -46,6 +46,16 @@ export default function UniversalLeadCapture() {
   const context = contexts.find((item) => item.contextId === contextId);
   const availableStalls = sortByStallCode(context?.stalls ?? []);
 
+  // Exhibiting at one event with one stall is the usual case: nothing to pick, straight to the camera.
+  const onlyContext = contexts.length === 1 ? contexts[0] : undefined;
+  const onlyContextId = onlyContext?.contextId;
+  const onlyStallId = onlyContext?.stalls.length === 1 ? onlyContext.stalls[0].id : undefined;
+  useEffect(() => {
+    if (!onlyContextId) return;
+    setContextId(onlyContextId);
+    if (onlyStallId) setStallId(onlyStallId);
+  }, [onlyContextId, onlyStallId]);
+
   const capture = async (qrPayload: string) => {
     if (!context) {
       toast.error("Pick where you're exhibiting before scanning");
@@ -84,7 +94,6 @@ export default function UniversalLeadCapture() {
           phone: resolved.ticket.attendeePhone,
           ticketCode: resolved.ticket.ticketCode,
         });
-        toast.info("This visitor is already in your leads", { description: "You've already added them at this event." });
       } else {
         setResult({
           status: "success",
@@ -93,13 +102,11 @@ export default function UniversalLeadCapture() {
           phone: resolved.ticket.attendeePhone,
           ticketCode: resolved.ticket.ticketCode,
         });
-        toast.success("Visitor added to your leads");
       }
     } catch (error) {
       const message = error instanceof Error ? error.message : "Couldn't add this visitor";
       const reason = error instanceof ApiError ? message : "Check that this is the visitor's ticket for this event and that they have entered the event.";
       setResult({ status: "error", reason });
-      toast.error("Couldn't add this visitor", { description: reason });
     }
   };
 
@@ -136,8 +143,9 @@ export default function UniversalLeadCapture() {
       <PageHeader title="Scan visitors" description="Scan a visitor's ticket to add them to your leads." />
 
       <div className="grid grid-cols-1 lg:grid-cols-[1.1fr_.9fr] gap-6">
-        <div className="space-y-6">
-          <div className="bg-card border border-border rounded-xl p-6 space-y-4">
+        {/* On a phone the answer to a scan comes above the camera, not below the fold. */}
+        <div className="contents lg:block lg:min-w-0 lg:space-y-6">
+          <div className="min-w-0 bg-card border border-border rounded-xl p-6 space-y-4 max-lg:order-1">
             <div className="space-y-2">
               <Label htmlFor="lead-capture-event">Where you're exhibiting</Label>
               <Select value={contextId} onValueChange={(value) => { setContextId(value); setStallId(""); setResult(null); setPass(null); }}>
@@ -203,7 +211,7 @@ export default function UniversalLeadCapture() {
             )}
           </div>
 
-          <div className="bg-card border border-border rounded-xl p-6">
+          <div className="min-w-0 bg-card border border-border rounded-xl p-6 max-lg:order-3">
             <Tabs defaultValue="camera" className="space-y-4">
               <TabsList className="grid w-full grid-cols-2">
                 <TabsTrigger value="camera"><QrCode className="w-4 h-4 mr-2 inline" />Camera</TabsTrigger>
@@ -213,7 +221,8 @@ export default function UniversalLeadCapture() {
               <TabsContent value="camera">
                 <QRCodeScanner
                   onScan={(code) => void capture(code)}
-                  isActive={Boolean(context) && !resolveTicket.isPending && !captureLead.isPending}
+                  isActive={Boolean(context)}
+                  busy={resolveTicket.isPending || captureLead.isPending}
                 />
               </TabsContent>
 
@@ -234,11 +243,11 @@ export default function UniversalLeadCapture() {
           </div>
         </div>
 
-        <div className="space-y-6">
+        <div className="contents lg:block lg:min-w-0 lg:space-y-6">
           {result ? (
-            <div className={`rounded-xl border-2 p-6 ${result.status === "success" ? "border-success/30 bg-success/10" : result.status === "duplicate" ? "border-warning/30 bg-warning/10" : "border-destructive/30 bg-destructive/10"}`}>
+            <div role="status" className={`min-w-0 rounded-xl border-2 p-4 max-lg:order-2 sm:p-6 ${result.status === "success" ? "border-success/30 bg-success/10" : result.status === "duplicate" ? "border-warning/30 bg-warning/10" : "border-destructive/30 bg-destructive/10"}`}>
               <div className="flex items-center gap-3">
-                {result.status === "success" ? <CheckCircle2 className="w-10 h-10 text-success-ink" /> : <AlertCircle className="w-10 h-10 text-warning-ink" />}
+                {result.status === "success" ? <CheckCircle2 className="w-10 h-10 shrink-0 text-success-ink" /> : <AlertCircle className="w-10 h-10 shrink-0 text-warning-ink" />}
                 <div>
                   <p className="font-semibold text-lg">
                     {result.status === "success" ? "Visitor added" : result.status === "duplicate" ? "Already in your leads" : "Couldn't add this visitor"}
@@ -257,16 +266,16 @@ export default function UniversalLeadCapture() {
               )}
             </div>
           ) : (
-            <div className="bg-card border border-border rounded-xl p-8 text-center">
+            <div className="bg-card border border-border rounded-xl p-8 text-center max-lg:hidden">
               <QrCode className="w-14 h-14 mx-auto mb-4 text-muted-foreground/40" />
               <p className="font-medium">Ready to scan</p>
               <p className="text-sm text-muted-foreground mt-1">Point the camera at a visitor's ticket.</p>
             </div>
           )}
 
-          {pass && <VisitorPassPanel key={pass.ticketId} pass={pass.view} ticketId={pass.ticketId} eventId={pass.eventId} exhibitorBusinessId={pass.exhibitorBusinessId} onChange={(view) => setPass({ ...pass, view })} />}
+          {pass && <div className="min-w-0 max-lg:order-2"><VisitorPassPanel key={pass.ticketId} pass={pass.view} ticketId={pass.ticketId} eventId={pass.eventId} exhibitorBusinessId={pass.exhibitorBusinessId} onChange={(view) => setPass({ ...pass, view })} /></div>}
 
-          <div className="bg-card border border-border rounded-xl p-5">
+          <div className="bg-card border border-border rounded-xl p-5 max-lg:order-4">
             <p className="font-medium">Good to know</p>
             <ul className="mt-3 space-y-2 text-sm text-muted-foreground list-disc pl-5">
               <li>Scanning here doesn't check visitors into the event.</li>

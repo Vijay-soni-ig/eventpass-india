@@ -165,7 +165,7 @@ export default function KycVerification() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="KYC verification" description="Verify your business so organizers can trust your profile and approve your applications."
+        title="KYC verification" description="You need this before you can book a stall. We check your papers within 24–48 hours."
         actions={
           <>
             <StatusBadge status={getKycMeta(status).badge} label={`KYC: ${getKycMeta(status).label}`} />
@@ -196,9 +196,9 @@ export default function KycVerification() {
             <p className="text-xs text-muted-foreground">Thanks — your documents have been approved.</p>
           </div>
         </div>
-      ) : (
-        <KycStatusBanner business={business} />
-      )}
+      ) : status === "resubmission_required" ? (
+        <KycStatusBanner business={business} onKycPage />
+      ) : null}
 
       <div className="grid gap-4 lg:grid-cols-3">
         {KYC_FIELDS.map((cfg) => {

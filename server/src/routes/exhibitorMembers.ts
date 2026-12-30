@@ -92,7 +92,7 @@ router.get("/", async (req, res) => {
     where: { userId: req.user!.id },
     select: {
       ...membershipResponseSelect,
-      business: { select: { id: true, companyName: true, suspended: true } },
+      business: { select: { id: true, companyName: true, suspended: true, kycWorkflowStatus: true } },
     },
     orderBy: { createdAt: "asc" },
   });

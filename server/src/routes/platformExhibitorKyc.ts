@@ -155,7 +155,10 @@ router.patch("/:id/kyc-documents/:documentId/review", platformAdminMutationRateL
     await tx.$queryRaw`SELECT "id" FROM "exhibitor_businesses" WHERE "id" = ${req.params.id} FOR UPDATE`;
     const reviewBusiness = await tx.exhibitorBusiness.findUnique({ where: { id: req.params.id }, select: { id: true, kycWorkflowStatus: true } });
     if (!reviewBusiness) return { error: "Exhibitor not found" as const };
-    if (reviewBusiness.kycWorkflowStatus !== "under_review") return { error: "Start KYC review before making document decisions" as const };
+    // Deciding on the first document starts the review: nothing changes for the exhibitor, whose papers are locked since they sent them.
+    if (reviewBusiness.kycWorkflowStatus !== "submitted" && reviewBusiness.kycWorkflowStatus !== "under_review") {
+      return { error: "These papers are not waiting for a review" as const };
+    }
     const document = await tx.document.findFirst({
       where: {
         id: req.params.documentId,

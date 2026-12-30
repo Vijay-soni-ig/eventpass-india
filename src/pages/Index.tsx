@@ -90,9 +90,10 @@ const Index = () => {
   }, [banners, exhibitions]);
 
   const upcomingAll = useMemo(() => {
-    const now = new Date();
+    // An event that is on today belongs here until its last day is over.
+    const today = localDateString(new Date());
     return exhibitions
-      .filter((ex) => ex.startDate && new Date(ex.startDate) >= now)
+      .filter((ex) => ex.startDate && localDateString(new Date(ex.endDate ?? ex.startDate)) >= today)
       .slice()
       .sort((a, b) => new Date(a.startDate!).getTime() - new Date(b.startDate!).getTime());
   }, [exhibitions]);
@@ -107,8 +108,7 @@ const Index = () => {
       if (upcomingFilter === "all") return true;
       const start = new Date(ex.startDate!);
       if (upcomingFilter === "weekend") {
-        const day = localDateString(start);
-        return day >= weekend.dateFrom && day <= weekend.dateTo;
+        return localDateString(start) <= weekend.dateTo && localDateString(new Date(ex.endDate ?? ex.startDate!)) >= weekend.dateFrom;
       }
       if (upcomingFilter === "week") return start <= weekEnd;
       return start <= monthEnd;

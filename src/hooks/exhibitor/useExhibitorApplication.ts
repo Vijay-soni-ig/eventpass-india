@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { useAuth } from "@/hooks/useAuth";
-import { useApplyToExhibition } from "@/hooks/exhibitor/useParticipations";
+import { useApplyToExhibition, useParticipations } from "@/hooks/exhibitor/useParticipations";
 import { useMyExhibitorBusinesses } from "@/hooks/exhibitor/useExhibitorMembers";
 import { getActiveExhibitorBusinessId, setActiveExhibitorBusinessId } from "@/lib/apiClient";
 import { useUpdateBusiness } from "@/hooks/exhibitor/useBusiness";
@@ -14,6 +14,7 @@ import { businessNameError, isBusinessNameRequiredError, needsBusinessName } fro
  */
 export function useExhibitorApplication(exhibitionId: string | undefined) {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const applyToExhibition = useApplyToExhibition();
   const updateBusiness = useUpdateBusiness();
@@ -43,6 +44,10 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
     }
   }, [membershipsQuery.isSuccess, memberships, selectedBusinessId]);
 
+  // Someone who already applied sees where that stands, also after coming back later. A cancelled one may apply again.
+  const earlier = useParticipations({ enabled: !!exhibitionId && !!selectedBusinessId && memberships.length > 0, businessId: selectedBusinessId || undefined });
+  const existing = earlier.data?.find((p) => p.exhibitionId === exhibitionId && p.status !== "cancelled") ?? null;
+
   // Anyone signed up on the exhibitor side may apply; a brand-new account with no business yet gets one on submit.
   const canApply = !user || user.userType === "exhibitor" || (user.roles?.exhibitor.length ?? 0) > 0;
 
@@ -64,8 +69,8 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
 
   const apply = async () => {
     if (!user) {
-      toast.error("Please sign in as an exhibitor to apply");
-      navigate("/auth");
+      // Back to this exhibition afterwards, with "Exhibitor" already chosen for someone new.
+      navigate(`/auth?tab=signup&as=exhibitor&redirect=${encodeURIComponent(location.pathname + location.search)}`);
       return;
     }
     if (!exhibitionId) return;
@@ -116,8 +121,8 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
     businessName,
     setBusinessName,
     nameError,
-    /** Applied from this page just now: the box shows that instead of asking again. */
-    applied: applyToExhibition.isSuccess,
+    /** This business's application here, if any: the box shows where it stands instead of asking again. */
+    applicationStatus: existing?.status ?? (applyToExhibition.isSuccess ? ("applied" as const) : null),
     memberships,
     membershipsLoading: membershipsQuery.isLoading,
     membershipsError: membershipsQuery.isError,
@@ -128,6 +133,7 @@ export function useExhibitorApplication(exhibitionId: string | undefined) {
       applyToExhibition.isPending ||
       updateBusiness.isPending ||
       (!!user && membershipsQuery.isLoading) ||
+      earlier.isLoading ||
       (!!user && membershipsQuery.isError) ||
       (memberships.length > 1 && !selectedBusinessId),
   };

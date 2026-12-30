@@ -35,7 +35,7 @@ test.describe("Universal exhibitor lead capture", () => {
 
     await expect(page.getByRole("heading", { name: "Scan visitors" })).toBeVisible();
     await page.getByRole("combobox", { name: "Where you're exhibiting" }).click();
-    await page.getByText("E2E Lead Capture Expo 2026").click();
+    await page.getByRole("option", { name: /E2E Lead Capture Expo 2026/ }).click();
 
     await page.getByRole("tab", { name: "Paste code" }).click();
     await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(USED_QR);
@@ -67,7 +67,7 @@ test.describe("Universal exhibitor lead capture", () => {
     const token = await login(page, BIZ1_EMAIL);
     await page.goto("/exhibitor-dashboard/leads/capture");
     await page.getByRole("combobox", { name: "Where you're exhibiting" }).click();
-    await page.getByText("E2E Lead Capture Expo 2026").click();
+    await page.getByRole("option", { name: /E2E Lead Capture Expo 2026/ }).click();
     await page.getByRole("tab", { name: "Paste code" }).click();
     await page.getByPlaceholder("Paste the text from the ticket's QR code").fill(ACTIVE_QR);
     await page.getByRole("button", { name: "Add visitor" }).click();

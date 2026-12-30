@@ -3,7 +3,7 @@ import { chosenPlan, planPagePath } from "@/lib/chosenPlan";
 import { useEffect, useState } from "react";
 import { siteOrigin } from "@/lib/nativeApp";
 import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowLeft, ArrowRight, Building2, Globe2, Image as ImageIcon, RefreshCw, Sparkles, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Building2, Globe2, Image as ImageIcon, Sparkles, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -37,7 +37,7 @@ function OrganizerOnboarding() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [params,setParams] = useSearchParams();
-  const { data:onboarding,isLoading,isError,refetch,isFetching } = useOnboarding();
+  const { data:onboarding,isLoading,isError,refetch } = useOnboarding();
   const { data:organizer } = useOrganizerProfile();
   const updateProfile = useUpdateOrganizerProfile();
   const uploadLogo = useUploadOrganizerLogo();
@@ -53,7 +53,7 @@ function OrganizerOnboarding() {
 
   useEffect(() => {
     if (!organizer) return;
-    setForm(f => ({...f,name:organizer.name||"",businessType:organizer.businessType||"",country:organizer.country||"",
+    setForm(f => ({...f,name:organizer.name||"",businessType:organizer.businessType||"",country:organizer.country||"India",
       address:organizer.address||"",city:organizer.city||"",state:organizer.state||"",description:organizer.description||"",
       website:organizer.website||"",brandPrimaryColor:organizer.brandPrimaryColor||"",brandSecondaryColor:organizer.brandSecondaryColor||"",
       discoverySources:organizer.onboardingProfile?.discoverySources||[],eventFrequency:organizer.onboardingProfile?.eventFrequency||"",
@@ -121,7 +121,7 @@ function OrganizerOnboarding() {
   const toggleSource = (v:string) => setForm(f=>({...f,discoverySources:f.discoverySources.includes(v)?f.discoverySources.filter(x=>x!==v):[...f.discoverySources,v]}));
 
   return <div className="min-h-screen bg-background"><main className="mx-auto min-h-screen max-w-7xl px-4 py-4 sm:px-6 lg:px-8 lg:py-6">
-    <div className="mb-5 flex items-center justify-between"><Link to="/" className="text-sm text-muted-foreground">ExhibitTix</Link><Button variant="ghost" size="sm" onClick={()=>refetch()} disabled={isFetching} className="gap-2"><RefreshCw className="h-4 w-4"/>Refresh</Button></div>
+    <div className="mb-5"><Link to="/" className="text-sm text-muted-foreground">ExhibitTix</Link></div>
     <Card className="min-h-[calc(100vh-7rem)] overflow-hidden border-0 shadow-sm lg:grid lg:grid-cols-[44%_56%]">
       <aside className="relative hidden overflow-hidden bg-muted lg:block"><img src="/onboarding/organizer-onboarding.svg" alt="ExhibitTix organizer setup" className="absolute inset-0 h-full w-full object-cover"/><div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"/><div className="absolute bottom-0 p-8 text-white xl:p-10"><p className="text-sm text-white/80">ExhibitTix organizer setup</p><h1 className="mt-2 max-w-lg text-3xl font-semibold">Set up your organizer page.</h1><p className="mt-3 max-w-lg text-sm text-white/80">Four short steps. You can create your first event right after.</p></div></aside>
       <section className="flex min-w-0 flex-col bg-card">

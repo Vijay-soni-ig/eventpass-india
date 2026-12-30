@@ -138,7 +138,7 @@ export function NotificationBell() {
           {isLoading ? (
             <LoadingState label="Loading..." />
           ) : items.length === 0 ? (
-            <EmptyState icon={Bell} title="You're all caught up." description="New updates from organizers you follow will show up here." />
+            <EmptyState icon={Bell} title="You're all caught up." description="New updates will appear here." />
           ) : (
             <ul>
               {items.map((n) => {

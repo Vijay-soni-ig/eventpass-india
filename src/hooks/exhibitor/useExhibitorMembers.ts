@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import type { Permission } from "@/lib/permissions";
+import type { Business } from "@/types/exhibitor";
 
 export type ExhibitorRole = "owner" | "admin" | "staff";
 export type ExhibitorMembershipStatus = "active" | "invited";
@@ -25,7 +26,7 @@ export interface MyExhibitorBusinessMembership {
   exhibitorBusinessId: string;
   role: ExhibitorRole;
   status: ExhibitorMembershipStatus;
-  business: { id: string; companyName: string | null; suspended: boolean };
+  business: { id: string; companyName: string | null; suspended: boolean; kycWorkflowStatus?: Business["kycWorkflowStatus"] };
 }
 
 export function useMyExhibitorBusinesses(options: { enabled?: boolean } = {}) {

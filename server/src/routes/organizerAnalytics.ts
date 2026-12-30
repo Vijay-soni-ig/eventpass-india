@@ -116,7 +116,7 @@ router.get("/attention", async (req, res) => {
   // Organizers ExhibitTix collects for can sell without an account of their own.
   const { managedPaymentsEnabled } = await getPayoutSettings();
 
-  const [failedRefunds, pendingApplications, soonDrafts, publishedWithoutAccount] = await Promise.all([
+  const [failedRefunds, refundRequests, pendingApplications, soonDrafts, publishedWithoutAccount] = await Promise.all([
     paymentIds.length
       ? prisma.refund.count({
           where: {
@@ -130,6 +130,7 @@ router.get("/attention", async (req, res) => {
           },
         })
       : 0,
+    paymentIds.length ? prisma.refundRequest.count({ where: { status: "PENDING", organizerId: { in: paymentIds } } }) : 0,
     applicationIds.length
       ? prisma.exhibitionExhibitor.count({ where: { status: "applied", exhibition: { organizerId: { in: applicationIds } } } })
       : 0,
@@ -147,6 +148,8 @@ router.get("/attention", async (req, res) => {
             id: { in: accountIds },
             events: { some: { status: "PUBLISHED", archivedAt: null } },
             OR: [{ paymentAccount: null }, { paymentAccount: { status: "disconnected" } }],
+            // Buyers can already pay this organizer straight to their own UPI.
+            NOT: { directPaymentSettings: { enabled: true } },
             ...(managedPaymentsEnabled ? { paymentCollectionMode: "OWN_GATEWAY" as const } : {}),
           },
         })
@@ -161,6 +164,16 @@ router.get("/attention", async (req, res) => {
       title: `${failedRefunds} refund${failedRefunds === 1 ? "" : "s"} failed`,
       context: "The gateway rejected these refunds. Retry them or settle with the buyer directly.",
       actionLabel: "Review payments",
+      actionHref: "/organizer/payments",
+    });
+  }
+  if (refundRequests > 0) {
+    items.push({
+      id: "refund-requests",
+      severity: "warning",
+      title: `${refundRequests} refund request${refundRequests === 1 ? "" : "s"} waiting for your answer`,
+      context: "Someone can't come and asks for their money back. They are told whether you approve or decline.",
+      actionLabel: "Answer",
       actionHref: "/organizer/payments",
     });
   }

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
+import { pendingDutyAttention } from "../src/lib/platformAttention";
 import { deleteStoredFile } from "../src/lib/storage";
 import { startTestServer } from "./helpers/testServer";
 
@@ -125,19 +126,17 @@ test("exhibitor KYC requires submission and Super Admin document decisions; reje
   const queueBody = await queue.json() as { businesses: Array<{ id: string }> };
   assert.equal(queueBody.businesses.some((item) => item.id === businessId), true);
 
+  // Before anything is sent there is nothing to decide on; once sent, the first decision itself starts the review.
+  await prisma.exhibitorBusiness.update({ where: { id: businessId }, data: { kycWorkflowStatus: "resubmission_required" } });
   const earlyDecision = await fetch(baseUrl + "/api/platform/exhibitors/" + businessId + "/kyc-documents/" + first.id + "/review", {
     method: "PATCH",
     headers: { Authorization: "Bearer " + adminToken, "Content-Type": "application/json" },
     body: JSON.stringify({ decision: "approve" }),
   });
   assert.equal(earlyDecision.status, 409, await earlyDecision.clone().text());
-
-  const startReview = await fetch(baseUrl + "/api/platform/exhibitors/" + businessId + "/kyc/start-review", {
-    method: "POST",
-    headers: { Authorization: "Bearer " + adminToken },
-  });
-  assert.equal(startReview.status, 200, await startReview.clone().text());
-  assert.equal((await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id: businessId } })).kycWorkflowStatus, "under_review");
+  await prisma.exhibitorBusiness.update({ where: { id: businessId }, data: { kycWorkflowStatus: "submitted" } });
+  const waiting = (await pendingDutyAttention()).find((item) => item.id === "exhibitor-papers-waiting");
+  assert.equal(waiting?.actionHref, "/platform/exhibitors/kyc-review", "the admin dashboard says someone is waiting");
 
   const approveRegistration = await fetch(baseUrl + "/api/platform/exhibitors/" + businessId + "/kyc-documents/" + registration.id + "/review", {
     method: "PATCH",

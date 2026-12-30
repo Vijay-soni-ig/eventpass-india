@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
-import { ApiError } from "@/lib/apiClient";
+import { api, ApiError } from "@/lib/apiClient";
 import { QRCodeScanner } from "@/components/exhibitor/scanner/QRCodeScanner";
 import { OnlineStatus } from "@/components/organizer/OnlineStatus";
 import { useAllEvents } from "@/hooks/useEvents";
@@ -27,6 +27,7 @@ import { hasOrganizerPermission } from "@/lib/permissions";
 import TicketZonesCard from "@/components/organizer/TicketZonesCard";
 import BadgeDeskCard from "@/components/organizer/BadgeDeskCard";
 import BadgePrintCard from "@/components/organizer/BadgePrintCard";
+import { formatEventDays } from "@/lib/eventDates";
 import { badgePdfPath, printBadgePdf, readAutoBadge, saveAutoBadge } from "@/lib/badgePrint";
 
 /**
@@ -46,12 +47,17 @@ interface ScanResult {
   ticketCode?: string;
   ticketTypeName?: string | null;
   seatLabel?: string | null;
+  /** An exhibitor's entry pass, not a visitor's ticket. */
+  exhibitor?: { businessName: string | null; stall: string };
+  /** Let in, but something staff should look at first: shown in the warning colour. */
+  caution?: boolean;
   timestamp: Date;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** A whole scanned code pasted or typed in, rather than a search for a name or ticket code. */
-const isScannableCode = (value: string) => value.startsWith("ETX1.") || UUID.test(value);
+const isExhibitorPass = (value: string) => value.startsWith("EXH1.");
+const isScannableCode = (value: string) => value.startsWith("ETX1.") || isExhibitorPass(value) || UUID.test(value);
 
 const LOOKUP_STATUS: Record<string, { badge: string; label: string }> = {
   ACTIVE: { badge: "active", label: "Not checked in" },
@@ -157,16 +163,16 @@ export default function OrganizerScanner() {
         const response = await checkIn.mutateAsync(input);
         record({
           state: "success",
-          title: "Check-in Successful",
+          title: response.ticketIsForDay ? "Ticket is for another day" : "Checked in",
+          caution: !!response.ticketIsForDay,
           ticketId: response.ticket.id,
           attendeeName: response.ticket.attendeeName,
           attendeeEmail: response.ticket.attendeeEmail,
           ticketCode: response.ticket.ticketCode,
           seatLabel: response.ticket.seatLabel,
-          message: "Ticket checked in successfully.",
+          message: response.ticketIsForDay ? `It was bought for ${formatEventDays(response.ticketIsForDay)}, not today. It is checked in; you decide if they may enter.` : "Let them in.",
           timestamp: new Date(),
         });
-        toast.success("Check-in successful", { description: response.ticket.attendeeName });
         if (autoBadge) void printBadge(response.ticket.eventId, response.ticket.id);
       } catch (error) {
         const apiError = error instanceof ApiError ? error : null;
@@ -175,9 +181,8 @@ export default function OrganizerScanner() {
         const firstScan = (apiError?.body?.lastCheckIn as { scannedAt?: string } | null | undefined)?.scannedAt;
         const message = duplicate && firstScan
           ? `This ticket was already checked in at ${new Date(firstScan).toLocaleTimeString("en-IN")}${new Date(firstScan).toDateString() === new Date().toDateString() ? "" : ` on ${new Date(firstScan).toLocaleDateString("en-IN")}`}.`
-          : apiError?.message ?? "The check-in request failed. Please try again.";
-        record({ state, title: duplicate ? "Already Checked In" : "Check-in Rejected", message, timestamp: new Date() });
-        toast.error(duplicate ? "Already checked in" : "Check-in rejected", { description: message });
+          : apiError?.message ?? "No answer came back. Check the internet, then show the ticket again.";
+        record({ state, title: duplicate ? "Already checked in" : "Not let in", message, timestamp: new Date() });
       } finally {
         setProcessing(false);
       }
@@ -185,13 +190,33 @@ export default function OrganizerScanner() {
     [autoBadge, checkIn, printBadge, record],
   );
 
+  /** Exhibitors go in and out while they set up and run their stall, so their pass opens the door every time. */
+  const processExhibitorPass = useCallback(async (code: string, eventId: string) => {
+    setProcessing(true);
+    try {
+      const { valid, pass } = await api.get<{ valid: boolean; pass: { businessName: string | null; stall: { code: string } } }>(
+        `/api/bookings/stalls/pass/${encodeURIComponent(code)}?eventId=${encodeURIComponent(eventId)}`,
+      );
+      const exhibitor = { businessName: pass.businessName, stall: pass.stall.code };
+      if (valid) record({ state: "success", title: "Exhibitor, let them in", message: "Their stall is paid.", exhibitor, timestamp: new Date() });
+      else record({ state: "rejected", title: "Exhibitor pass not valid", message: `Stall ${pass.stall.code} isn't paid, or it was refunded.`, exhibitor, timestamp: new Date() });
+    } catch (error) {
+      const apiError = error instanceof ApiError ? error : null;
+      const message = apiError?.status === 404 ? "This exhibitor pass isn't known here." : apiError?.message ?? "No answer came back. Check the internet, then show the ticket again.";
+      record({ state: apiError ? "rejected" : "error", title: "Not let in", message, timestamp: new Date() });
+    } finally {
+      setProcessing(false);
+    }
+  }, [record]);
+
   const processScan = useCallback(
     async (raw: string) => {
       const code = raw.trim();
       if (processing || !code || !selectedEventId) return;
+      if (isExhibitorPass(code)) return processExhibitorPass(code, selectedEventId);
       await processUniversal({ qrPayload: code, eventId: selectedEventId, ...(activeZone ? { zone: activeZone } : {}) });
     },
-    [activeZone, processUniversal, processing, selectedEventId],
+    [activeZone, processExhibitorPass, processUniversal, processing, selectedEventId],
   );
 
   const manualSubmit = () => {
@@ -299,8 +324,8 @@ export default function OrganizerScanner() {
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="rounded-xl border border-border bg-card p-5">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <div className="min-w-0 rounded-xl border border-border bg-card p-5 max-lg:order-2">
           <Tabs defaultValue="camera">
             <TabsList className="grid w-full grid-cols-2">
               <TabsTrigger value="camera">
@@ -320,7 +345,7 @@ export default function OrganizerScanner() {
                   <p className="mt-1 text-sm text-muted-foreground">This prevents scanning a ticket into the wrong event.</p>
                 </div>
               ) : (
-                <QRCodeScanner onScan={(code) => void processScan(code)} isActive={!processing} />
+                <QRCodeScanner onScan={(code) => void processScan(code)} isActive busy={processing} />
               )}
             </TabsContent>
             <TabsContent value="manual" className="mt-4 space-y-3">
@@ -385,16 +410,22 @@ export default function OrganizerScanner() {
           </Tabs>
         </div>
 
-        <div className="space-y-6">
+        {/* On a phone the answer comes above the camera, where staff look, and the list of scans below it. */}
+        <div className="contents lg:block lg:min-w-0 lg:space-y-6">
           {lastResult ? (
-            <div className={cn("rounded-xl border-2 p-6", scanResultTone(lastResult.state))} role="status" aria-live="polite">
+            <div className={cn("min-w-0 rounded-xl border-2 p-4 max-lg:order-1 sm:p-6", scanResultTone(lastResult.caution ? "duplicate" : lastResult.state))} role="status" aria-live="polite">
               <div className="flex items-center gap-4">
-                {resultIcon(lastResult.state)}
-                <div>
-                  <h2 className="font-semibold">{lastResult.title}</h2>
+                {resultIcon(lastResult.caution ? "duplicate" : lastResult.state, "h-12 w-12 shrink-0")}
+                <div className="min-w-0">
+                  <h2 className="text-lg font-semibold">{lastResult.title}</h2>
                   <p className="text-sm text-muted-foreground">{lastResult.message}</p>
                 </div>
               </div>
+              {lastResult.exhibitor && (
+                <p className="mt-4 rounded-lg bg-secondary p-4 font-medium">
+                  {lastResult.exhibitor.businessName ?? "Exhibitor"} <span className="font-normal text-muted-foreground">· Stall {lastResult.exhibitor.stall}</span>
+                </p>
+              )}
               {(lastResult.attendeeName || lastResult.ticketCode) && (
                 <div className="mt-5 grid gap-3 rounded-lg bg-secondary p-4 sm:grid-cols-2">
                   {lastResult.attendeeName && (
@@ -430,14 +461,14 @@ export default function OrganizerScanner() {
               </div>
             </div>
           ) : (
-            <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground">
+            <div className="rounded-xl border border-dashed border-border p-10 text-center text-muted-foreground max-lg:hidden">
               <QrCode className="mx-auto mb-3 h-10 w-10 opacity-40" />
               <p>No scan yet</p>
               <p className="text-sm">Scan a ticket to see the result.</p>
             </div>
           )}
 
-          <div className="rounded-xl border border-border bg-card">
+          <div className="min-w-0 rounded-xl border border-border bg-card max-lg:order-3">
             <div className="flex items-center justify-between border-b border-border p-4">
               <div>
                 <h2 className="font-semibold">Recent scans</h2>
@@ -456,8 +487,8 @@ export default function OrganizerScanner() {
                     <div className="flex min-w-0 items-center gap-3">
                       {resultIcon(scan.state, "h-5 w-5 shrink-0")}
                       <div className="min-w-0">
-                        <p className="truncate text-sm font-medium">{scan.attendeeName || scan.title}</p>
-                        <p className="truncate text-xs text-muted-foreground">{scan.ticketCode || scan.ticketTypeName || scan.message}</p>
+                        <p className="truncate text-sm font-medium">{scan.attendeeName || scan.exhibitor?.businessName || scan.title}</p>
+                        <p className="truncate text-xs text-muted-foreground">{scan.ticketCode || (scan.exhibitor && `Exhibitor, stall ${scan.exhibitor.stall}`) || scan.message}</p>
                       </div>
                     </div>
                     <span className="shrink-0 text-xs text-muted-foreground">{scan.timestamp.toLocaleTimeString("en-IN")}</span>

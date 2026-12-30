@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { LoadingState } from "@/components/ui/loading-state";
 import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
+import { getKycMeta } from "@/lib/exhibitorKyc";
 import { usePlatformKycReviewQueue } from "@/hooks/platform/usePlatformAdmin";
 
 export default function PlatformKycReviewQueue() {
@@ -48,7 +49,7 @@ export default function PlatformKycReviewQueue() {
                <p className="font-medium truncate">{business.companyName || "Unnamed business"}</p>
                <p className="text-sm text-muted-foreground">{business.owner.fullName || business.owner.email}</p>
                {business.owner.fullName && <p className="text-xs text-muted-foreground">{business.owner.email}</p>}
-               <p className="text-xs text-muted-foreground mt-1">{business.kycWorkflowStatus.replace(/_/g, " ")} · {business.documents.length} documents · {pending} awaiting review</p>
+               <p className="text-xs text-muted-foreground mt-1">{getKycMeta(business.kycWorkflowStatus).label} · {pending} of {business.documents.length} papers to check</p>
              </div>
              <Button asChild size="sm" variant="outline"><Link to={`/platform/exhibitors/${business.id}?tab=kyc`}>Review documents <ArrowRight className="w-3 h-3 ml-1" /></Link></Button>
            </div>;

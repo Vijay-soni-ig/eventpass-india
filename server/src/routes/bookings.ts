@@ -38,6 +38,8 @@ const BUYER_STALL = { select: { id: true, code: true, stallType: true, size: tru
 // (a forged or malformed token is indistinguishable from an unknown one), then scanner permission is
 // revalidated under the exhibition lock before any business detail is returned.
 router.get("/stalls/pass/:token", requireOrganizerAccess, async (req, res) => {
+  const eventId = z.string().trim().min(1).max(128).optional().safeParse(req.query.eventId);
+  if (!eventId.success) return res.status(400).json({ error: "A valid eventId is required" });
   const stallBookingId = parseExhibitorPassToken(req.params.token);
   if (!stallBookingId) return res.status(404).json({ error: "Pass not found" });
   const candidate = await prisma.stallBooking.findUnique({ where: { id: stallBookingId }, select: { exhibitionId: true } });
@@ -53,11 +55,22 @@ router.get("/stalls/pass/:token", requireOrganizerAccess, async (req, res) => {
         instalment: { select: { schedule: { select: { status: true } } } },
         stall: { select: { code: true, stallType: true, size: true } },
         exhibitionExhibitor: { select: { business: { select: { companyName: true, logoUrl: true } } } },
-        exhibition: { select: { name: true, event: { select: { title: true } } } },
+        exhibition: { select: { name: true, eventId: true, event: { select: { title: true } } } },
       },
     }),
   );
   if (!booking) return res.status(404).json({ error: "Pass not found" });
+  // The scanner at the entrance says which event it is for, as it does for a visitor's ticket.
+  if (eventId.data && booking.exhibition.eventId !== eventId.data) {
+    await logAudit({
+      actorUserId: req.user!.id,
+      action: "exhibitor.pass_rejected_wrong_event",
+      entityType: "StallBooking",
+      entityId: booking.id,
+      metadata: { exhibitionId: candidate.exhibitionId, scannedForEventId: eventId.data },
+    });
+    return res.status(409).json({ error: "This pass is for a different event", code: "WRONG_EVENT" });
+  }
   // A refunded or unpaid booking no longer entitles the exhibitor to a stall.
   // On a payment plan every part has to be paid.
   const valid = booking.payment?.status === "paid" && (!booking.instalment || booking.instalment.schedule.status === "COMPLETED");

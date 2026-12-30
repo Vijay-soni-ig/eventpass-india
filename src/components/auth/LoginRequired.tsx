@@ -47,7 +47,7 @@ export function LoginRequired({ children, action }: LoginRequiredProps) {
           <DialogHeader>
             <DialogTitle>Log in to {action}</DialogTitle>
             <DialogDescription>
-              You need an account to continue. Log in, or create one in a minute. You can also use Google.
+              You need an account to continue. Log in, or create one in a minute.
             </DialogDescription>
           </DialogHeader>
           <Suspense fallback={<LoadingState />}>

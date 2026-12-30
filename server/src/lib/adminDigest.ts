@@ -1,3 +1,4 @@
+import { ORGANIZER_AWAITING_VERIFICATION } from "./platformAttention";
 import { prisma } from "./prisma";
 import { listFlaggedStuckPayments } from "./stuckPayments";
 import { getOpsAlertRecipients, sendOpsEmail } from "./opsAlert";
@@ -36,7 +37,7 @@ export async function collectWaitingWork(now = Date.now()): Promise<WaitingItem[
       prisma.organizerPayout.count({ where: { status: "REQUESTED" } }),
       prisma.organizerPayout.findFirst({ where: { status: "REQUESTED" }, orderBy: { requestedAt: "asc" }, select: { requestedAt: true } }),
       prisma.organizer.count({ where: { suspended: false, bankVerified: false, payoutAccount: { isNot: null } } }),
-      prisma.organizer.count({ where: { suspended: false, kycStatus: "pending" } }),
+      prisma.organizer.count({ where: ORGANIZER_AWAITING_VERIFICATION }),
       prisma.exhibitorBusiness.count({ where: { kycWorkflowStatus: { in: ["submitted", "under_review"] } } }),
       prisma.exhibitorBusiness.findFirst({ where: { kycWorkflowStatus: { in: ["submitted", "under_review"] } }, orderBy: { updatedAt: "asc" }, select: { updatedAt: true } }),
       prisma.supportTicket.count({ where: { status: "open", organizerId: null, exhibitorBusinessId: null } }),

@@ -1,4 +1,4 @@
-import { pendingDutyAttention } from "./platformAttention";
+import { ORGANIZER_AWAITING_VERIFICATION, pendingDutyAttention } from "./platformAttention";
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
 import { exhibitionSalesOf, exhibitionSalesTotals } from "./platformExhibitionSales";
@@ -857,7 +857,7 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     prisma.payment.findFirst({ where: { status: "failed" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
     prisma.refund.count({ where: { status: "REQUESTED" } }),
     prisma.refund.findFirst({ where: { status: "REQUESTED" }, orderBy: { createdAt: "desc" }, select: { createdAt: true } }),
-    prisma.organizer.count({ where: { kycStatus: "pending" } }),
+    prisma.organizer.count({ where: ORGANIZER_AWAITING_VERIFICATION }),
     prisma.event.count({ where: { status: "DRAFT", startDate: { gte: now, lte: draftApproachingHorizon } } }),
     prisma.exhibition.count({ where: { eventId: null, status: "draft", startDate: { gte: now, lte: draftApproachingHorizon } } }),
     prisma.auditLog.findMany({
@@ -979,8 +979,8 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     attention.push({
       id: "kyc-pending",
       severity: "info",
-      title: "Organizer verification pending",
-      context: `${kycPendingCount} organizer${kycPendingCount === 1 ? "" : "s"} awaiting KYC verification`,
+      title: "Organizers waiting for verification",
+      context: `${kycPendingCount} organizer${kycPendingCount === 1 ? "" : "s"} added a bank account and can't be paid out until you verify them`,
       timestamp: now,
       actionLabel: "Review organizers",
       actionHref: "/platform/organizers",

@@ -95,7 +95,9 @@ export default function EventTicketDetail() {
   const start = clock(t.startTime);
   const end = clock(t.endTime);
   const duration = hoursBetween(start, end);
-  const isActive = t.status === "ACTIVE";
+  const isRefunding = row.status === "refunding";
+  const isActive = t.status === "ACTIVE" && !isRefunding;
+  const canAskRefund = isActive && isUpcoming && !t.checkedInAt && Number(t.orderTotalAmount) > 0 && t.orderStatus === "PAID" && t.refundWindowOpen !== false;
   // A checked-in ticket keeps its code until the event is over: it gets back in on later days, and exhibitors scan it.
   const codeOpensAt = t.entryCodeOpensAt ?? null;
   const showsQr = ticketShowsQr(row) && !codeOpensAt;
@@ -195,6 +197,7 @@ export default function EventTicketDetail() {
         {isActive && !codeOpensAt && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. {inApp ? "It is saved on this phone, so it also opens without internet." : "Save it before you go in case the venue has no signal."}</p>}
         {t.status === "USED" && showsQr && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-success-ink"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />Checked in{checkedInAt ? ` at ${checkedInAt}` : ""}. Keep this code: exhibitors scan it, and a ticket for several days gets you back in each day.</p>}
         {t.status === "USED" && !showsQr && <p className="mt-1 text-xs text-muted-foreground">This ticket has been checked in. Welcome in.</p>}
+        {isRefunding && <p className="mt-1 text-xs text-muted-foreground" role="status">Your refund is approved and on its way to the account you paid from. This ticket can no longer be used for entry.</p>}
         {(t.status === "CANCELLED" || t.status === "REFUNDED") && <p className="mt-1 text-xs text-muted-foreground">This ticket can no longer be used for entry.</p>}
       </div>
     </article>
@@ -231,10 +234,10 @@ export default function EventTicketDetail() {
 
       <div className="space-y-2 border-t border-border pt-5 text-sm print:hidden">
         <h2 className="font-semibold">Changes and refunds</h2>
-        <p className="whitespace-pre-line text-muted-foreground">{t.refundPolicy?.trim() || "The organizer hasn't published a refund policy for this event. Contact us and we'll help you reach them."}</p>
+        <p className="whitespace-pre-line text-muted-foreground">{t.refundPolicy?.trim() || (canAskRefund ? "The organizer hasn't written a refund policy for this event. You can still ask them for your money back." : "The organizer hasn't written a refund policy for this event. If you have a question, contact us and we'll help you reach them.")}</p>
         {isActive && isUpcoming && t.seatChange && (t.seatChange.allowed ? t.seatChange.closesAt : t.seatChange.message) && <p className="text-muted-foreground" role="note">{t.seatChange.allowed ? `You can change your seat until ${formatDateTime(t.seatChange.closesAt)}.` : t.seatChange.message}</p>}
         {t.refundClosesAt && <p className="text-muted-foreground" role="note">{t.refundWindowOpen === false ? `Refund requests closed on ${formatDateTime(t.refundClosesAt)}.` : `Refund requests close on ${formatDateTime(t.refundClosesAt)}.`}</p>}
-        {isActive && isUpcoming && !t.checkedInAt && Number(t.orderTotalAmount) > 0 && t.orderStatus === "PAID" && t.refundWindowOpen !== false && <RefundRequestAction eventTicketId={t.id} eventTitle={t.eventTitle} />}
+        {canAskRefund && <RefundRequestAction eventTicketId={t.id} eventTitle={t.eventTitle} />}
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           <Link to={`/event/${t.eventId}`} className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">Event details</Link>
           <Link to="/refund-policy" className="inline-flex min-h-11 items-center text-primary hover:underline md:min-h-0">ExhibitTix refund policy</Link>

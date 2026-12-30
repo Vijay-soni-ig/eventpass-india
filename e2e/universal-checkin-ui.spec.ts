@@ -35,8 +35,8 @@ test.describe("Universal event check-in scanner UI", () => {
     await lookupInput.fill("ETX1.NOT-A-TICKET.bad-signature");
     await expect(submit).toBeEnabled();
     await submit.click();
-    await expect(page.getByRole("heading", { name: "Check-in Rejected" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Check-in Rejected" }).locator("xpath=..").getByText("Invalid or unrecognized ticket QR code", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Not let in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Not let in" }).locator("xpath=..").getByText("Invalid or unrecognized ticket QR code", { exact: true })).toBeVisible();
 
     // The signed fixture belongs to EVENT_TITLE. Selecting a different event must
     // surface the server's event-mismatch rejection before any ticket state is changed.
@@ -54,8 +54,8 @@ test.describe("Universal event check-in scanner UI", () => {
     expect(await mismatchResponse.json()).toMatchObject({
       error: "This ticket belongs to a different event",
     });
-    await expect(page.getByRole("heading", { name: "Check-in Rejected" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Check-in Rejected" }).locator("xpath=..").getByText("This ticket belongs to a different event", { exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Not let in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Not let in" }).locator("xpath=..").getByText("This ticket belongs to a different event", { exact: true })).toBeVisible();
 
     // Restore the owning event. This deterministic fixture is already USED.
     // Scanning it must never grant entry again.
@@ -64,9 +64,9 @@ test.describe("Universal event check-in scanner UI", () => {
     await page.getByRole("tab", { name: "Find a ticket" }).click();
     await lookupInput.fill(qrPayload("e2e-lead-ticket-used-001", "ETX-E2E-USED-001"));
     await submit.click();
-    await expect(page.getByRole("heading", { name: "Already Checked In" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: "Already Checked In" }).locator("xpath=..").getByText(/already (been )?checked in/)).toBeVisible();
-    const duplicateResultCard = page.getByRole("heading", { name: "Already Checked In" }).locator("xpath=../..");
+    await expect(page.getByRole("heading", { name: "Already checked in" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Already checked in" }).locator("xpath=..").getByText(/already (been )?checked in/)).toBeVisible();
+    const duplicateResultCard = page.getByRole("heading", { name: "Already checked in" }).locator("xpath=../..");
     await expect(duplicateResultCard.getByText("ETX-E2E-USED-001", { exact: true })).toHaveCount(0);
 
     // Someone without their QR code is found by ticket code; a used ticket offers no check-in.
