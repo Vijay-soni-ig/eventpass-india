@@ -32,7 +32,7 @@ describe("payments step", () => {
   it("is an optional step before publishing, done once a way to be paid exists", () => {
     const todo = getFirstEventGuide({ ...base, hasPaymentRoute: false });
     expect(todo.map((step) => step.key)).toEqual(["profile", "venue", "create", "payments", "publish"]);
-    expect(todo.find((step) => step.key === "payments")).toMatchObject({ done: false, optional: true, to: "/organizer/settings" });
+    expect(todo.find((step) => step.key === "payments")).toMatchObject({ done: false, optional: true, to: "/organizer/settings?tab=payments" });
     expect(getFirstEventGuide({ ...base, hasPaymentRoute: true }).find((step) => step.key === "payments")?.done).toBe(true);
   });
 });

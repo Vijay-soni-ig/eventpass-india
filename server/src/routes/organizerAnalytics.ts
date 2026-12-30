@@ -171,7 +171,7 @@ router.get("/attention", async (req, res) => {
       title: "Choose how you get paid",
       context: "You have published events but no way to take online payments, so paid tickets and stalls can't be collected.",
       actionLabel: "Open settings",
-      actionHref: "/organizer/settings",
+      actionHref: "/organizer/settings?tab=payments",
     });
   }
   if (pendingApplications > 0) {

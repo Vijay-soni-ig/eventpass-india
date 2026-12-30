@@ -1,5 +1,7 @@
 import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
+import { PhoneList } from "@/components/ui/phone-list";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
 import { Link } from "react-router-dom";
@@ -19,6 +21,7 @@ import { usePlatformOrganizersPage, type PlatformOrganizerFilters } from "@/hook
 import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PlatformOrganizers() {
+  const phone = useIsMobile();
   const [search, setSearch] = useState("");
   const [suspended, setSuspended] = useState<string>("all");
   const [kycStatus, setKycStatus] = useState<string>("all");
@@ -92,65 +95,76 @@ export default function PlatformOrganizers() {
         <EmptyState icon={Landmark} title="No organizers found" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <StackTable className="w-full">
-            <thead className="bg-secondary/50">
-              <tr>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Primary Contact</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Events</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibitors</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Visitors</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Plan</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket Revenue</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Stall Revenue</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">KYC</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Joined</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {organizers.map((o) => (
-                <tr key={o.id} className="hover:bg-secondary/30 transition-colors">
-                  <td className="p-3">
-                    <Link to={`/platform/organizers/${o.id}`} className="font-medium hover:text-primary">
-                      {o.name}
-                    </Link>
-                  </td>
-                  <td className="p-3 text-muted-foreground">
-                    {o.contact?.email ? (
-                      <div>
-                        <p className="text-sm">{o.contact.name ?? "—"}</p>
-                        <p className="text-xs">{o.contact.email}</p>
-                      </div>
-                    ) : (
-                      "—"
-                    )}
-                  </td>
-                  <td className="p-3 text-muted-foreground">{o._count.exhibitions}</td>
-                  <td className="p-3 text-muted-foreground">{o.exhibitorsCount ?? 0}</td>
-                  <td className="p-3 text-muted-foreground">{o.visitorsCount ?? 0}</td>
-                  <td className="p-3 text-muted-foreground">{o.subscription ? o.subscription.planName : "—"}</td>
-                  <td className="p-3 font-medium">{formatCurrency(o.ticketRevenue ?? 0)}</td>
-                  <td className="p-3 font-medium">{formatCurrency(o.stallRevenue ?? 0)}</td>
-                  <td className="p-3">
-                    <StatusBadge status={o.kycStatus} />
-                  </td>
-                  <td className="p-3">
-                    <StatusBadge status={o.suspended ? "suspended" : "active"} />
-                  </td>
-                  <td className="p-3 text-muted-foreground">{formatShortDate(o.createdAt)}</td>
-                  <td className="p-3">
-                    <Button asChild size="sm" variant="outline">
-                      <Link to={`/platform/organizers/${o.id}`}>
-                        View <ArrowRight className="w-3 h-3 ml-1" />
-                      </Link>
-                    </Button>
-                  </td>
+          {phone ? (
+            <PhoneList label="Organizers" items={organizers.map((o) => ({
+              key: o.id,
+              to: `/platform/organizers/${o.id}`,
+              title: o.name,
+              aside: o.suspended ? <StatusBadge status="suspended" /> : o.kycStatus !== "verified" ? <StatusBadge status={o.kycStatus} label="KYC pending" /> : undefined,
+              about: o.contact?.email ? (o.contact.name ?? o.contact.email) : undefined,
+              facts: [o.subscription?.planName, `${o._count.exhibitions} ${o._count.exhibitions === 1 ? "event" : "events"}`, `${formatCurrency(Number(o.ticketRevenue ?? 0) + Number(o.stallRevenue ?? 0))} sold`],
+            }))} />
+          ) : (
+            <StackTable className="w-full">
+              <thead className="bg-secondary/50">
+                <tr>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Primary Contact</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Events</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Exhibitors</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Visitors</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Plan</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket Revenue</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Stall Revenue</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">KYC</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Joined</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </StackTable>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {organizers.map((o) => (
+                  <tr key={o.id} className="hover:bg-secondary/30 transition-colors">
+                    <td className="p-3">
+                      <Link to={`/platform/organizers/${o.id}`} className="font-medium hover:text-primary">
+                        {o.name}
+                      </Link>
+                    </td>
+                    <td className="p-3 text-muted-foreground">
+                      {o.contact?.email ? (
+                        <div>
+                          <p className="text-sm">{o.contact.name ?? "—"}</p>
+                          <p className="text-xs">{o.contact.email}</p>
+                        </div>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
+                    <td className="p-3 text-muted-foreground">{o._count.exhibitions}</td>
+                    <td className="p-3 text-muted-foreground">{o.exhibitorsCount ?? 0}</td>
+                    <td className="p-3 text-muted-foreground">{o.visitorsCount ?? 0}</td>
+                    <td className="p-3 text-muted-foreground">{o.subscription ? o.subscription.planName : "—"}</td>
+                    <td className="p-3 font-medium">{formatCurrency(o.ticketRevenue ?? 0)}</td>
+                    <td className="p-3 font-medium">{formatCurrency(o.stallRevenue ?? 0)}</td>
+                    <td className="p-3">
+                      <StatusBadge status={o.kycStatus} />
+                    </td>
+                    <td className="p-3">
+                      <StatusBadge status={o.suspended ? "suspended" : "active"} />
+                    </td>
+                    <td className="p-3 text-muted-foreground">{formatShortDate(o.createdAt)}</td>
+                    <td className="p-3">
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={`/platform/organizers/${o.id}`}>
+                          View <ArrowRight className="w-3 h-3 ml-1" />
+                        </Link>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </StackTable>
+          )}
         </div>
       )}
       {!isLoading && !isError && (data?.total ?? 0) > 0 && (

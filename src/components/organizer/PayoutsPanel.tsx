@@ -137,7 +137,7 @@ function PayoutsCard({ row, data, showName }: { row: OrganizerPayoutState; data:
         {!row.bankAccount && (
           <p role="status" className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
             Add your bank account before you request a payout.{" "}
-            <Link to="/organizer/settings" className="font-medium text-primary underline-offset-2 hover:underline">Open Settings</Link>
+            <Link to="/organizer/settings?tab=payments" className="font-medium text-primary underline-offset-2 hover:underline">Open Settings</Link>
           </p>
         )}
 

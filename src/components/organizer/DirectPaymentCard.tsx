@@ -126,7 +126,7 @@ function DirectSettingsForm({ row, showName }: { row: Row; showName: boolean }) 
             <li>Tickets are held for the buyer for up to 48 hours while you check your bank. Confirm or reject each payment from Payments.</li>
             <li>The money goes straight to you. If you need to refund, send it back yourself, then mark it refunded in Payments.</li>
           </ul>
-          <Button type="submit" disabled={save.isPending || upiInvalid}>{save.isPending ? "Saving…" : "Save UPI details"}</Button>
+          <Button type="submit" variant="outline" disabled={save.isPending || upiInvalid}>{save.isPending ? "Saving…" : "Save UPI details"}</Button>
         </form>
       )}
     </section>

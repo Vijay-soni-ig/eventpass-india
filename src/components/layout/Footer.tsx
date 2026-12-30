@@ -31,7 +31,7 @@ const Footer = ({ className }: { className?: string }) => {
   return (
     <footer className={cn("bg-brand-navy text-white", className)}>
       <div className="container mx-auto px-4 py-10 md:py-16">
-        <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:gap-12 lg:grid-cols-5">
+        <div className="grid grid-cols-2 gap-x-6 gap-y-8 md:gap-12 lg:grid-cols-6">
           {/* Brand */}
           <div className="col-span-2">
             <Link to="/" className="flex items-center gap-2.5 mb-3 md:mb-5">
@@ -56,20 +56,27 @@ const Footer = ({ className }: { className?: string }) => {
             </ul>
           </div>
 
-          {/* For Exhibitors */}
           <div>
-            <h3 className="font-display font-semibold mb-1 md:mb-4">For exhibitors</h3>
+            <h3 className="font-display font-semibold mb-1 md:mb-4">For organizers</h3>
             <ul className="space-y-0 md:space-y-3">
+              <li><Link to="/organizers" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">What you get</Link></li>
               <li><Link to="/pricing" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Pricing</Link></li>
               <li><Link to="/exhibitors" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Why list with us</Link></li>
-              <li><Link to="/how-exhibitions-work" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">How exhibiting works</Link></li>
+              <li><Link to="/how-exhibitions-work" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">How to list an event</Link></li>
               {/* Hidden until the first guide is published, so the link never leads to an empty page. */}
               {publishedGuides().length > 0 && (
                 <li><Link to="/guides" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Organizer guides</Link></li>
               )}
-              <li><Link to="/exhibitor-directory" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor directory</Link></li>
               <li><Link to="/integrations" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Integrations</Link></li>
               <li><Link to={listExhibitionHref} className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">List your event</Link></li>
+            </ul>
+          </div>
+
+          <div>
+            <h3 className="font-display font-semibold mb-1 md:mb-4">For exhibitors</h3>
+            <ul className="space-y-0 md:space-y-3">
+              <li><Link to="/events" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Find events to join</Link></li>
+              <li><Link to="/exhibitor-directory" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor directory</Link></li>
               {/* Only for accounts that can open it; ExhibitorRoute denies everyone else. */}
               {(user?.userType === "exhibitor" || (user?.roles?.exhibitor.length ?? 0) > 0) && (
                 <li><Link to="/exhibitor-dashboard" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor dashboard</Link></li>
@@ -78,9 +85,9 @@ const Footer = ({ className }: { className?: string }) => {
           </div>
 
           {/* Support */}
-          <div className="col-span-2 md:col-span-1">
+          <div>
             <h3 className="font-display font-semibold mb-1 md:mb-4">Support</h3>
-            <ul className="columns-2 gap-6 space-y-0 md:columns-1 md:space-y-3">
+            <ul className="space-y-0 md:space-y-3">
               <li><Link to="/help" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Help center</Link></li>
               <li><Link to="/contact" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Contact us</Link></li>
               <li><Link to="/about" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">About us</Link></li>

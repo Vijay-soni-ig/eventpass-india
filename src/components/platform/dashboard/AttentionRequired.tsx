@@ -24,31 +24,28 @@ function relativeTime(iso: string) {
 export function AttentionRequired({ items }: { items: PlatformAttentionItem[] }) {
   return (
     <div className="bg-card border border-border rounded-xl p-5">
-      <h3 className="font-semibold text-sm mb-1">Needs attention</h3>
-      <p className="text-xs text-muted-foreground mb-4">Real, actionable conditions detected across the platform right now</p>
+      <h2 className="mb-3 text-base font-semibold">Needs attention</h2>
 
       {items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-10 text-center gap-2">
-          <CheckCircle2 className="w-9 h-9 text-success-ink/70" />
-          <p className="font-medium text-sm">Everything looks good</p>
-          <p className="text-xs text-muted-foreground">No critical actions require your attention.</p>
-        </div>
+        <p className="flex items-center gap-2 text-sm text-muted-foreground">
+          <CheckCircle2 className="h-5 w-5 shrink-0 text-success-ink" aria-hidden="true" />Nothing needs you right now.
+        </p>
       ) : (
         <div className="space-y-2">
           {items.map((item) => {
             const config = SEVERITY_CONFIG[item.severity];
             const Icon = config.icon;
             return (
-              <div key={item.id} className="flex items-start gap-3 p-3 rounded-lg border border-border">
+              <div key={item.id} className="flex flex-wrap items-start gap-3 rounded-lg border border-border p-3 sm:flex-nowrap">
                 <div className={cn("w-8 h-8 rounded-md flex items-center justify-center flex-shrink-0", config.className)}>
                   <Icon className="w-4 h-4" />
                 </div>
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1 basis-3/4 sm:basis-0">
                   <p className="text-sm font-medium">{item.title}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{item.context}</p>
                   <p className="text-xs text-muted-foreground mt-0.5">{relativeTime(item.timestamp)}</p>
                 </div>
-                <Button asChild variant="outline" size="sm" className="h-11 md:h-7 text-xs flex-shrink-0">
+                <Button asChild variant="outline" size="sm" className="ml-11 h-11 flex-shrink-0 text-xs sm:ml-0 md:h-7">
                   <Link to={item.actionHref}>{item.actionLabel}</Link>
                 </Button>
               </div>

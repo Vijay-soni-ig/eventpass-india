@@ -1,4 +1,6 @@
 import { StackTable } from "@/components/ui/stack-table";
+import { PhoneList } from "@/components/ui/phone-list";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
@@ -15,6 +17,7 @@ import { usePlatformVisitorsPage } from "@/hooks/platform/usePlatformAdmin";
 import { formatShortDate } from "@/lib/dateFormat";
 
 export default function PlatformVisitors() {
+  const phone = useIsMobile();
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [suspended, setSuspended] = useState<string>("all");
@@ -39,7 +42,7 @@ export default function PlatformVisitors() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Visitors" description="Accounts that have purchased at least one ticket — only the minimum needed for support/moderation" />
+      <PageHeader title="Visitors" description="Everyone who has bought at least one ticket" />
 
       <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 min-w-[200px] max-w-md">
@@ -66,50 +69,61 @@ export default function PlatformVisitors() {
         <EmptyState icon={Users} title="No visitors found" />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <StackTable className="w-full">
-            <thead className="bg-secondary/50">
-              <tr>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Name</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Email</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Tickets</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Events</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Check-ins</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Total Spent</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Last Purchase</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Joined</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {visitors.map((v) => (
-                <tr key={v.id} className="hover:bg-secondary/30 transition-colors">
-                  <td className="p-3">
-                    <Link to={`/platform/visitors/${v.id}`} className="font-medium hover:text-primary">
-                      {v.fullName ?? "—"}
-                    </Link>
-                  </td>
-                  <td className="p-3 text-muted-foreground">{v.email}</td>
-                  <td className="p-3 text-muted-foreground">{v.ticketsCount}</td>
-                  <td className="p-3 text-muted-foreground">{v.exhibitionsCount}</td>
-                  <td className="p-3 text-muted-foreground">{v.checkInsCount}</td>
-                  <td className="p-3 font-medium">{formatCurrency(v.totalSpent)}</td>
-                  <td className="p-3 text-muted-foreground">{v.lastPurchase ? formatShortDate(v.lastPurchase) : "—"}</td>
-                  <td className="p-3">
-                    <StatusBadge status={v.suspended ? "suspended" : "active"} />
-                  </td>
-                  <td className="p-3 text-muted-foreground">{formatShortDate(v.createdAt)}</td>
-                  <td className="p-3">
-                    <Button asChild size="sm" variant="outline">
-                      <Link to={`/platform/visitors/${v.id}`}>
-                        View <ArrowRight className="w-3 h-3 ml-1" />
-                      </Link>
-                    </Button>
-                  </td>
+          {phone ? (
+            <PhoneList label="Visitors" items={visitors.map((v) => ({
+              key: v.id,
+              to: `/platform/visitors/${v.id}`,
+              title: v.fullName ?? "No name given",
+              aside: v.suspended ? <StatusBadge status="suspended" /> : undefined,
+              about: v.email,
+              facts: [`${v.ticketsCount} ${v.ticketsCount === 1 ? "ticket" : "tickets"}`, `${formatCurrency(v.totalSpent)} spent`, v.lastPurchase && `last on ${formatShortDate(v.lastPurchase)}`],
+            }))} />
+          ) : (
+            <StackTable className="w-full">
+              <thead className="bg-secondary/50">
+                <tr>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Name</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Email</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Tickets</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Events</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Check-ins</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Total Spent</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Last Purchase</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Joined</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </StackTable>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {visitors.map((v) => (
+                  <tr key={v.id} className="hover:bg-secondary/30 transition-colors">
+                    <td className="p-3">
+                      <Link to={`/platform/visitors/${v.id}`} className="font-medium hover:text-primary">
+                        {v.fullName ?? "—"}
+                      </Link>
+                    </td>
+                    <td className="p-3 text-muted-foreground">{v.email}</td>
+                    <td className="p-3 text-muted-foreground">{v.ticketsCount}</td>
+                    <td className="p-3 text-muted-foreground">{v.exhibitionsCount}</td>
+                    <td className="p-3 text-muted-foreground">{v.checkInsCount}</td>
+                    <td className="p-3 font-medium">{formatCurrency(v.totalSpent)}</td>
+                    <td className="p-3 text-muted-foreground">{v.lastPurchase ? formatShortDate(v.lastPurchase) : "—"}</td>
+                    <td className="p-3">
+                      <StatusBadge status={v.suspended ? "suspended" : "active"} />
+                    </td>
+                    <td className="p-3 text-muted-foreground">{formatShortDate(v.createdAt)}</td>
+                    <td className="p-3">
+                      <Button asChild size="sm" variant="outline">
+                        <Link to={`/platform/visitors/${v.id}`}>
+                          View <ArrowRight className="w-3 h-3 ml-1" />
+                        </Link>
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </StackTable>
+          )}
           <div className="flex flex-col gap-3 border-t border-border p-4 sm:flex-row sm:items-center sm:justify-between">
             <span className="text-sm text-muted-foreground" aria-live="polite">
               Showing {(currentPage - 1) * pageSize + 1}–{Math.min(currentPage * pageSize, total)} of {total.toLocaleString("en-IN")} visitors

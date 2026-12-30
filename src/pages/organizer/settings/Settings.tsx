@@ -1,14 +1,15 @@
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { useTheme } from "next-themes";
-import { Link } from "react-router-dom";
-import { Bell, Building2, Lock, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
+import { useLocation, useSearchParams } from "react-router-dom";
+import { Bell, Lock, LogOut, Monitor, Moon, Sun, UserRound } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useAuth } from "@/hooks/useAuth";
 import { api } from "@/lib/apiClient";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -29,7 +30,14 @@ type AuthSession = {
   current: boolean;
 };
 
+const TABS = ["profile", "security", "payments"];
+
 export default function OrganizerSettings() {
+  const [params, setParams] = useSearchParams();
+  const { hash } = useLocation();
+  // Links from checklists point at the payment card itself, so that part opens for them.
+  const asked = params.get("tab") ?? (hash === "#field-payment-account" ? "payments" : "profile");
+  const tab = TABS.includes(asked) ? asked : "profile";
   const { user, updateProfile, changePassword } = useAuth();
   const { resolvedTheme, setTheme } = useTheme();
 
@@ -161,255 +169,244 @@ export default function OrganizerSettings() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Settings" description="Manage your organizer account, security, and connected workspace areas." />
+      <PageHeader title="Settings" description="Your account and how you get paid" />
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <UserRound className="h-5 w-5 text-primary" />
-              Account profile
-            </CardTitle>
-            <CardDescription>These are your personal account details used across ExhibitTix.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleProfileSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="organizer-settings-email">Email</Label>
-                <Input id="organizer-settings-email" value={user.email} disabled readOnly />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="organizer-settings-name">Full name</Label>
-                <Input
-                  id="organizer-settings-name"
-                  value={fullName}
-                  onChange={(event) => setFullName(event.target.value)}
-                  maxLength={200}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="organizer-settings-phone">Phone</Label>
-                <Input
-                  id="organizer-settings-phone"
-                  type="tel"
-                  value={phone}
-                  onChange={(event) => setPhone(event.target.value)}
-                  maxLength={32}
-                  placeholder="+91 98765 43210"
-                />
-              </div>
-              <Button type="submit" disabled={savingProfile}>
-                {savingProfile ? "Saving..." : "Save changes"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+      <Tabs value={tab} onValueChange={(value) => setParams(value === "profile" ? {} : { tab: value }, { replace: true })}>
+        <TabsList aria-label="Settings">
+          <TabsTrigger value="profile">Profile</TabsTrigger>
+          <TabsTrigger value="security">Security</TabsTrigger>
+          <TabsTrigger value="payments">Getting paid</TabsTrigger>
+        </TabsList>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Lock className="h-5 w-5 text-primary" />
-              Change password
-            </CardTitle>
-            <CardDescription>
-              Use at least 12 characters with upper and lower case, a number, and a symbol.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handlePasswordSubmit} className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="organizer-current-password">Current password</Label>
-                <Input
-                  id="organizer-current-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={currentPassword}
-                  onChange={(event) => setCurrentPassword(event.target.value)}
-                  required
-                />
+        <TabsContent value="profile" className="mt-5">
+          <div className="grid items-start gap-6 xl:grid-cols-[2fr_3fr]">
+          <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <UserRound className="h-5 w-5 text-primary" />
+                Account profile
+              </CardTitle>
+              <CardDescription>Your own details. Your public page has its own screen, Public profile.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleProfileSubmit} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="organizer-settings-email">Email</Label>
+                  <Input id="organizer-settings-email" value={user.email} disabled readOnly />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="organizer-settings-name">Full name</Label>
+                  <Input
+                    id="organizer-settings-name"
+                    value={fullName}
+                    onChange={(event) => setFullName(event.target.value)}
+                    maxLength={200}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="organizer-settings-phone">Phone</Label>
+                  <Input
+                    id="organizer-settings-phone"
+                    type="tel"
+                    value={phone}
+                    onChange={(event) => setPhone(event.target.value)}
+                    maxLength={32}
+                    placeholder="+91 98765 43210"
+                  />
+                </div>
+                <Button type="submit" disabled={savingProfile}>
+                  {savingProfile ? "Saving..." : "Save changes"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                {resolvedTheme === "dark" ? <Moon className="h-5 w-5 text-primary" /> : <Sun className="h-5 w-5 text-primary" />}
+                Appearance
+              </CardTitle>
+              <CardDescription>
+                Choose the display theme for this browser. Your preference is remembered automatically.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex items-center justify-between gap-4">
+              <div>
+                <p className="font-medium">Dark mode</p>
+                <p className="text-sm text-muted-foreground">
+                  {resolvedTheme === "dark" ? "Dark theme is enabled." : "Use the light theme."}
+                </p>
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="organizer-new-password">New password</Label>
-                <Input
-                  id="organizer-new-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={newPassword}
-                  onChange={(event) => setNewPassword(event.target.value)}
-                  minLength={12}
-                  maxLength={128}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="organizer-confirm-password">Confirm new password</Label>
-                <Input
-                  id="organizer-confirm-password"
-                  type="password"
-                  autoComplete="new-password"
-                  value={confirmPassword}
-                  onChange={(event) => setConfirmPassword(event.target.value)}
-                  required
-                />
-              </div>
-              <Button type="submit" disabled={savingPassword}>
-                {savingPassword ? "Updating..." : "Update password"}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </div>
-
-      <ManagedPaymentsCard />
-
-      <PaymentAccountCard />
-
-      <DirectPaymentCard />
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Monitor className="h-5 w-5 text-primary" />
-            Active sessions
-          </CardTitle>
-          <CardDescription>
-            Review signed-in sessions and sign out devices you no longer use.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              {loadingSessions
-                ? "Loading sessions..."
-                : `${sessions.length} active session${sessions.length === 1 ? "" : "s"}`}
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={revokeOthers}
-              disabled={loadingSessions || revokingOthers || otherSessionCount === 0}
-            >
-              <LogOut className="mr-2 h-4 w-4" />
-              {revokingOthers ? "Signing out..." : "Sign out other sessions"}
-            </Button>
+              <Switch
+                checked={resolvedTheme === "dark"}
+                onCheckedChange={(enabled) => setTheme(enabled ? "dark" : "light")}
+                aria-label="Toggle dark mode"
+              />
+            </CardContent>
+          </Card>
           </div>
 
-          {!loadingSessions && sessions.length === 0 && (
-            <p className="rounded-md border p-4 text-sm text-muted-foreground">
-              No active sessions found.
-            </p>
-          )}
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Bell className="h-5 w-5 text-primary" />
+                Alerts
+              </CardTitle>
+              <CardDescription>
+                What we tell you about, and how. These are your own choices: each team member sets theirs.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <PushNotificationsPanel />
+              <NotificationChannelSettings first="organizer" />
+            </CardContent>
+          </Card>
+          </div>
+        </TabsContent>
 
-          {!loadingSessions && sessions.length > 0 && (
-            <div className="space-y-2">
-              {(showAllSessions ? sessions : [...sessions].sort((a, b) => Number(b.current) - Number(a.current)).slice(0, 5)).map((session) => (
-                <div
-                  key={session.id}
-                  className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
+        <TabsContent value="security" className="mt-5">
+          <div className="grid items-start gap-6 lg:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Lock className="h-5 w-5 text-primary" />
+                Change password
+              </CardTitle>
+              <CardDescription>
+                Use at least 12 characters with upper and lower case, a number, and a symbol.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handlePasswordSubmit} className="space-y-4">
+                <div className="space-y-2">
+                  <Label htmlFor="organizer-current-password">Current password</Label>
+                  <Input
+                    id="organizer-current-password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={currentPassword}
+                    onChange={(event) => setCurrentPassword(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="organizer-new-password">New password</Label>
+                  <Input
+                    id="organizer-new-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={newPassword}
+                    onChange={(event) => setNewPassword(event.target.value)}
+                    minLength={12}
+                    maxLength={128}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="organizer-confirm-password">Confirm new password</Label>
+                  <Input
+                    id="organizer-confirm-password"
+                    type="password"
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    required
+                  />
+                </div>
+                <Button type="submit" disabled={savingPassword}>
+                  {savingPassword ? "Updating..." : "Update password"}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Monitor className="h-5 w-5 text-primary" />
+                Where you are signed in
+              </CardTitle>
+              <CardDescription>
+                Sign out devices you no longer use.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <p className="text-sm text-muted-foreground">
+                  {loadingSessions
+                    ? "Loading sessions..."
+                    : `${sessions.length} active session${sessions.length === 1 ? "" : "s"}`}
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={revokeOthers}
+                  disabled={loadingSessions || revokingOthers || otherSessionCount === 0}
                 >
-                  <div>
-                    <p className="font-medium">
-                      {session.current ? "Current session" : "Active session"}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      Last used {formatSessionDate(session.lastUsedAt)}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Expires {formatSessionDate(session.expiresAt)}
-                    </p>
-                  </div>
-                  {!session.current && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => revokeSession(session.id)}
-                      disabled={revokingSession === session.id}
+                  <LogOut className="mr-2 h-4 w-4" />
+                  {revokingOthers ? "Signing out..." : "Sign out other sessions"}
+                </Button>
+              </div>
+
+              {!loadingSessions && sessions.length === 0 && (
+                <p className="rounded-md border p-4 text-sm text-muted-foreground">
+                  No active sessions found.
+                </p>
+              )}
+
+              {!loadingSessions && sessions.length > 0 && (
+                <div className="space-y-2">
+                  {(showAllSessions ? sessions : [...sessions].sort((a, b) => Number(b.current) - Number(a.current)).slice(0, 5)).map((session) => (
+                    <div
+                      key={session.id}
+                      className="flex flex-col gap-3 rounded-md border p-4 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      {revokingSession === session.id ? "Signing out..." : "Sign out"}
+                      <div>
+                        <p className="font-medium">
+                          {session.current ? "Current session" : "Active session"}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          Last used {formatSessionDate(session.lastUsedAt)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          Expires {formatSessionDate(session.expiresAt)}
+                        </p>
+                      </div>
+                      {!session.current && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => revokeSession(session.id)}
+                          disabled={revokingSession === session.id}
+                        >
+                          {revokingSession === session.id ? "Signing out..." : "Sign out"}
+                        </Button>
+                      )}
+                    </div>
+                  ))}
+                  {sessions.length > 5 && (
+                    <Button type="button" variant="ghost" size="sm" aria-expanded={showAllSessions} onClick={() => setShowAllSessions((all) => !all)}>
+                      {showAllSessions ? "Show fewer" : `Show all ${sessions.length} sessions`}
                     </Button>
                   )}
                 </div>
-              ))}
-              {sessions.length > 5 && (
-                <Button type="button" variant="ghost" size="sm" aria-expanded={showAllSessions} onClick={() => setShowAllSessions((all) => !all)}>
-                  {showAllSessions ? "Show fewer" : `Show all ${sessions.length} sessions`}
-                </Button>
               )}
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            {resolvedTheme === "dark" ? <Moon className="h-5 w-5 text-primary" /> : <Sun className="h-5 w-5 text-primary" />}
-            Appearance
-          </CardTitle>
-          <CardDescription>
-            Choose the display theme for this browser. Your preference is remembered automatically.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="flex items-center justify-between gap-4">
-          <div>
-            <p className="font-medium">Dark mode</p>
-            <p className="text-sm text-muted-foreground">
-              {resolvedTheme === "dark" ? "Dark theme is enabled." : "Use the light theme."}
-            </p>
+            </CardContent>
+          </Card>
           </div>
-          <Switch
-            checked={resolvedTheme === "dark"}
-            onCheckedChange={(enabled) => setTheme(enabled ? "dark" : "light")}
-            aria-label="Toggle dark mode"
-          />
-        </CardContent>
-      </Card>
+        </TabsContent>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Bell className="h-5 w-5 text-primary" />
-            Alerts
-          </CardTitle>
-          <CardDescription>
-            What we tell you about, and how. These are your own choices: each team member sets theirs.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <PushNotificationsPanel />
-          <NotificationChannelSettings first="organizer" />
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Building2 className="h-5 w-5 text-primary" />
-            Organizer workspace
-          </CardTitle>
-          <CardDescription>Jump directly to the workspace areas that already have dedicated controls.</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <Button asChild variant="outline" className="justify-start">
-            <Link to="/organizer/profile">Public profile</Link>
-          </Button>
-          <Button asChild variant="outline" className="justify-start">
-            <Link to="/organizer/team">Team & access</Link>
-          </Button>
-          <Button asChild variant="outline" className="justify-start">
-            <Link to="/organizer/payments">Payments & billing</Link>
-          </Button>
-          <Button asChild variant="outline" className="justify-start">
-            <Link to="/notifications">
-              <Bell className="mr-2 h-4 w-4" />
-              Notifications
-            </Link>
-          </Button>
-        </CardContent>
-      </Card>
+        <TabsContent value="payments" className="mt-5 space-y-6">
+          <ManagedPaymentsCard />
+          <PaymentAccountCard />
+          <DirectPaymentCard />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
