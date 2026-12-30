@@ -1,5 +1,7 @@
 import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
+import { PhoneList } from "@/components/ui/phone-list";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { CreditCard, Download, Search } from "lucide-react";
@@ -31,10 +33,14 @@ interface Row {
   forName: string | null;
 }
 
+/** "partially_refunded" reads as "Partially refunded". */
+const statusText = (status: string) => { const words = status.replace(/_/g, " "); return words.charAt(0).toUpperCase() + words.slice(1); };
+
 const PAGE_SIZE = 25;
 const statusOptions = ["created", "pending", "paid", "failed", "cancelled", "refunded", "partially_refunded"];
 
 export default function PlatformPayments() {
+  const phone = useIsMobile();
   const [status, setStatus] = useState<string>("all");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
@@ -61,6 +67,13 @@ export default function PlatformPayments() {
   const total = data?.total ?? 0;
   const lastPage = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const filtersActive = Boolean(filters.status || filters.search || from || to);
+
+  const refundButton = (p: Row) =>
+    (p.kind === "ticket" || p.kind === "stall") && (p.status === "paid" || p.status === "partially_refunded") && Number(p.amount) > 0 ? (
+      <Button size="sm" variant="outline" className="text-destructive" aria-label={`Refund payment for ${p.forName ?? "this booking"}`} onClick={() => setRefunding({ paymentId: p.id, amount: Number(p.amount), label: p.forName ?? "this payment" })}>
+        Refund
+      </Button>
+    ) : null;
 
   const handleExport = async () => {
     setExporting(true);
@@ -99,7 +112,7 @@ export default function PlatformPayments() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Payments" description="Every payment across every organizer and exhibitor" />
+      <PageHeader title="Payments" description="Every payment on the platform" />
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
       <div className="relative flex-1">
@@ -122,8 +135,8 @@ export default function PlatformPayments() {
         <SelectContent>
           <SelectItem value="all">All status</SelectItem>
           {statusOptions.map((s) => (
-            <SelectItem key={s} value={s} className="capitalize">
-              {s}
+            <SelectItem key={s} value={s}>
+              {statusText(s)}
             </SelectItem>
           ))}
         </SelectContent>
@@ -142,44 +155,51 @@ export default function PlatformPayments() {
         <EmptyState icon={CreditCard} title={filtersActive ? "No payments match these filters" : "No payments found"} />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <StackTable className="w-full">
-            <thead className="bg-secondary/50">
-              <tr>
-                <th className="text-left p-4 text-sm font-medium">For</th>
-                <th className="text-left p-4 text-sm font-medium">Type</th>
-                <th className="text-left p-4 text-sm font-medium">Amount</th>
-                <th className="text-left p-4 text-sm font-medium">Provider</th>
-                <th className="text-left p-4 text-sm font-medium">Status</th>
-                <th className="text-left p-4 text-sm font-medium">Date</th>
-                <th className="text-left p-4 text-sm font-medium"><span className="sr-only">Actions</span></th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {payments.map((p) => (
-                <tr key={p.id} className="hover:bg-secondary/30">
-                  <td className="p-4 font-medium">
-                    {p.forName ?? "—"}
-                  </td>
-                  <td className="p-4 text-muted-foreground">{p.kind ? KIND_LABEL[p.kind] : "—"}</td>
-                  <td className="p-4">
-                    {formatMoney(p.amount, { currency: p.currency })}
-                  </td>
-                  <td className="p-4 text-muted-foreground capitalize">{p.provider ?? "—"}</td>
-                  <td className="p-4">
-                    <StatusBadge status={p.status} />
-                  </td>
-                  <td className="p-4 text-muted-foreground">{formatShortDate(p.createdAt)}</td>
-                  <td className="p-4">
-                    {(p.kind === "ticket" || p.kind === "stall") && (p.status === "paid" || p.status === "partially_refunded") && (
-                      <Button size="sm" variant="outline" className="text-destructive" aria-label={`Refund payment for ${p.forName ?? "this booking"}`} onClick={() => setRefunding({ paymentId: p.id, amount: Number(p.amount), label: p.forName ?? "this payment" })}>
-                        Refund
-                      </Button>
-                    )}
-                  </td>
+          {phone ? (
+            <PhoneList label="Payments" items={payments.map((p) => ({
+              key: p.id,
+              title: p.forName ?? "Payment",
+              aside: formatMoney(p.amount, { currency: p.currency }),
+              about: p.kind ? KIND_LABEL[p.kind] : undefined,
+              facts: [formatShortDate(p.createdAt), statusText(p.status)],
+              action: refundButton(p),
+            }))} />
+          ) : (
+            <StackTable className="w-full">
+              <thead className="bg-secondary/50">
+                <tr>
+                  <th className="text-left p-4 text-sm font-medium">For</th>
+                  <th className="text-left p-4 text-sm font-medium">Type</th>
+                  <th className="text-left p-4 text-sm font-medium">Amount</th>
+                  <th className="text-left p-4 text-sm font-medium">Provider</th>
+                  <th className="text-left p-4 text-sm font-medium">Status</th>
+                  <th className="text-left p-4 text-sm font-medium">Date</th>
+                  <th className="text-left p-4 text-sm font-medium"><span className="sr-only">Actions</span></th>
                 </tr>
-              ))}
-            </tbody>
-          </StackTable>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {payments.map((p) => (
+                  <tr key={p.id} className="hover:bg-secondary/30">
+                    <td className="p-4 font-medium">
+                      {p.forName ?? "—"}
+                    </td>
+                    <td className="p-4 text-muted-foreground">{p.kind ? KIND_LABEL[p.kind] : "—"}</td>
+                    <td className="p-4">
+                      {formatMoney(p.amount, { currency: p.currency })}
+                    </td>
+                    <td className="p-4 text-muted-foreground capitalize">{p.provider ?? "—"}</td>
+                    <td className="p-4">
+                      <StatusBadge status={p.status} />
+                    </td>
+                    <td className="p-4 text-muted-foreground">{formatShortDate(p.createdAt)}</td>
+                    <td className="p-4">
+                      {refundButton(p)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </StackTable>
+          )}
         </div>
       )}
 

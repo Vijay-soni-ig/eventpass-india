@@ -61,7 +61,7 @@ test("an organizer without a payment account lets ExhibitTix collect, adds a ban
     await signIn(page, organizer.token);
 
     // --- Settings: the option is already on; add the bank account ------------------------------------------------------
-    await page.goto("/organizer/settings");
+    await page.goto("/organizer/settings?tab=payments");
     await expect(page.getByText("Let ExhibitTix collect and pay you")).toBeVisible();
     // A new organizer starts with ExhibitTix collecting, and is not asked for a Razorpay account.
     await expect(page.getByRole("switch", { name: /Collect payments through ExhibitTix/ })).toBeChecked();

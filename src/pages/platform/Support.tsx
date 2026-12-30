@@ -1,5 +1,7 @@
 import { PhoneFilters } from "@/components/ui/phone-filters";
 import { StackTable } from "@/components/ui/stack-table";
+import { PhoneList } from "@/components/ui/phone-list";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { PageHeader } from "@/components/ui/page-header";
 import { useEffect, useState } from "react";
 import { Search, LifeBuoy, Plus, Send, StickyNote, ArrowRight } from "lucide-react";
@@ -34,6 +36,8 @@ import { ApiError } from "@/lib/apiClient";
 const STATUS_OPTIONS: SupportTicketStatus[] = ["open", "in_progress", "waiting_customer", "resolved", "closed"];
 const PRIORITY_OPTIONS: SupportTicketPriority[] = ["low", "medium", "high", "urgent"];
 const CATEGORY_OPTIONS: SupportTicketCategory[] = ["account", "exhibition", "exhibitor", "visitor", "payment", "subscription", "technical", "other"];
+
+const KIND_LABEL: Record<SupportTicketKind, string> = { support: "Support", demo_request: "Demo request", event_report: "Event report", expo_claim: "Expo claim" };
 
 const PRIORITY_TONE: Record<SupportTicketPriority, string> = {
   low: "text-muted-foreground",
@@ -353,56 +357,34 @@ function TicketDetailDrawer({ ticketId, onClose }: { ticketId: string; onClose: 
   );
 }
 
-type AssignedFilter = "all" | "mine" | "unassigned";
-type QuickFilter = "all" | "open" | "mine" | "urgent" | "unassigned" | "resolved";
+/** One row of choices above the list. Each is a status or who has it, with how many there are. */
+type SupportView = "all" | "open" | "in_progress" | "waiting_customer" | "resolved" | "unassigned" | "mine";
 
 export default function PlatformSupport() {
   const { user } = useAuth();
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<SupportTicketStatus | "all">("all");
+  const [view, setView] = useState<SupportView>("all");
   const [priorityFilter, setPriorityFilter] = useState<SupportTicketPriority | "all">("all");
-  const [assignedFilter, setAssignedFilter] = useState<AssignedFilter>("all");
+  const [kindFilter, setKindFilter] = useState<SupportTicketKind | "all">("all");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [kindFilter, setKindFilter] = useState<SupportTicketKind | "all">("all");
   const [page, setPage] = useState(1);
   const pageSize = 25;
+  const phone = useIsMobile();
 
   const filters: Parameters<typeof useSupportTickets>[0] = { search: search || undefined, page, limit: pageSize };
   if (kindFilter !== "all") filters.kind = kindFilter;
-  if (statusFilter !== "all") filters.status = statusFilter;
   if (priorityFilter !== "all") filters.priority = priorityFilter;
-  if (assignedFilter === "mine") filters.assignedToUserId = user?.id;
-  if (assignedFilter === "unassigned") filters.unassigned = true;
-
-  const activeQuickFilter: QuickFilter =
-    statusFilter === "all" && priorityFilter === "all" && assignedFilter === "all"
-      ? "all"
-      : statusFilter === "open" && priorityFilter === "all" && assignedFilter === "all"
-        ? "open"
-        : assignedFilter === "mine" && statusFilter === "all" && priorityFilter === "all"
-          ? "mine"
-          : priorityFilter === "urgent" && statusFilter === "all" && assignedFilter === "all"
-            ? "urgent"
-            : assignedFilter === "unassigned" && statusFilter === "all" && priorityFilter === "all"
-              ? "unassigned"
-              : statusFilter === "resolved" && priorityFilter === "all" && assignedFilter === "all"
-                ? "resolved"
-                : "all";
-
-  const applyQuickFilter = (f: QuickFilter) => {
-    setPage(1);
-    setStatusFilter(f === "open" ? "open" : f === "resolved" ? "resolved" : "all");
-    setPriorityFilter(f === "urgent" ? "urgent" : "all");
-    setAssignedFilter(f === "mine" ? "mine" : f === "unassigned" ? "unassigned" : "all");
-  };
+  if (view === "mine") filters.assignedToUserId = user?.id;
+  else if (view === "unassigned") filters.unassigned = true;
+  else if (view !== "all") filters.status = view;
+  const filtered = view !== "all" || priorityFilter !== "all" || kindFilter !== "all" || search !== "";
 
   const clearFilters = () => {
     setPage(1);
     setSearch("");
-    setStatusFilter("all");
+    setView("all");
     setPriorityFilter("all");
-    setAssignedFilter("all");
     setKindFilter("all");
   };
 
@@ -416,21 +398,21 @@ export default function PlatformSupport() {
     const totalPages = data?.pageInfo.totalPages;
     if (totalPages !== undefined && totalPages > 0 && page > totalPages) setPage(totalPages);
   }, [data?.pageInfo.totalPages, page]);
-  const kpis = [
-    { label: "Open", value: summary?.open ?? 0 },
-    { label: "In progress", value: summary?.inProgress ?? 0 },
-    { label: "Waiting", value: summary?.waiting ?? 0 },
-    { label: "Resolved", value: summary?.resolved ?? 0 },
-    { label: "Unassigned", value: summary?.unassigned ?? 0 },
-    { label: "High priority", value: summary?.highPriority ?? 0 },
-    { label: "Demo requests", value: summary?.demoRequests ?? 0 },
+  const views: Array<{ value: SupportView; label: string; count?: number }> = [
+    { value: "all", label: "All" },
+    { value: "open", label: "Open", count: summary?.open },
+    { value: "in_progress", label: "In progress", count: summary?.inProgress },
+    { value: "waiting_customer", label: "Waiting for reply", count: summary?.waiting },
+    { value: "unassigned", label: "Unassigned", count: summary?.unassigned },
+    { value: "mine", label: "Mine" },
+    { value: "resolved", label: "Resolved", count: summary?.resolved },
   ];
 
   return (
     <div className="space-y-6">
 
       <PageHeader
-        title="Support" description="Manage organizer, exhibitor and platform support requests."
+        title="Support" description="Questions and requests from organizers, exhibitors and visitors"
         actions={
           <>
             <Button onClick={() => setCreateOpen(true)}>
@@ -441,45 +423,23 @@ export default function PlatformSupport() {
         }
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-7 gap-3">
-        {kpis.map((k) => (
-          <div key={k.label} className="bg-card border border-border rounded-lg p-3.5">
-            <p className="text-xs text-muted-foreground">{k.label}</p>
-            <p className="text-2xl font-semibold mt-0.5">{k.value}</p>
-          </div>
-        ))}
-      </div>
-
-      <div className="space-y-2 sticky top-0 z-10 bg-background/95 backdrop-blur py-2 -my-2">
+      <div className="space-y-3">
         <div className="flex flex-wrap gap-2">
           <div className="relative flex-1 min-w-[200px] max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" aria-hidden="true" />
             <Input aria-label="Search support tickets" placeholder="Search tickets..." className="pl-9" value={search} onChange={(e) => { setPage(1); setSearch(e.target.value); }} />
           </div>
-          <PhoneFilters active={kindFilter !== "all" || statusFilter !== "all"}>
+          <PhoneFilters active={kindFilter !== "all" || priorityFilter !== "all"}>
             <Select value={kindFilter} onValueChange={(v) => { setPage(1); setKindFilter(v as SupportTicketKind | "all"); }}>
-              <SelectTrigger aria-label="Filter by type" className="w-40">
+              <SelectTrigger aria-label="Filter by type" className="w-48">
                 <SelectValue placeholder="Type" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All types</SelectItem>
-                <SelectItem value="demo_request">Demo requests</SelectItem>
+                <SelectItem value="demo_request">Demo requests{summary?.demoRequests ? ` (${summary.demoRequests})` : ""}</SelectItem>
                 <SelectItem value="support">Support</SelectItem>
                 <SelectItem value="event_report">Event reports</SelectItem>
                 <SelectItem value="expo_claim">Expo claims</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={statusFilter} onValueChange={(v) => { setPage(1); setStatusFilter(v as SupportTicketStatus | "all"); }}>
-              <SelectTrigger aria-label="Filter by status" className="w-40">
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All status</SelectItem>
-                {STATUS_OPTIONS.map((s) => (
-                  <SelectItem key={s} value={s} className="capitalize">
-                    {s.replace(/_/g, " ")}
-                  </SelectItem>
-                ))}
               </SelectContent>
             </Select>
             <Select value={priorityFilter} onValueChange={(v) => { setPage(1); setPriorityFilter(v as SupportTicketPriority | "all"); }}>
@@ -487,7 +447,7 @@ export default function PlatformSupport() {
                 <SelectValue placeholder="Priority" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All priority</SelectItem>
+                <SelectItem value="all">Any priority</SelectItem>
                 {PRIORITY_OPTIONS.map((p) => (
                   <SelectItem key={p} value={p} className="capitalize">
                     {p}
@@ -495,34 +455,22 @@ export default function PlatformSupport() {
                 ))}
               </SelectContent>
             </Select>
-            <Select value={assignedFilter} onValueChange={(v) => { setPage(1); setAssignedFilter(v as AssignedFilter); }}>
-              <SelectTrigger aria-label="Filter by assignee" className="w-40">
-                <SelectValue placeholder="Assigned" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All assignees</SelectItem>
-                <SelectItem value="mine">Assigned to me</SelectItem>
-                <SelectItem value="unassigned">Unassigned</SelectItem>
-              </SelectContent>
-            </Select>
-            {(search || activeQuickFilter !== "all") && (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            )}
           </PhoneFilters>
         </div>
-        <div className="flex flex-wrap gap-1">
-          {(["all", "open", "mine", "urgent", "unassigned", "resolved"] as QuickFilter[]).map((f) => (
+        <div role="group" aria-label="Which tickets" className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:mx-0 md:flex-wrap md:px-0">
+          {views.map((v) => (
             <button
-              key={f}
-              onClick={() => applyQuickFilter(f)}
+              key={v.value}
+              type="button"
+              aria-pressed={view === v.value}
+              onClick={() => { setPage(1); setView(v.value); }}
               className={cn(
-                "inline-flex min-h-11 items-center px-3 py-1.5 rounded-md text-xs font-medium capitalize border transition-colors md:min-h-0",
-                activeQuickFilter === f ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-secondary/50"
+                "inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm transition-colors md:min-h-9",
+                view === v.value ? "border-primary bg-primary/10 font-medium text-primary" : "border-border bg-card hover:bg-secondary/50"
               )}
             >
-              {f}
+              {v.label}
+              {v.count !== undefined && <span className={view === v.value ? "" : "text-muted-foreground"}>{v.count.toLocaleString("en-IN")}</span>}
             </button>
           ))}
         </div>
@@ -535,59 +483,65 @@ export default function PlatformSupport() {
       ) : tickets.length === 0 ? (
         <EmptyState
           icon={LifeBuoy}
-          title="You're all caught up."
-          description="No support requests require attention."
-          action={
-            <Button size="sm" onClick={() => setCreateOpen(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              New ticket
-            </Button>
-          }
+          title={filtered ? "No tickets match" : "No tickets yet"}
+          description={filtered ? undefined : "Requests from the help pages and the contact form appear here."}
+          action={filtered ? <Button size="sm" variant="outline" onClick={clearFilters}>Show all tickets</Button> : undefined}
         />
       ) : (
         <div className="bg-card border border-border rounded-xl overflow-hidden overflow-x-auto">
-          <StackTable className="w-full">
-            <thead className="bg-secondary/50">
-              <tr>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Priority</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Assignee</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Updated</th>
-                <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-border">
-              {tickets.map((t) => (
-                <tr key={t.id} className="hover:bg-secondary/30 transition-colors">
-                  <td className="p-3">
-                    <div className="flex items-center gap-2">
-                      <p className="text-sm font-medium">{t.subject}</p>
-                      {t.kind === "demo_request" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Demo</span>}
-                      {t.kind === "event_report" && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-destructive">Report</span>}
-                      {t.kind === "expo_claim" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Claim</span>}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      #{t.id.slice(0, 8)} · {t.companyName ? `${t.companyName} · ${t.requesterName ?? t.requesterEmail ?? "Unknown requester"}` : t.requesterName ?? t.requesterEmail ?? "Unknown requester"}
-                    </p>
-                  </td>
-                  <td className="p-3 text-sm text-muted-foreground">{t.organizer?.name ?? "—"}</td>
-                  <td className={cn("p-3 text-sm font-medium capitalize", PRIORITY_TONE[t.priority])}>{t.priority}</td>
-                  <td className="p-3 text-sm text-muted-foreground">{t.assignedToUser?.fullName ?? t.assignedToUser?.email ?? "Unassigned"}</td>
-                  <td className="p-3">
-                    <StatusBadge status={t.status} />
-                  </td>
-                  <td className="p-3 text-sm text-muted-foreground">{relativeTime(t.lastActivityAt)}</td>
-                  <td className="p-3">
-                    <Button size="sm" variant="outline" onClick={() => setSelectedId(t.id)}>
-                      View <ArrowRight className="w-3 h-3 ml-1" />
-                    </Button>
-                  </td>
+          {phone ? (
+            <PhoneList label="Support tickets" items={tickets.map((t) => ({
+              key: t.id,
+              onOpen: () => setSelectedId(t.id),
+              title: t.subject,
+              aside: <StatusBadge status={t.status} />,
+              about: t.companyName ?? t.requesterName ?? t.requesterEmail ?? "Unknown requester",
+              facts: [t.kind !== "support" && KIND_LABEL[t.kind], (t.priority === "high" || t.priority === "urgent") && `${t.priority === "urgent" ? "Urgent" : "High"} priority`, t.assignedToUser ? t.assignedToUser.fullName ?? t.assignedToUser.email : "Unassigned", relativeTime(t.lastActivityAt)],
+            }))} />
+          ) : (
+            <StackTable className="w-full">
+              <thead className="bg-secondary/50">
+                <tr>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Ticket</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Organizer</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Priority</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Assignee</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Status</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Updated</th>
+                  <th className="text-left p-3 text-xs font-medium text-muted-foreground">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </StackTable>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {tickets.map((t) => (
+                  <tr key={t.id} className="hover:bg-secondary/30 transition-colors">
+                    <td className="p-3">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-medium">{t.subject}</p>
+                        {t.kind === "demo_request" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Demo</span>}
+                        {t.kind === "event_report" && <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-destructive">Report</span>}
+                        {t.kind === "expo_claim" && <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold uppercase tracking-wide text-primary">Claim</span>}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        #{t.id.slice(0, 8)} · {t.companyName ? `${t.companyName} · ${t.requesterName ?? t.requesterEmail ?? "Unknown requester"}` : t.requesterName ?? t.requesterEmail ?? "Unknown requester"}
+                      </p>
+                    </td>
+                    <td className="p-3 text-sm text-muted-foreground">{t.organizer?.name ?? "—"}</td>
+                    <td className={cn("p-3 text-sm font-medium capitalize", PRIORITY_TONE[t.priority])}>{t.priority}</td>
+                    <td className="p-3 text-sm text-muted-foreground">{t.assignedToUser?.fullName ?? t.assignedToUser?.email ?? "Unassigned"}</td>
+                    <td className="p-3">
+                      <StatusBadge status={t.status} />
+                    </td>
+                    <td className="p-3 text-sm text-muted-foreground">{relativeTime(t.lastActivityAt)}</td>
+                    <td className="p-3">
+                      <Button size="sm" variant="outline" onClick={() => setSelectedId(t.id)}>
+                        View <ArrowRight className="w-3 h-3 ml-1" />
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </StackTable>
+          )}
         </div>
       )}
 

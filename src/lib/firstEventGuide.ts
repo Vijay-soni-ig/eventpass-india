@@ -64,7 +64,7 @@ export function getFirstEventGuide({ firstEvent, hasPublished, hasVenue, hasPaym
           description: "Needed only for paid tickets and stalls. Connect Razorpay or turn on direct UPI so buyers can check out.",
           done: hasPaymentRoute,
           optional: true,
-          to: "/organizer/settings",
+          to: "/organizer/settings?tab=payments",
           action: hasPaymentRoute ? "Review" : "Set up payments",
         }]),
     {

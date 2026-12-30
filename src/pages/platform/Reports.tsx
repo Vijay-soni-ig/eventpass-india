@@ -1,7 +1,7 @@
 import { StackTable } from "@/components/ui/stack-table";
 import { PageHeader } from "@/components/ui/page-header";
 import { useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { Download, DollarSign, CreditCard, Calendar, Landmark, Store, Users, Repeat, Activity } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -12,6 +12,13 @@ import { ErrorState } from "@/components/ui/error-state";
 import { EmptyState } from "@/components/ui/empty-state";
 import { DateRangeControl, rangeForPreset, type DashboardRange } from "@/components/platform/dashboard/DateRangeControl";
 import { RevenueOverview } from "@/components/platform/dashboard/RevenueOverview";
+import { PlatformActivity } from "@/components/platform/dashboard/PlatformActivity";
+import { ExhibitionPerformance } from "@/components/platform/dashboard/ExhibitionPerformance";
+import { TopExhibitionsTable } from "@/components/platform/dashboard/TopExhibitionsTable";
+import { TopOrganizersTable } from "@/components/platform/dashboard/TopOrganizersTable";
+import { SubscriptionHealth } from "@/components/platform/dashboard/SubscriptionHealth";
+import { RecentActivityFeed } from "@/components/platform/dashboard/RecentActivityFeed";
+import { PersonalizationPerformance } from "@/components/platform/dashboard/PersonalizationPerformance";
 import { formatCurrency } from "@/lib/utils";
 import { toCsv, downloadCsv } from "@/lib/csv";
 import { api, ApiError } from "@/lib/apiClient";
@@ -532,7 +539,7 @@ function SubscriptionsReport({ range }: { range: DashboardRange }) {
     <div className="space-y-4">
       <ReportCard
         title="Subscription Report"
-        description="Latest subscription per organizer, plan distribution and MRR"
+        description="Latest subscription per organizer, plans and monthly income"
         action={
           <ServerExportButton report="subscriptions" range={range} />
         }
@@ -542,7 +549,7 @@ function SubscriptionsReport({ range }: { range: DashboardRange }) {
         <StatCard title="Trial" value={summary?.trialing ?? 0} />
         <StatCard title="Expired" value={summary?.expired ?? 0} />
         <StatCard title="Cancelled" value={summary?.cancelled ?? 0} />
-        <StatCard title="MRR" value={formatCurrency(summary?.mrr ?? 0)} />
+        <StatCard title="Monthly income" value={formatCurrency(summary?.mrr ?? 0)} />
       </div>
       <TrendUnavailableNote />
       <Button asChild variant="outline" size="sm">
@@ -585,13 +592,15 @@ const CATEGORIES = [
   { key: "organizers", label: "Organizers", icon: Landmark, description: "Organizer tenants on the platform" },
   { key: "exhibitors", label: "Exhibitors", icon: Store, description: "Registered exhibitor businesses" },
   { key: "visitors", label: "Visitors", icon: Users, description: "Ticket-buying visitor accounts" },
-  { key: "subscriptions", label: "Subscriptions", icon: Repeat, description: "Plan distribution and MRR" },
+  { key: "subscriptions", label: "Subscriptions", icon: Repeat, description: "Plans and monthly income" },
   { key: "activity", label: "Platform activity", icon: Activity, description: "Audit log events" },
 ] as const;
 
 export default function PlatformReports() {
   const [range, setRange] = useState<DashboardRange>(() => rangeForPreset("30d"));
-  const [tab, setTab] = useState<(typeof CATEGORIES)[number]["key"]>("revenue");
+  const [params, setParams] = useSearchParams();
+  const asked = params.get("tab");
+  const tab = CATEGORIES.find((c) => c.key === asked)?.key ?? "revenue";
 
   const dashboard = usePlatformDashboard({ from: range.from.toISOString(), to: range.to.toISOString(), granularity: range.granularity });
   const summary = usePlatformReportSummary({ from: range.from.toISOString(), to: range.to.toISOString() });
@@ -600,7 +609,7 @@ export default function PlatformReports() {
     <div className="space-y-6">
 
       <PageHeader
-        title="Reports" description="Analyze platform activity, revenue, subscriptions and operations."
+        title="Reports" description="Every number, by subject"
         actions={
           <>
             <DateRangeControl range={range} onChange={setRange} onRefresh={() => { dashboard.refetch(); summary.refetch(); }} isRefreshing={dashboard.isFetching} />
@@ -615,7 +624,7 @@ export default function PlatformReports() {
         <StatCard title="Total Visitors" value={summary.data?.visitors.total ?? "—"} icon={Users} />
       </div>
 
-      <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+      <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
         <TabsList className="flex-wrap h-auto">
           {CATEGORIES.map((c) => (
             <TabsTrigger key={c.key} value={c.key}>
@@ -630,23 +639,30 @@ export default function PlatformReports() {
         <TabsContent value="payments" className="mt-4">
           <PaymentsReport range={range} summary={summary} />
         </TabsContent>
-        <TabsContent value="exhibitions" className="mt-4">
+        <TabsContent value="exhibitions" className="mt-4 space-y-4">
           <ExhibitionsReport range={range} />
+          {dashboard.data && <ExhibitionPerformance breakdown={dashboard.data.exhibitionBreakdown} />}
+          {dashboard.data && <TopExhibitionsTable exhibitions={dashboard.data.topExhibitions} />}
         </TabsContent>
-        <TabsContent value="organizers" className="mt-4">
+        <TabsContent value="organizers" className="mt-4 space-y-4">
           <OrganizersReport range={range} summary={summary} />
+          {dashboard.data && <TopOrganizersTable organizers={dashboard.data.topOrganizers} />}
         </TabsContent>
         <TabsContent value="exhibitors" className="mt-4">
           <ExhibitorsReport range={range} summary={summary} />
         </TabsContent>
-        <TabsContent value="visitors" className="mt-4">
+        <TabsContent value="visitors" className="mt-4 space-y-4">
           <VisitorsReport range={range} summary={summary} />
+          <PersonalizationPerformance from={range.from.toISOString()} to={range.to.toISOString()} />
         </TabsContent>
-        <TabsContent value="subscriptions" className="mt-4">
+        <TabsContent value="subscriptions" className="mt-4 space-y-4">
           <SubscriptionsReport range={range} />
+          {dashboard.data && <SubscriptionHealth summary={dashboard.data.subscriptions} />}
         </TabsContent>
-        <TabsContent value="activity" className="mt-4">
+        <TabsContent value="activity" className="mt-4 space-y-4">
           <PlatformActivityReport range={range} summary={summary} />
+          {dashboard.data && <PlatformActivity data={dashboard.data.activityBreakdown} />}
+          {dashboard.data && <RecentActivityFeed entries={dashboard.data.recentActivity.slice(0, 10)} />}
         </TabsContent>
       </Tabs>
     </div>

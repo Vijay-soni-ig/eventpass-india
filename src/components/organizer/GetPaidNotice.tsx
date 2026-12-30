@@ -30,7 +30,7 @@ export function GetPaidNotice({ show }: { show: boolean }) {
       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning-ink" aria-hidden="true" />
       <p>
         You have paid tickets, but no way to be paid yet, so buyers can't complete checkout.{" "}
-        <Link to="/organizer/settings" className="font-medium text-primary underline-offset-2 hover:underline">Connect Razorpay or turn on direct UPI in Settings</Link>.
+        <Link to="/organizer/settings?tab=payments" className="font-medium text-primary underline-offset-2 hover:underline">Connect Razorpay or turn on direct UPI in Settings</Link>.
       </p>
     </div>
   );
