@@ -58,6 +58,12 @@ test("organizer attention list shows only the caller's own actionable items", as
   assert.ok(bIds.includes("payment-account"), "published events without a connected payment account are flagged");
   assert.equal(bItems.find((item) => item.id === "payment-account")!.severity, "warning");
 
+  // Taking payments on their own UPI also counts as a way to get paid.
+  await prisma.organizerDirectPaymentSettings.create({ data: { organizerId: b.organizerId, enabled: true, upiId: "attention@upi", payeeName: "Attention" } });
+  assert.ok(!(await attention(b.token)).some((item) => item.id === "payment-account"), "direct UPI is a way to get paid");
+  await prisma.organizerDirectPaymentSettings.update({ where: { organizerId: b.organizerId }, data: { enabled: false } });
+  assert.ok((await attention(b.token)).some((item) => item.id === "payment-account"), "a switched-off UPI is not");
+
   // Organizer A must not see anything that belongs to organizer B.
   const aIds = (await attention(a.token)).map((item) => item.id);
   assert.ok(!aIds.includes(`draft-${soonDraft.id}`));

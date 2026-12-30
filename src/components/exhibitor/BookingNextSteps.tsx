@@ -3,6 +3,7 @@ import { ArrowRight, Clock, CreditCard, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Participation } from "@/hooks/exhibitor/useParticipations";
 import { bookingNextActions } from "@/lib/exhibitorBookings";
+import type { ExhibitorKycWorkflowStatus } from "@/lib/exhibitorKyc";
 
 const icons = { payment_pending: CreditCard, stall_reserved: Clock, approved: Store } as const;
 
@@ -10,8 +11,8 @@ const icons = { payment_pending: CreditCard, stall_reserved: Clock, approved: St
  * The exhibitor's bookings that are waiting on them, each linking straight to the step on
  * the bookings page. Renders nothing when there is nothing to do.
  */
-export function BookingNextSteps({ participations }: { participations: Participation[] }) {
-  const { actions, awaitingReview } = bookingNextActions(participations);
+export function BookingNextSteps({ participations, kycStatus }: { participations: Participation[]; kycStatus?: ExhibitorKycWorkflowStatus | null }) {
+  const { actions, awaitingReview } = bookingNextActions(participations, undefined, kycStatus);
   if (actions.length === 0 && awaitingReview === 0) return null;
 
   return (
@@ -19,7 +20,7 @@ export function BookingNextSteps({ participations }: { participations: Participa
       <h2 id="booking-next-steps" className="text-base font-semibold">Next steps</h2>
       {actions.length > 0 ? (
         <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
-          {actions.map(({ participation, title, detail, action }) => {
+          {actions.map(({ participation, title, detail, action, to }) => {
             const Icon = icons[participation.status as keyof typeof icons] ?? Store;
             return (
               <li key={participation.id} className="flex flex-col gap-3 p-3 sm:flex-row sm:items-center">
@@ -33,7 +34,7 @@ export function BookingNextSteps({ participations }: { participations: Participa
                   </div>
                 </div>
                 <Button asChild size="sm" className="h-11 shrink-0 md:h-9">
-                  <Link to="/exhibitor-dashboard/participations" state={{ continueBooking: participation.id }}>
+                  <Link to={to ?? "/exhibitor-dashboard/participations"} state={to ? undefined : { continueBooking: participation.id }}>
                     {action} <ArrowRight className="ml-1 h-3.5 w-3.5" aria-hidden="true" />
                   </Link>
                 </Button>

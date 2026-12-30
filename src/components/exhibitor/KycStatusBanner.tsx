@@ -9,12 +9,14 @@ const DOCUMENTS_PATH = "/exhibitor-dashboard/kyc";
 interface KycStatusBannerProps {
   business: Pick<Business, "kycWorkflowStatus"> | null | undefined;
   className?: string;
+  /** Shown on the KYC page itself, where the button would only lead back here. */
+  onKycPage?: boolean;
 }
 
 // Tells the exhibitor where their KYC stands and what to do next. Renders
 // nothing once verified (or before the business has loaded) so a verified
 // account's dashboard stays quiet.
-export function KycStatusBanner({ business, className }: KycStatusBannerProps) {
+export function KycStatusBanner({ business, className, onKycPage = false }: KycStatusBannerProps) {
   const status = business?.kycWorkflowStatus;
   if (!status || status === "verified") return null;
 
@@ -24,8 +26,8 @@ export function KycStatusBanner({ business, className }: KycStatusBannerProps) {
       tone: "bg-primary/5 border-primary/20",
       iconTone: "text-primary",
       title: "Verify your business",
-      body: "Upload your GST, PAN and other business documents so organizers can trust your profile.",
-      action: "Start KYC",
+      body: "You need this before you can book a stall. Upload your PAN and registration papers; we check them within 24–48 hours.",
+      action: "Verify now",
     },
     submitted: {
       icon: Clock,
@@ -68,9 +70,11 @@ export function KycStatusBanner({ business, className }: KycStatusBannerProps) {
           <p className="text-xs text-muted-foreground">{v.body}</p>
         </div>
       </div>
-      <Button asChild variant="outline" size="sm" className="h-11 md:h-8 text-xs shrink-0">
-        <Link to={DOCUMENTS_PATH}>{v.action}</Link>
-      </Button>
+      {!onKycPage && (
+        <Button asChild variant="outline" size="sm" className="h-11 md:h-8 text-xs shrink-0">
+          <Link to={DOCUMENTS_PATH}>{v.action}</Link>
+        </Button>
+      )}
     </div>
   );
 }

@@ -74,7 +74,8 @@ export default function OrganizerDashboard() {
         actions={
           <>
             {!showGuide && <AskEventLink />}
-            {canCreate && (
+            {/* The guide has its own button for the first event. */}
+            {canCreate && !showGuide && (
           <Button asChild>
             <Link to="/organizer/events/new">
               <Plus className="w-4 h-4 mr-2" />

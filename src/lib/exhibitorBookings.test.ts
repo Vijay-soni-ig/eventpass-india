@@ -34,4 +34,15 @@ describe("bookingNextActions", () => {
     expect(result.actions).toEqual([]);
     expect(result.awaitingReview).toBe(2);
   });
+
+  it("puts the business verification before the stall, and says when it is being checked", () => {
+    const approved = [{ id: "a", status: "approved", exhibition: exhibition("Agri Expo") }] as never[];
+    const toDo = bookingNextActions(approved, now, "pending").actions[0];
+    expect(toDo.to).toBe("/exhibitor-dashboard/kyc");
+    expect(toDo.action).toBe("Verify now");
+    const checking = bookingNextActions(approved, now, "submitted").actions[0];
+    expect(checking.to).toBeUndefined();
+    expect(checking.detail).toContain("24–48 hours");
+    expect(bookingNextActions(approved, now, "verified").actions[0].title).toBe("Choose your stall at Agri Expo");
+  });
 });

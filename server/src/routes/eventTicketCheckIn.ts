@@ -340,8 +340,11 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       start_date: Date | null;
       end_date: Date | null;
       timezone: string;
+      visit_date: Date | null;
     }>>(
       `SELECT t."id", t."event_id", t."event_ticket_order_id", t."status",
+              (SELECT r."visitDate" FROM "event_ticket_reservations" r
+                WHERE r."orderId" = o."id" AND r."eventTicketTypeId" = t."event_ticket_type_id" LIMIT 1) AS "visit_date",
               o."status" AS "order_status", p."status" AS "payment_status",
               e."status" AS "event_status", e."archivedAt" AS "archived_at", t."checked_in_at",
               e."startDate" AS "start_date", e."endDate" AS "end_date", e."timezone" AS "timezone"
@@ -452,6 +455,10 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     }
 
     const now = nowForDay;
+    // The buyer picked one day. On another day the gate still opens, because staff are standing there with the
+    // visitor, but they are told, so letting in a ticket for tomorrow is their decision and not an accident.
+    const visitDay = current.visit_date?.toISOString().slice(0, 10) ?? null;
+    const otherDay = visitDay && visitDay !== localDay(now, current.timezone) ? visitDay : null;
     if (returningVisitor) {
       const earlier = await tx.eventTicketCheckIn.findMany({
         where: { eventTicketId: current.id },
@@ -510,10 +517,11 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
           checkInId: checkIn.id,
           method,
           ...(scanZone ? { zone: scanZone } : {}),
+          ...(otherDay ? { ticketIsForDay: otherDay } : {}),
         },
       },
     });
-    return { kind: "checked_in" as const, ticket: updated, checkIn };
+    return { kind: "checked_in" as const, ticket: updated, checkIn, otherDay };
   }, true);
 
   if (!result) return res.status(403).json({ error: "You are not authorized to scan tickets for this event" });
@@ -557,6 +565,8 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     success: true,
     ticket: result.ticket,
     checkIn: result.checkIn,
+    /** Set when the ticket was bought for a different day than today. */
+    ticketIsForDay: result.otherDay,
   });
 });
 

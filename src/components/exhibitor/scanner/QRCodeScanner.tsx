@@ -3,46 +3,43 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { Html5Qrcode, Html5QrcodeResult } from "html5-qrcode";
 import { Camera, CameraOff, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { createScanGate } from "@/lib/scanRepeat";
 
 interface QRCodeScannerProps {
   onScan: (result: string) => void;
+  /** Whether the camera may run. It stays on between scans: use `busy` while one is being checked. */
   isActive?: boolean;
+  /** The last code is still being checked. The camera keeps running and the next code waits until this is false. */
+  busy?: boolean;
   /** A screen that visitors stand in front of: the camera on their side, and no button to switch it off. */
   desk?: boolean;
 }
 
-export function QRCodeScanner({ onScan, isActive = false, desk = false }: QRCodeScannerProps) {
+export function QRCodeScanner({ onScan, isActive = false, busy = false, desk = false }: QRCodeScannerProps) {
   const [isScanning, setIsScanning] = useState(false);
   const [isStarting, setIsStarting] = useState(false);
   const [hasPermission, setHasPermission] = useState<boolean | null>(null);
   const [error, setError] = useState<string | null>(null);
   const scannerRef = useRef<Html5Qrcode | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const lastScanRef = useRef<string>("");
-  const lastScanTimeRef = useRef<number>(0);
+  const gateRef = useRef(createScanGate());
+  // The camera keeps the callback it was started with, so it reads the newest one from here: after a change of event
+  // the next ticket must go to the event on the screen.
+  const latest = useRef({ onScan, busy });
+  latest.current = { onScan, busy };
   const startInProgressRef = useRef(false);
   const mountedRef = useRef(true);
 
-  const handleScanSuccess = useCallback(
-    (decodedText: string, _result: Html5QrcodeResult) => {
-      // Prevent duplicate scans within 2 seconds
-      const now = Date.now();
-      if (decodedText === lastScanRef.current && now - lastScanTimeRef.current < 2000) {
-        return;
-      }
+  const handleScanSuccess = useCallback((decodedText: string, _result: Html5QrcodeResult) => {
+    const now = Date.now();
+    if (!gateRef.current.isNew(decodedText, now) || latest.current.busy) return;
+    gateRef.current.taken(decodedText, now);
 
-      lastScanRef.current = decodedText;
-      lastScanTimeRef.current = now;
+    // Vibrate on successful scan if available
+    if (navigator.vibrate) navigator.vibrate(100);
 
-      // Vibrate on successful scan if available
-      if (navigator.vibrate) {
-        navigator.vibrate(100);
-      }
-
-      onScan(decodedText);
-    },
-    [onScan]
-  );
+    latest.current.onScan(decodedText);
+  }, []);
 
   const startScanner = useCallback(async () => {
     if (!containerRef.current || startInProgressRef.current || scannerRef.current?.isScanning) return;

@@ -232,7 +232,6 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                         aria-invalid={!!loginForm.formState.errors.password}
                         aria-describedby={loginForm.formState.errors.password ? 'login-password-error' : undefined}
                         type={showPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
                         className="pl-10 pr-10"
                         {...loginForm.register('password')}
                       />
@@ -266,6 +265,29 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
 
               <TabsContent value="signup">
                 <form onSubmit={signupForm.handleSubmit(handleSignup)} className="space-y-4">
+                  <div className="space-y-3">
+                    <Label id="signup-role">I am a</Label>
+                    <RadioGroup
+                      aria-labelledby="signup-role"
+                      value={signupUserType}
+                      onValueChange={(value) => signupForm.setValue('userType', value as SignupForm['userType'])}
+                      className="flex flex-wrap gap-x-4 gap-y-2"
+                    >
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="visitor" id="visitor" />
+                        <Label htmlFor="visitor" className="cursor-pointer">Visitor</Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="exhibitor" id="exhibitor" />
+                        <Label htmlFor="exhibitor" className="cursor-pointer">Exhibitor</Label>
+                      </div>
+                      <div className="flex items-center space-x-2">
+                        <RadioGroupItem value="organizer" id="organizer" />
+                        <Label htmlFor="organizer" className="cursor-pointer">Organizer</Label>
+                      </div>
+                    </RadioGroup>
+                  </div>
+
                   <div className="space-y-2">
                     <Label htmlFor="signup-name">Full name</Label>
                     <div className="relative">
@@ -275,7 +297,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                         aria-invalid={!!signupForm.formState.errors.fullName}
                         aria-describedby={signupForm.formState.errors.fullName ? 'signup-name-error' : undefined}
                         type="text"
-                        placeholder="John Doe"
+                        placeholder="Asha Patel"
                         className="pl-10"
                         {...signupForm.register('fullName')}
                       />
@@ -313,7 +335,6 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                         aria-invalid={!!signupForm.formState.errors.password}
                         aria-describedby={signupForm.formState.errors.password ? 'signup-password-error' : undefined}
                         type={showPassword ? 'text' : 'password'}
-                        placeholder="12+ chars, upper/lower/number/symbol"
                         className="pl-10 pr-10"
                         {...signupForm.register('password')}
                       />
@@ -327,14 +348,14 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                         {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                       </button>
                     </div>
-                    <p className="text-xs text-muted-foreground">Use 12–128 characters with uppercase, lowercase, number, and special character.</p>
+                    <p className="text-xs text-muted-foreground">At least 12 characters, with a capital letter, a small letter, a number and a symbol.</p>
                     {signupForm.formState.errors.password && (
                       <p id="signup-password-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.password.message}</p>
                     )}
                   </div>
 
                   <div className="space-y-2">
-                    <Label htmlFor="signup-confirm-password">Confirm Password</Label>
+                    <Label htmlFor="signup-confirm-password">Confirm password</Label>
                     <div className="relative">
                       <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                       <Input
@@ -342,7 +363,6 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                         aria-invalid={!!signupForm.formState.errors.confirmPassword}
                         aria-describedby={signupForm.formState.errors.confirmPassword ? 'signup-confirm-password-error' : undefined}
                         type={showConfirmPassword ? 'text' : 'password'}
-                        placeholder="••••••••"
                         className="pl-10 pr-10"
                         {...signupForm.register('confirmPassword')}
                       />
@@ -364,7 +384,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                   {signupUserType === 'exhibitor' && (
                     <>
                       <div className="space-y-2">
-                        <Label htmlFor="signup-company">Business Name</Label>
+                        <Label htmlFor="signup-company">Business name</Label>
                         <div className="relative">
                           <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                           <Input
@@ -403,28 +423,6 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                       </div>
                     </>
                   )}
-
-                  <div className="space-y-3">
-                    <Label>I am a</Label>
-                    <RadioGroup
-                      value={signupUserType}
-                      onValueChange={(value) => signupForm.setValue('userType', value as SignupForm['userType'])}
-                      className="flex gap-4"
-                    >
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="visitor" id="visitor" />
-                        <Label htmlFor="visitor" className="cursor-pointer">Visitor</Label>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="exhibitor" id="exhibitor" />
-                        <Label htmlFor="exhibitor" className="cursor-pointer">Exhibitor</Label>
-                      </div>
-                      <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="organizer" id="organizer" />
-                        <Label htmlFor="organizer" className="cursor-pointer">Organizer</Label>
-                      </div>
-                    </RadioGroup>
-                  </div>
 
                   <div className="space-y-2">
                     <div className="flex items-start gap-3">

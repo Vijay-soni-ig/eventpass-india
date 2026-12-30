@@ -734,7 +734,7 @@ export default function PublishedFloorPlan({ floorPlan, exhibitionTitle, onApply
                 <p className="text-sm text-muted-foreground">
                   {canApply === false
                     ? 'Stalls are allocated to approved exhibitors through the application process.'
-                    : 'You already have an application for this exhibition — track its status from My bookings.'}
+                    : 'You already applied here. See where it stands in My bookings.'}
                 </p>
               ) : null
             }

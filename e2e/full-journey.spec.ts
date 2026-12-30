@@ -145,7 +145,7 @@ test.describe("Full journey with new accounts", () => {
     await find.fill(ticket.ticketCode);
     await find.press("Enter");
     await org.getByRole("tabpanel").getByRole("button", { name: /Check in/ }).first().click();
-    await expect(org.getByRole("heading", { name: "Check-in Successful" })).toBeVisible();
+    await expect(org.getByRole("heading", { name: "Checked in", exact: true })).toBeVisible();
     // The counts above the scanner move with the scan.
     await expect(org.getByLabel("Check-in summary")).toContainText("100%");
 

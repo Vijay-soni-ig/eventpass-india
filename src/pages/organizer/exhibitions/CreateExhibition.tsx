@@ -22,7 +22,7 @@ import { DraftNoteLine, DraftReview } from "@/components/organizer/exhibitions/D
 import { applyDraft, notesAfterRemoving, type DraftNote, type ExpoDraft } from "@/lib/brochure";
 
 const STEPS = [
-  { id: 1, title: "Basic Info", icon: Calendar },
+  { id: 1, title: "Basics", icon: Calendar },
   { id: 2, title: "Venue", icon: MapPin },
   { id: 3, title: "Tickets", icon: Ticket },
   { id: 4, title: "Stalls", icon: Store },
@@ -314,7 +314,7 @@ export default function CreateExhibition() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="space-y-2 md:col-span-2">
-                <Label htmlFor="exhibition-name">Exhibition Name *</Label>
+                <Label htmlFor="exhibition-name">Exhibition name *</Label>
                 <Input
                   id="exhibition-name"
                   placeholder="e.g., TechConnect 2026"
@@ -409,7 +409,7 @@ export default function CreateExhibition() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="exhibition-start-date">Start Date *</Label>
+                <Label htmlFor="exhibition-start-date">Start date *</Label>
                 <Input
                   id="exhibition-start-date"
                   type="date"
@@ -422,7 +422,7 @@ export default function CreateExhibition() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="exhibition-end-date">End Date *</Label>
+                <Label htmlFor="exhibition-end-date">End date *</Label>
                 <Input
                   id="exhibition-end-date"
                   type="date"

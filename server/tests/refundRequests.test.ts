@@ -166,6 +166,11 @@ test("a visitor can ask for a refund on their own paid ticket, once, and nobody 
   const otherOrganizer = await newOrganizer("ticket-other");
   const otherList = await (await get(otherOrganizer.token, "/api/organizer/payments/refund-requests")).json() as { requests: unknown[] };
   assert.equal(otherList.requests.length, 0, "tenant isolation");
+  // It waits on the organizer's own dashboard, and only on theirs.
+  const waiting = async (token: string) => ((await (await get(token, "/api/organizer/analytics/attention")).json()) as { items: Array<{ id: string; title: string }> }).items.find((item) => item.id === "refund-requests");
+  assert.match((await waiting(organizer.token))!.title, /^1 refund request waiting/);
+  assert.equal(await waiting(otherOrganizer.token), undefined);
+
   const hijack = await post(otherOrganizer.token, `/api/organizer/payments/refund-requests/${listed.requests[0].id}/decision`, { decision: "APPROVE" });
   assert.equal(hijack.status, 404);
   assert.equal((await post(buyer.token, `/api/organizer/payments/refund-requests/${listed.requests[0].id}/decision`, { decision: "APPROVE" })).status, 403, "the requester can't approve their own request");
@@ -202,6 +207,17 @@ test("approving starts exactly one refund for that ticket, even when two people 
   assert.equal(request.status, "APPROVED");
   assert.equal(request.refundId, refunds[0].id);
   assert.ok(eventId);
+
+  // Until the gateway confirms, the gate refuses the ticket, so the visitor's own screens say so too.
+  assert.equal(refunds[0].status, "PROCESSING");
+  const shown = await (await get(buyer.token, `/api/event-tickets/${buyer.ticket.id}`)).json() as { ticket: { status: string; refundInProgress: boolean } };
+  assert.deepEqual([shown.ticket.status, shown.ticket.refundInProgress], ["ACTIVE", true]);
+  const mineList = await (await get(buyer.token, "/api/event-tickets/mine")).json() as { tickets: Array<{ id: string; refundInProgress: boolean }> };
+  assert.equal(mineList.tickets.find((ticket) => ticket.id === buyer.ticket.id)?.refundInProgress, true);
+
+  // A friend can't be given a ticket whose money is already going back.
+  const friend = await signup("approve-friend");
+  assert.equal((await post(buyer.token, `/api/event-tickets/${buyer.ticket.id}/transfer`, { email: friend.email })).status, 409);
 
   // The visitor is told.
   const intent = await prisma.$queryRaw<Array<{ event_type: string; payload: Record<string, unknown> }>>`

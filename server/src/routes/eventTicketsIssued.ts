@@ -23,6 +23,10 @@ router.use(requireAuth);
 
 const codeNotYet = (opensAt: Date) => ({ error: { code: "ENTRY_CODE_LATER", message: `Your QR code appears on ${entryCodeTimeText(opensAt)}.`, opensAt } });
 
+/** The gate turns a ticket away while its money is being returned, so the holder's screens must not call it valid. */
+const REFUND_IN_PROGRESS = `EXISTS (SELECT 1 FROM "refunds" rf WHERE rf."paymentId" = o."paymentId"
+        AND rf."status" IN ('REQUESTED', 'PROCESSING') AND (rf."eventTicketId" IS NULL OR rf."eventTicketId" = t."id"))`;
+
 /** Every route about one ticket: see lib/unprovenEmail.ts. A ticket that is not theirs is answered by the route itself. */
 router.param("id", (req, res, next, id: string) => {
   const user = req.user!;
@@ -41,6 +45,7 @@ router.get("/mine", async (req, res) => {
       t."attendee_email" AS "attendeeEmail", t."attendee_phone" AS "attendeePhone",
       t."ticket_code" AS "ticketCode", t."seat_label" AS "seatLabel", t."status", t."issued_at" AS "issuedAt",
       t."checked_in_at" AS "checkedInAt", t."cancelled_at" AS "cancelledAt", t."refunded_at" AS "refundedAt",
+      ${REFUND_IN_PROGRESS} AS "refundInProgress",
       e."title" AS "eventTitle", e."startDate" AS "eventStartDate", e."endDate" AS "eventEndDate",
       e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl", e."timezone" AS "timezone",
       tt."name" AS "ticketTypeName", o."quantity" AS "orderQuantity", r."visitDate" AS "visitDate",
@@ -87,6 +92,7 @@ router.get("/:id", async (req, res) => {
       t."attendee_email" AS "attendeeEmail", t."attendee_phone" AS "attendeePhone",
       t."ticket_code" AS "ticketCode", t."seat_label" AS "seatLabel", t."status", t."issued_at" AS "issuedAt",
       t."checked_in_at" AS "checkedInAt", t."cancelled_at" AS "cancelledAt", t."refunded_at" AS "refundedAt",
+      ${REFUND_IN_PROGRESS} AS "refundInProgress",
       e."title" AS "eventTitle", e."description" AS "eventDescription", e."startDate" AS "eventStartDate",
       e."endDate" AS "eventEndDate", e."venue" AS "venue", e."city" AS "city", e."coverImageUrl" AS "coverImageUrl",
       e."timezone" AS "timezone", e."refundPolicy" AS "refundPolicy", e."refundCutoffHours" AS "refundCutoffHours",
@@ -262,6 +268,11 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
     if (ticket.status !== "ACTIVE") return { kind: "not_active" as const };
     const ended = ticket.end_date && new Date(ticket.end_date).getTime() + 86_400_000 < Date.now();
     if (ticket.archived_at || ticket.event_status === "CANCELLED" || ticket.event_status === "COMPLETED" || ended) return { kind: "event_over" as const };
+    // Someone else must not receive a ticket whose money is already going back to the buyer.
+    const refunding = await tx.refund.count({
+      where: { status: { in: ["REQUESTED", "PROCESSING"] }, payment: { eventTicketOrder: { tickets: { some: { id: ticket.id } } } }, OR: [{ eventTicketId: null }, { eventTicketId: ticket.id }] },
+    });
+    if (refunding > 0) return { kind: "refunding" as const };
     if ((await tx.eventTicketTransfer.count({ where: { eventTicketId: ticket.id } })) >= MAX_TICKET_TRANSFERS) return { kind: "limit" as const };
 
     const qr = freshTicketQr(ticket.id);
@@ -279,6 +290,7 @@ router.post("/:id/transfer", profileMutationRateLimit, async (req, res) => {
   if (result.kind === "not_found") return res.status(404).json({ error: "Ticket not found" });
   if (result.kind === "not_active") return res.status(409).json({ error: "Only a ticket that hasn't been used, cancelled or refunded can be given to someone else" });
   if (result.kind === "event_over") return res.status(409).json({ error: "This event is over or cancelled, so its tickets can't be changed" });
+  if (result.kind === "refunding") return res.status(409).json({ error: "This ticket is being refunded, so it can't be given to someone else" });
   if (result.kind === "limit") return res.status(409).json({ error: `This ticket has already been passed on ${MAX_TICKET_TRANSFERS} times and can't be transferred again` });
 
   await logAudit({

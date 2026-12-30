@@ -208,6 +208,14 @@ test("organizer verification resolves a valid pass for its own exhibition only",
   assert.equal(body.pass.businessName, "Verify Test Co");
   assert.ok(await prisma.auditLog.findFirst({ where: { action: "exhibitor.pass_verified", entityId: bookingId } }), "verification is audit-logged");
 
+  // At the entrance the scanner says which event it is for: the right one opens, another one doesn't.
+  const { exhibition } = await prisma.stallBooking.findUniqueOrThrow({ where: { id: bookingId }, select: { exhibition: { select: { eventId: true } } } });
+  if (exhibition.eventId) assert.equal((await get(ctx.organizerToken, `/api/bookings/stalls/pass/${token}?eventId=${exhibition.eventId}`)).status, 200);
+  const wrongEvent = await get(ctx.organizerToken, `/api/bookings/stalls/pass/${token}?eventId=00000000-0000-4000-8000-000000000000`);
+  assert.equal(wrongEvent.status, 409);
+  assert.ok(!(await wrongEvent.text()).includes("Verify Test Co"), "a pass for another event names nobody");
+  assert.ok(await prisma.auditLog.findFirst({ where: { action: "exhibitor.pass_rejected_wrong_event", entityId: bookingId } }), "a refused pass is audit-logged");
+
   // Forged / malformed tokens read as "not found", not as an error that reveals the format.
   assert.equal((await get(ctx.organizerToken, `/api/bookings/stalls/pass/${token.slice(0, -2)}xx`)).status, 404);
   assert.equal((await get(ctx.organizerToken, `/api/bookings/stalls/pass/EXH1.${bookingId}.forged`)).status, 404);

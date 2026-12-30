@@ -59,6 +59,10 @@ const StallFloorPlan = ({ exhibitionTitle, hideTitle = false, stalls: unsortedSt
   if (stalls.length === 0) {
     return null;
   }
+  // The price is the first thing an exhibitor asks, so it doesn't wait for a stall to be pressed.
+  const prices = stalls.filter((s) => s.status === 'available').map((s) => Number(s.price)).filter(Number.isFinite);
+  const cheapest = prices.length > 0 ? Math.min(...prices) : null;
+  const priceLine = cheapest === null ? null : Math.max(...prices) > cheapest ? `Stalls from ${formatPrice(cheapest)}` : `${formatPrice(cheapest)} a stall`;
 
   return (
     <TooltipProvider>
@@ -66,26 +70,28 @@ const StallFloorPlan = ({ exhibitionTitle, hideTitle = false, stalls: unsortedSt
         {/* Header */}
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
           {!hideTitle && <div>
-            <h3 className="text-xl font-semibold text-foreground">Floor Plan</h3>
+            <h3 className="text-xl font-semibold text-foreground">Floor plan</h3>
             {exhibitionTitle && (
               <p className="text-sm text-muted-foreground">{exhibitionTitle}</p>
             )}
           </div>}
 
-          {/* Legend */}
+          {priceLine && <p className="font-medium">{priceLine}</p>}
+
+          {/* Legend. The public list holds free stalls only, so "Sold (0)" would be untrue: a status shows when it occurs. */}
           <div className="flex flex-wrap gap-4">
             <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.available}`}></div>
               <span className="text-sm text-muted-foreground">Available ({availableCount})</span>
             </div>
-            <div className="flex items-center gap-2">
+            {reservedCount > 0 && <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.reserved}`}></div>
               <span className="text-sm text-muted-foreground">Reserved ({reservedCount})</span>
-            </div>
-            <div className="flex items-center gap-2">
+            </div>}
+            {soldCount > 0 && <div className="flex items-center gap-2">
               <div className={`w-4 h-4 rounded border ${STALL_LEGEND_SWATCH.sold}`}></div>
               <span className="text-sm text-muted-foreground">Sold ({soldCount})</span>
-            </div>
+            </div>}
           </div>
         </div>
 
@@ -138,8 +144,7 @@ const StallFloorPlan = ({ exhibitionTitle, hideTitle = false, stalls: unsortedSt
             {onApply ? (
               <>
                 <p className="text-sm text-muted-foreground mt-4">
-                  Stalls aren't purchased directly — apply to exhibit, and once the organizer approves you, you'll
-                  choose your own stall (this one or another available one) before paying.
+                  You pick and pay for a stall after the organizer approves you. This one may be taken by then.
                 </p>
                 <Button className="mt-3 w-full gap-2" onClick={onApply} disabled={applyPending}>
                   <Building2 className="w-4 h-4" />
@@ -150,7 +155,7 @@ const StallFloorPlan = ({ exhibitionTitle, hideTitle = false, stalls: unsortedSt
               <p className="text-sm text-muted-foreground mt-4">
                 {canApply === false
                   ? "Stalls are allocated to approved exhibitors through the application process."
-                  : "You already have an application for this exhibition — track its status from My bookings."}
+                  : "You already applied here. See where it stands in My bookings."}
               </p>
             )}
           </div>

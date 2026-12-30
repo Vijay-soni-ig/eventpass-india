@@ -232,3 +232,22 @@ test("a one-day event refuses a second scan, as before", async () => {
   await moveCheckInsToYesterday(ticket.id);
   assert.equal((await scan(ticket.qrPayload)).status, 409);
 });
+
+test("a ticket bought for another day gets in, and staff are told which day it is for", async () => {
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(-1), endDate: dateOnly(3) } });
+  const today = localDay(new Date(), "Asia/Kolkata");
+  const otherDay = new Date(Date.parse(`${today}T00:00:00.000Z`) + 86_400_000);
+
+  const right = await issueFreeTicket("right-day");
+  await prisma.eventTicketReservation.updateMany({ where: { orderId: right.orderId }, data: { visitDate: new Date(`${today}T00:00:00.000Z`) } });
+  assert.equal((await scan(right.qrPayload)).body.ticketIsForDay, null);
+
+  const early = await issueFreeTicket("other-day");
+  const linked = await prisma.eventTicketReservation.updateMany({ where: { orderId: early.orderId }, data: { visitDate: otherDay } });
+  assert.equal(linked.count, 1);
+  const scanned = await scan(early.qrPayload);
+  assert.equal(scanned.status, 200, JSON.stringify(scanned.body));
+  assert.equal(scanned.body.ticketIsForDay, otherDay.toISOString().slice(0, 10));
+  const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "EVENT_TICKET_CHECKED_IN", entityId: early.id } });
+  assert.equal((audit.metadata as { ticketIsForDay?: string }).ticketIsForDay, otherDay.toISOString().slice(0, 10));
+});

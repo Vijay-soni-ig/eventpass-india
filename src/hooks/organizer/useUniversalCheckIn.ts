@@ -16,6 +16,8 @@ export interface UniversalCheckInResponse {
   success: true;
   ticket: UniversalCheckInTicket;
   checkIn: { id: string; eventTicketId: string; eventId: string; method: string; scannedAt: string };
+  /** The day (YYYY-MM-DD) the ticket was bought for, when that is not today. */
+  ticketIsForDay?: string | null;
 }
 
 /** A scan sends the QR payload; checking someone in by hand sends the ticket id found with the lookup. */

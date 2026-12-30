@@ -20,6 +20,7 @@ describe("sortMyTickets", () => {
         eventTicket({ id: "usedOld", status: "USED", eventStartDate: "2026-11-01T00:00:00.000Z", eventEndDate: "2026-11-02T00:00:00.000Z" }),
         eventTicket({ id: "old", eventStartDate: "2026-11-01T00:00:00.000Z", eventEndDate: "2026-11-02T00:00:00.000Z" }),
         eventTicket({ id: "refunded", status: "REFUNDED" }),
+        eventTicket({ id: "refunding", refundInProgress: true }),
         eventTicket({ id: "cancelled", status: "CANCELLED" }),
       ],
       today,
@@ -28,6 +29,7 @@ describe("sortMyTickets", () => {
     expect(bucket).toEqual({
       used: "upcoming/used",
       usedOld: "past/used",
+      refunding: "cancelled/refunding",
       old: "past/active",
       refunded: "cancelled/refunded",
       cancelled: "cancelled/cancelled",
@@ -65,5 +67,6 @@ describe("ticketShowsQr", () => {
     expect(ticketShowsQr(over)).toBe(false);
     expect(ticketShowsQr({ status: "active", bucket: "upcoming" })).toBe(true);
     expect(ticketShowsQr({ status: "refunded", bucket: "cancelled" })).toBe(false);
+    expect(ticketShowsQr({ status: "refunding", bucket: "cancelled" })).toBe(false);
   });
 });

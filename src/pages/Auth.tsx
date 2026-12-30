@@ -25,7 +25,8 @@ const Auth = () => {
   const postAuthRoute = (authUser: NonNullable<typeof user>) => {
     if (authUser.onboarding?.required && !authUser.onboarding.completed) {
       if (authUser.onboarding.role === "organizer") return "/onboarding";
-      if (authUser.onboarding.role === "exhibitor") return "/exhibitor-dashboard";
+      // An exhibitor who came from an exhibition goes back to it to apply; the setup steps wait on their dashboard.
+      if (authUser.onboarding.role === "exhibitor") return redirectTarget ?? "/exhibitor-dashboard";
     }
     // Platform admins have a dedicated control plane. Do not let a stale or
     // organizer-scoped redirect target send the platform-admin account into
@@ -64,7 +65,7 @@ const Auth = () => {
           <CardHeader className="text-center">
             <h1 className="text-2xl font-display font-bold leading-none tracking-tight text-foreground">Welcome to ExhibitTix</h1>
             <CardDescription className="text-muted-foreground">
-              Log in to book stalls, buy tickets and manage your events.
+              Buy tickets, book stalls and run your own events.
             </CardDescription>
           </CardHeader>
           <CardContent>

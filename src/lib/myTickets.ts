@@ -1,5 +1,5 @@
 /** One ticket row on My tickets. */
-export type MyTicketStatus = "active" | "used" | "pending" | "failed" | "cancelled" | "refunded";
+export type MyTicketStatus = "active" | "refunding" | "used" | "pending" | "failed" | "cancelled" | "refunded";
 export type MyTicketBucket = "upcoming" | "past" | "cancelled";
 
 export interface EventTicketRow {
@@ -20,6 +20,8 @@ export interface EventTicketRow {
   seatLabel?: string | null;
   ticketCode: string;
   status: "ACTIVE" | "CANCELLED" | "REFUNDED" | "USED";
+  /** The refund was approved and the money is on its way; the gate no longer accepts the ticket. */
+  refundInProgress?: boolean;
   attendeeName: string;
   orderQuantity?: number;
   timezone?: string;
@@ -50,6 +52,7 @@ export interface MyTicket {
 /** Badge colour and words for each status (StatusBadge keys). */
 export const MY_TICKET_BADGE: Record<MyTicketStatus, { status: string; label: string }> = {
   active: { status: "active", label: "Valid" },
+  refunding: { status: "pending", label: "Refund on its way" },
   used: { status: "completed", label: "Checked in" },
   pending: { status: "pending", label: "Payment pending" },
   failed: { status: "failed", label: "Payment failed" },
@@ -60,7 +63,7 @@ export const MY_TICKET_BADGE: Record<MyTicketStatus, { status: string; label: st
 const day = (value: string | null) => (value ? value.slice(0, 10) : null);
 
 function bucketFor(status: MyTicketStatus, lastDay: string | null, today: string): MyTicketBucket {
-  if (status === "cancelled" || status === "refunded" || status === "failed") return "cancelled";
+  if (status === "cancelled" || status === "refunding" || status === "refunded" || status === "failed") return "cancelled";
   // Dates are date-only; the event is past once its last day is before today. A checked-in ticket stays upcoming until
   // then: it gets back in on later days of the event, and exhibitors scan it to capture leads.
   if (lastDay && lastDay < today) return "past";
@@ -68,7 +71,7 @@ function bucketFor(status: MyTicketStatus, lastDay: string | null, today: string
 }
 
 export function fromEventTicket(ticket: EventTicketRow, today: string): MyTicket {
-  const status: MyTicketStatus = ticket.status === "ACTIVE" ? "active" : ticket.status === "USED" ? "used" : ticket.status === "REFUNDED" ? "refunded" : "cancelled";
+  const status: MyTicketStatus = ticket.status === "ACTIVE" ? (ticket.refundInProgress ? "refunding" : "active") : ticket.status === "USED" ? "used" : ticket.status === "REFUNDED" ? "refunded" : "cancelled";
   const date = day(ticket.visitDate ?? ticket.eventStartDate);
   const lastDay = day(ticket.visitDate ?? ticket.eventEndDate ?? ticket.eventStartDate);
   return {

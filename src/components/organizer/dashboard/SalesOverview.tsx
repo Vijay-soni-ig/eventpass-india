@@ -30,7 +30,7 @@ export function SalesOverview() {
             <h2 id="sales-overview-heading" className="text-sm font-semibold">{showsMoney ? "Sales" : "Tickets issued"}</h2>
             <p className="mt-1 text-2xl font-semibold tracking-tight">{showsMoney ? formatCurrency(Math.round(total)) : total.toLocaleString("en-IN")}</p>
             <p className="text-xs text-muted-foreground">
-              {showsMoney ? `${tickets.toLocaleString("en-IN")} tickets` : "tickets"} in the last {days} days
+              {showsMoney ? `${tickets.toLocaleString("en-IN")} ticket${tickets === 1 ? "" : "s"}` : total === 1 ? "ticket" : "tickets"} in the last {days} days
             </p>
           </div>
           <div className="flex gap-1 rounded-md bg-muted p-0.5" role="group" aria-label="Period">
@@ -83,7 +83,7 @@ export function SalesOverview() {
                 <li key={event.id}>
                   <div className="flex items-baseline justify-between gap-2 text-sm">
                     <Link to={`/organizer/events/${event.id}`} className="min-w-0 truncate font-medium hover:underline">{event.title}</Link>
-                    <span className="shrink-0 text-xs text-muted-foreground">{showsMoney ? formatCurrency(value) : `${value} tickets`}</span>
+                    <span className="shrink-0 text-xs text-muted-foreground">{showsMoney ? formatCurrency(value) : `${value} ticket${value === 1 ? "" : "s"}`}</span>
                   </div>
                   <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true">
                     <div className="h-full rounded-full bg-primary" style={{ width: `${Math.max(4, (value / topMax) * 100)}%` }} />

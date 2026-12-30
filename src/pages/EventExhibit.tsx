@@ -30,7 +30,7 @@ function dateRange(start: string | null, end: string | null) {
   return `${format(start)} – ${format(end)}`;
 }
 
-const STEPS = ["Apply to exhibit", "The organizer reviews your application", "Pick your stall and pay"];
+const STEPS = ["Apply to exhibit", "Verify your business while the organizer reviews it", "Pick your stall and pay"];
 
 /**
  * Exhibit at an exhibition: the hall map with every stall's status and price, and the application. Kept off the
@@ -66,7 +66,7 @@ export default function EventExhibit() {
   const floorPlans = floorPlansQuery.data ?? [];
   const stalls = floorPlans.length > 0 ? floorPlans.flatMap((plan) => plan.objects.map((object) => object.stall)) : exhibition?.stalls ?? [];
   const eventPath = getPublicEventPath(event.id);
-  const canApply = !data.ended && application.canApply;
+  const canApply = !data.ended && application.canApply && !application.applicationStatus;
   const back = <Link to={eventPath} className="mb-6 inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" aria-hidden="true" />Back to event</Link>;
 
   return <div className="min-h-screen bg-muted/30">
@@ -121,16 +121,16 @@ export default function EventExhibit() {
               <p className="text-sm text-muted-foreground">The organizer hasn't published stalls yet. You can still apply; you'll pick a stall once they're listed.</p>
             ) : floorPlans.length > 0 && view === "map" ? (
               <HallPlans floorPlans={floorPlans} focusStallId={found?.stallId} focusToken={found?.token}>
-                {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={found} hideTitle canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
+                {(plan) => <PublishedFloorPlan floorPlan={plan} focusStall={found} hideTitle canApply={canApply || !!application.applicationStatus} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />}
               </HallPlans>
             ) : (
-              <StallFloorPlan exhibitionId={linkedExhibitionId} hideTitle stalls={exhibition?.stalls ?? []} canApply={canApply} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
+              <StallFloorPlan exhibitionId={linkedExhibitionId} hideTitle stalls={exhibition?.stalls ?? []} canApply={canApply || !!application.applicationStatus} onApply={canApply ? application.apply : undefined} applyPending={application.applying} />
             )}
             </div>
           </section>
 
           <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
-            {canApply || application.applied ? <ExhibitorApplyCard application={application} title="Apply to exhibit" headingLevel="h2" /> : (
+            {canApply || application.applicationStatus ? <ExhibitorApplyCard application={application} title="Apply to exhibit" headingLevel="h2" /> : (
               <div className="rounded-2xl border bg-card p-5">
                 <h2 className="flex items-center gap-2 font-semibold"><Building2 className="h-4 w-4 text-primary" aria-hidden="true" />Exhibit with a business account</h2>
                 <p className="mt-2 text-sm text-muted-foreground">This account can't apply to exhibit. Log in with your exhibitor account to apply.</p>
