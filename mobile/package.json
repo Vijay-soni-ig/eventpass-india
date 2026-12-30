@@ -1,0 +1,25 @@
+{
+  "name": "exhibittix-app",
+  "private": true,
+  "version": "1.0.0",
+  "description": "The Android and iPhone apps: the website, built into an app.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "../node_modules/.bin/tsc -p tsconfig.json",
+    "sync": "cap sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/app": "^9.0.3",
+    "@capacitor/clipboard": "^9.0.3",
+    "@capacitor/core": "^9.2.1",
+    "@capacitor/filesystem": "^9.0.0",
+    "@capacitor/ios": "^9.2.1",
+    "@capacitor/share": "^9.0.3"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.1"
+  }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Check, Copy, Download, ImageIcon, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { tagLink } from "@/lib/trafficSource";
 export default function SocialShareKit({ event, open, onOpenChange: setOpen }: { event: SocialEvent; open: boolean; onOpenChange: (open: boolean) => void }) {
   const [format, setFormat] = useState<PosterFormat>("square");
   const [platform, setPlatform] = useState<SocialPlatform>("instagram");
-  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const origin = siteOrigin();
   const eventUrl = `${origin}/event/${event.id}`;
   const generated = useMemo(() => buildCaption(platform, event, eventUrl), [platform, event, eventUrl]);
   const [caption, setCaption] = useState(generated);

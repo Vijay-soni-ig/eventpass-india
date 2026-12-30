@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Copy, MonitorSmartphone, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,7 +24,7 @@ function AddDeskDialog({ eventId, onClose }: { eventId: string; onClose: () => v
     mutationFn: () => api.post<{ token: string }>(`/api/organizer/badge-desks/${eventId}`, { name: name.trim() }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["badge-desks", eventId] }),
   });
-  const link = add.data ? `${window.location.origin}/badge-desk#${add.data.token}` : "";
+  const link = add.data ? `${siteOrigin()}/badge-desk#${add.data.token}` : "";
   const submit = (event: FormEvent) => { event.preventDefault(); if (name.trim() && !add.isPending) add.mutate(); };
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); } catch { toast.error("Could not copy the link. Select it and copy it yourself."); }

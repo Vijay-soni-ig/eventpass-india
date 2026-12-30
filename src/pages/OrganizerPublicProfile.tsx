@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { useParams, Link } from "react-router-dom";
 import { MapPin, Globe, Mail, Phone, Share2, BadgeCheck, Star, Instagram, Facebook, Linkedin, Twitter, Youtube, Link2, Images } from "lucide-react";
 import { toast } from "sonner";
@@ -106,7 +107,7 @@ const OrganizerPublicProfile = () => {
   const { data: organizer, isLoading } = usePublicOrganizer(slug);
 
   const handleShare = async () => {
-    const url = window.location.href;
+    const url = `${siteOrigin()}/organizers/${slug}`;
     if (navigator.share) {
       try {
         await navigator.share({ title: organizer?.name, url });

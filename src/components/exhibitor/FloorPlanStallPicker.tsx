@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { STALL_LEGEND_SWATCH, STALL_STATUS_CLASSES } from "@/components/floorplan/stallStatusPalette";
 import { Box, LocateFixed, Share2, Store } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -602,7 +603,7 @@ export default function FloorPlanStallPicker({
             where: `Find us at Stall ${myStall.code ?? myStall.id.slice(0, 6)}, ${hallNameOf(floorPlan)}`,
             when: `${event.name} · ${formatDateRange(event.startDate, event.endDate)}`,
           }}
-          link={linkEventId ? `${window.location.origin}${getStallPath(linkEventId, myStall.id)}` : null}
+          link={linkEventId ? `${siteOrigin()}${getStallPath(linkEventId, myStall.id)}` : null}
           qrUrl={linkEventId ? apiUrl(`/api/public/events/${encodeURIComponent(linkEventId)}/qr.png?stall=${encodeURIComponent(myStall.id)}&source=postcard`) : null}
           logoUrl={brand.logoUrl ? resolveAssetUrl(brand.logoUrl) : null}
           accent={brand.primaryColor && /^#[0-9a-f]{6}$/i.test(brand.primaryColor) ? brand.primaryColor : null}

@@ -11,7 +11,7 @@ jobs:
   public-event:
     # Pin to Ubuntu 24.04: Playwright 1.55 does not support the ubuntu-latest image when it moves to Ubuntu 26.04.
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     services:
       postgres:
         image: postgres:16

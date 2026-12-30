@@ -1,3 +1,5 @@
+import { answerOrSaved, forgetPrivateAnswers } from "@/lib/nativeApp";
+
 const API_URL = import.meta.env.VITE_API_URL || "";
 
 /** The full address of something the API serves, for a picture or link that does not go through `api`: on a server the API has its own address. */
@@ -25,6 +27,7 @@ export function setToken(token: string | null) {
   } else {
     localStorage.removeItem(TOKEN_KEY);
     setActiveExhibitorBusinessId(null);
+    forgetPrivateAnswers();
   }
 }
 
@@ -122,7 +125,7 @@ async function requestBlob(path: string): Promise<Blob> {
 
 export const api = {
   download: (path: string) => requestBlob(path),
-  get: <T>(path: string, headers?: Record<string, string>) => request<T>(path, { method: "GET", headers }),
+  get: <T>(path: string, headers?: Record<string, string>) => answerOrSaved(path, () => request<T>(path, { method: "GET", headers })),
   post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
     request<T>(path, {
       method: "POST",

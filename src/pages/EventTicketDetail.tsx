@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { inApp, siteOrigin } from "@/lib/nativeApp";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useParams } from "react-router-dom";
 import { Armchair, ArrowLeft, Calendar, CheckCircle2, ChevronRight, Clock, Download, FileText, Mail, MailCheck, MapPin, Navigation, NotebookPen, QrCode, Video, Wallet } from "lucide-react";
@@ -87,7 +88,7 @@ export default function EventTicketDetail() {
     city: t.city,
     startDate: t.visitDate ?? t.eventStartDate,
     endDate: t.visitDate ?? t.eventEndDate,
-    url: `${window.location.origin}/my-tickets/event/${t.id}`,
+    url: `${siteOrigin()}/my-tickets/event/${t.id}`,
   };
   const isUpcoming = row.bucket === "upcoming";
 
@@ -191,7 +192,7 @@ export default function EventTicketDetail() {
         </div>
         <p className="mt-3 font-mono text-base font-bold tracking-widest">{t.ticketCode}</p>
         {codeOpensAt && <p className="mt-1 text-xs text-muted-foreground">Your ticket is confirmed. The organizer shows the codes close to the event, so nobody can sell a copy.</p>}
-        {isActive && !codeOpensAt && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. Save it before you go in case the venue has no signal.</p>}
+        {isActive && !codeOpensAt && <p className="mt-1 text-xs text-muted-foreground">Show this QR code at the event entrance. {inApp ? "It is saved on this phone, so it also opens without internet." : "Save it before you go in case the venue has no signal."}</p>}
         {t.status === "USED" && showsQr && <p className="mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-success-ink"><CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />Checked in{checkedInAt ? ` at ${checkedInAt}` : ""}. Keep this code: exhibitors scan it, and a ticket for several days gets you back in each day.</p>}
         {t.status === "USED" && !showsQr && <p className="mt-1 text-xs text-muted-foreground">This ticket has been checked in. Welcome in.</p>}
         {(t.status === "CANCELLED" || t.status === "REFUNDED") && <p className="mt-1 text-xs text-muted-foreground">This ticket can no longer be used for entry.</p>}

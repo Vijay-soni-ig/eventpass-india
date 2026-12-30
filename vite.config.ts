@@ -2,6 +2,22 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 
+/**
+ * The Android and iPhone apps are this same website, built with APP_BUILD=1 (npm run build:app): src/lib/nativeApp.ts
+ * is swapped for the app's own, and the parts only a website needs are left out. See mobile/README.md.
+ */
+const appBuild = process.env.APP_BUILD === "1";
+if (appBuild) {
+  for (const name of ["VITE_API_URL", "VITE_SITE_URL"]) {
+    if (!/^https?:\/\/[^/]+$/.test(process.env[name] ?? "")) throw new Error(`${name} must be a web address without a path, such as https://exhibittix.com`);
+  }
+}
+/** No analytics in the app: the store pages then say truthfully that it does not track anyone. */
+const withoutAnalytics = {
+  name: "app-without-analytics",
+  transformIndexHtml: (html: string) => html.replace(/\s*<!-- Google tag[\s\S]*?-->\s*<script src="\/analytics\.js"><\/script>/, ""),
+};
+
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   server: {
@@ -24,8 +40,9 @@ export default defineConfig(() => ({
       },
     },
   },
-  plugins: [react()],
+  plugins: [react(), ...(appBuild ? [withoutAnalytics] : [])],
   build: {
+    ...(appBuild ? { outDir: "mobile/www", emptyOutDir: true } : {}),
     // terser output is a few percent smaller than the default minifier; the total JS budget is tight.
     minify: "terser",
     // A second look finds what the first one uncovered; modules and ES2020 are what every browser we build for reads.
@@ -51,6 +68,8 @@ export default defineConfig(() => ({
   },
   resolve: {
     alias: {
+      // Before "@", which would match it too.
+      ...(appBuild ? { "@/lib/nativeApp": path.resolve(__dirname, "./mobile/web/nativeApp.ts") } : {}),
       "@": path.resolve(__dirname, "./src"),
       // See the file: async functions are native in every browser we build for.
       "regenerator-runtime/runtime": path.resolve(__dirname, "./src/lib/noRegeneratorRuntime.ts"),

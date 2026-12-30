@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { CheckCircle2, XCircle, ShieldCheck, FlaskConical } from "lucide-react";
 import { useVerifyPayment, useMockCompletePayment, type Payment, type PaymentOrder } from "@/hooks/usePayments";
 import { toast } from "sonner";
+import { inApp, payInApp } from "@/lib/nativeApp";
 import { buildRazorpayCheckoutOptions } from "./razorpayCheckoutOptions";
 
 declare global {
@@ -47,6 +48,38 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
     if (!order.publicKey) return setGateway("unavailable");
     setGateway("open");
     let paid = false;
+    const options = buildRazorpayCheckoutOptions({
+      publicKey: order.publicKey,
+      providerOrderId: order.providerOrderId,
+      amount: payment.amount,
+      currency: payment.currency,
+      // Back to where they came from, instead of waiting for a payment window that is gone.
+      onClosed: () => {
+        if (!paid) close.current();
+      },
+      onPaid: async (response) => {
+        paid = true;
+        setGateway("checking");
+        try {
+          const updated = await verifyPayment.mutateAsync({
+            paymentId: payment.id,
+            providerOrderId: response.razorpay_order_id,
+            providerPaymentId: response.razorpay_payment_id,
+            signature: response.razorpay_signature,
+          });
+          setResult(updated.status);
+          onSettled(updated.status);
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Payment verification failed");
+        }
+      },
+    });
+    if (inApp) {
+      // Razorpay's own screen for apps: it opens the UPI apps on the phone, which its web window cannot do in an app.
+      const { handler, modal, ...plain } = options;
+      payInApp(plain).then((response) => void handler(response as unknown as Parameters<typeof handler>[0]), () => modal?.ondismiss());
+      return;
+    }
     // Real gateway path: load Razorpay's checkout script and open the
     // widget. Inert in this environment (no live key configured), but this
     // is the actual integration, not a placeholder.
@@ -54,35 +87,7 @@ export function PaymentGatewayDialog({ open, onClose, payment, order, onSettled 
     script.src = "https://checkout.razorpay.com/v1/checkout.js";
     script.onload = () => {
       if (!window.Razorpay) return setGateway("unavailable");
-      const rzp = new window.Razorpay(
-        buildRazorpayCheckoutOptions({
-          publicKey: order.publicKey,
-          providerOrderId: order.providerOrderId,
-          amount: payment.amount,
-          currency: payment.currency,
-          // Back to where they came from, instead of waiting for a payment window that is gone.
-          onClosed: () => {
-            if (!paid) close.current();
-          },
-          onPaid: async (response) => {
-            paid = true;
-            setGateway("checking");
-            try {
-              const updated = await verifyPayment.mutateAsync({
-                paymentId: payment.id,
-                providerOrderId: response.razorpay_order_id,
-                providerPaymentId: response.razorpay_payment_id,
-                signature: response.razorpay_signature,
-              });
-              setResult(updated.status);
-              onSettled(updated.status);
-            } catch (err) {
-              toast.error(err instanceof Error ? err.message : "Payment verification failed");
-            }
-          },
-        })
-      );
-      rzp.open();
+      new window.Razorpay(options).open();
     };
     script.onerror = () => setGateway("unavailable");
     document.body.appendChild(script);

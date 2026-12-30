@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Check, CheckCircle2, Copy, Gift, MapPin, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
@@ -28,7 +29,7 @@ function nextStep({ day, entered, progress, offers }: MyExpoPass): string {
 
 function InviteFriends({ pass }: { pass: MyExpoPass }) {
   const [copied, setCopied] = useState(false);
-  const url = inviteLink(window.location.origin, pass.event.id, pass.inviteCode);
+  const url = inviteLink(siteOrigin(), pass.event.id, pass.inviteCode);
   const message = `Come to ${pass.event.title} with me. Get your ticket with this link and we both get an extra Expo Pass stamp:`;
   const copy = async () => {
     try {

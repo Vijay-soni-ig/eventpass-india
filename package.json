@@ -9,6 +9,7 @@
     "predev:all": "node scripts/stop-dev.mjs && npm install --no-audit --no-fund && npm --prefix server install --no-audit --no-fund && npm --prefix server run prisma:generate && (cd server && npx prisma migrate deploy || echo 'Skipped database migration - database not reachable.')",
     "dev:all": "concurrently \"npm run dev:server\" \"npm run dev\"",
     "build": "vite build",
+    "build:app": "APP_BUILD=1 vite build",
     "build:dev": "vite build --mode development",
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.app.json --noEmit",

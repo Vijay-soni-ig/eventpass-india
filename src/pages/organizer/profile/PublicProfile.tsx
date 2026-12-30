@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { siteOrigin } from "@/lib/nativeApp";
 import { PageHeader } from "@/components/ui/page-header";
 import { toast } from "sonner";
 import { Globe2, Image as ImageIcon, Link2, Plus, Trash2, Copy, ExternalLink, Lock } from "lucide-react";
@@ -154,7 +155,7 @@ export default function PublicProfile() {
     );
   };
 
-  const publicUrl = organizer.slug ? `${window.location.origin}/organizers/${organizer.slug}` : null;
+  const publicUrl = organizer.slug ? `${siteOrigin()}/organizers/${organizer.slug}` : null;
 
   const copyUrl = async () => {
     if (!publicUrl) return;

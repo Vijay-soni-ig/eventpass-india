@@ -1,0 +1,7 @@
+{
+  "appId": "com.exhibittix.app",
+  "appName": "ExhibitTix",
+  "webDir": "www",
+  "backgroundColor": "#FCFCFD",
+  "zoomEnabled": false
+}

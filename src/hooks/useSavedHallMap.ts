@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { mapAnswers, saveMap, useAnswersFrom, useReceivedAt } from "@/lib/offlineMap";
+import { inApp } from "@/lib/nativeApp";
 import { getPublicEventPath } from "@/lib/publicUrls";
 import type { PublicFloorPlan } from "@/hooks/usePublicExhibitions";
 
@@ -21,7 +22,7 @@ export function useSavedHallMap(eventId: string, exhibitionId: string, floorPlan
 
   useEffect(() => {
     // The development server's files have no lasting names to save.
-    if (!import.meta.env.PROD || receivedAt === null || !("serviceWorker" in navigator)) return;
+    if (inApp || !import.meta.env.PROD || receivedAt === null || !("serviceWorker" in navigator)) return;
     let stopped = false;
     let timer = 0;
     const save = async () => {
@@ -46,5 +47,6 @@ export function useSavedHallMap(eventId: string, exhibitionId: string, floorPlan
     };
   }, [eventId, paths, extraData, pictures, receivedAt, scheduleAt]);
 
-  return { from, saved };
+  // The app keeps every map it shows (mobile/web/savedAnswers.ts), and its own files are on the phone anyway.
+  return { from, saved: saved || (inApp && receivedAt !== null) };
 }

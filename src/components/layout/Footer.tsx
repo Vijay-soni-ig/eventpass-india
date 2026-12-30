@@ -2,16 +2,30 @@ import { Link } from "react-router-dom";
 import { openCookieSettings } from "@/lib/analyticsConsent";
 import { Mail, Phone, MapPin, Building2 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
+import { inApp } from "@/lib/nativeApp";
 import { getListExhibitionHref } from "@/components/layout/profileMenuItems";
 import { telHref, useSiteContact } from "@/hooks/useSiteContact";
 import { CurrencyPicker } from "@/components/ui/currency-picker";
 import { publishedGuides } from "@/lib/guides";
 import { STATUS_PAGE_URL } from "@/lib/statusPage";
 
+/** In the app the tabs and the menu lead everywhere; only the pages a store and the law ask for are listed. */
+function AppFooter() {
+  const links = [["/help", "Help"], ["/contact", "Contact"], ["/terms", "Terms"], ["/privacy", "Privacy"], ["/refund-policy", "Refunds"], ["/grievance", "Grievance"]];
+  return (
+    <footer className="border-t border-border px-4 py-4 print:hidden">
+      <ul className="flex flex-wrap justify-center gap-x-5 text-sm">
+        {links.map(([to, label]) => <li key={to}><Link to={to} className="inline-flex min-h-11 items-center text-muted-foreground">{label}</Link></li>)}
+      </ul>
+    </footer>
+  );
+}
+
 const Footer = () => {
   const { user } = useAuth();
   const listExhibitionHref = getListExhibitionHref(user);
   const contact = useSiteContact();
+  if (inApp) return <AppFooter />;
   return (
     <footer className="bg-brand-navy text-white">
       <div className="container mx-auto px-4 py-10 md:py-16">
