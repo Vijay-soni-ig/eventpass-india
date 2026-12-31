@@ -1,0 +1,27 @@
+# The test site's gateway when it shares a server with the live site (docker-compose.behind-live.yml). The live gateway
+# in front does https and says who the visitor is; {client_ip} hands on the visitor's own address and nothing else,
+# because the API counts exactly one gateway (login limits work per address).
+{
+	auto_https off
+	servers {
+		trusted_proxies static private_ranges
+	}
+}
+
+http://{$STAGING_FRONTEND_HOST} {
+	# A test copy must not show up in search results next to the real site.
+	header X-Robots-Tag "noindex, nofollow"
+	encode zstd gzip
+	reverse_proxy frontend:80 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}
+
+http://{$STAGING_API_HOST} {
+	# A test copy must not show up in search results next to the real site.
+	header X-Robots-Tag "noindex, nofollow"
+	encode zstd gzip
+	reverse_proxy api:4000 {
+		header_up X-Forwarded-For {client_ip}
+	}
+}

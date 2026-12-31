@@ -1,0 +1,15 @@
+# Stand-ins for the website and the API: they answer with their own name and the request headers they received.
+services:
+  frontend:
+    build: !reset null
+    image: traefik/whoami:v1.11.0
+    command: ["--name", "${STUB}-website"]
+    depends_on: !reset []
+  api:
+    build: !reset null
+    image: traefik/whoami:v1.11.0
+    command: ["--name", "${STUB}-api", "--port", "4000"]
+    healthcheck: !reset null
+    depends_on: !reset []
+  caddy:
+    depends_on: !reset []

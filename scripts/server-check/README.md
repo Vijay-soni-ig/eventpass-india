@@ -10,6 +10,8 @@ Runs on every pull request (`.github/workflows/server-start.yml`), once for the 
 | `compose.extra.yml` | Adds a storage bucket, and cuts the way to the email service |
 | `started-server.spec.ts` | In a browser: pages, security rules, payment window, camera, uploads, virus scan |
 | `../../e2e/full-journey.spec.ts` | The whole journey: organizer, visitor, exhibitor, door |
+| `both-sites.sh`, `compose.stub.yml` | The live site and the test site on one server: every address reaches the right site, and neither reaches the other's containers |
+| `live-settings.sh` | `scripts/live/settings.sh` fills in the settings, refuses test keys, keeps what is there and prints no secret |
 | `check.sh` | Without a browser: HTTPS, headers, sitemap, previews, worker, first Super Admin, backup and restore, restart |
 
 Not covered, because it needs real accounts or a real server: DNS and public certificates, Razorpay, email that arrives,

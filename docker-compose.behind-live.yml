@@ -1,0 +1,17 @@
+# Test site, on a server that also runs the live site. Second file after docker-compose.staging.yml: the live gateway
+# owns ports 80 and 443, and this site's gateway is reachable only from it. See docker-compose.with-test-site.yml.
+services:
+  caddy:
+    ports: !reset []
+    volumes:
+      - ./Caddyfile.staging-behind-live:/etc/caddy/Caddyfile:ro
+    networks:
+      default: {}
+      gateways:
+        aliases:
+          - test-site-gateway
+
+networks:
+  gateways:
+    name: exhibittix-gateways
+    external: true

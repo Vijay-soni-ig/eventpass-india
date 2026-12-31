@@ -13,3 +13,6 @@ www.{$FRONTEND_HOST} {
 	encode zstd gzip
 	reverse_proxy api:4000
 }
+
+# Other sites on the same server, for example the test site (docker-compose.with-test-site.yml). Normally there are none.
+import /etc/caddy/sites/*.caddy

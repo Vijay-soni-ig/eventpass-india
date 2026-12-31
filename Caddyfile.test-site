@@ -1,0 +1,5 @@
+# Added to the live gateway by docker-compose.with-test-site.yml: it owns ports 80 and 443 and the certificates, and
+# passes requests for the test site to the test site's own gateway.
+{$TEST_FRONTEND_HOST}, {$TEST_API_HOST} {
+	reverse_proxy test-site-gateway:80
+}
