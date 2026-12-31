@@ -89,7 +89,18 @@ export async function reconcilePayments(params: {
         payment.status === "refunded" ? "REFUNDED" :
         null;
 
-      if (expectedOrderStatus && eventOrder.status !== expectedOrderStatus) {
+      if (payment.status === "paid" && eventOrder.status === "FAILED") {
+        const refundStarted = payment.refunds.some((refund) => refund.status !== "FAILED");
+        findings.push({
+          code: "PAID_NO_TICKET_REFUND_OWED",
+          severity: "CRITICAL",
+          paymentId,
+          orderId: eventOrder.id,
+          message: refundStarted
+            ? "The buyer paid but no ticket was issued, and a refund is on its way."
+            : "The buyer paid but no ticket was issued. The automatic refund did not go through: refund this payment to the buyer.",
+        });
+      } else if (expectedOrderStatus && eventOrder.status !== expectedOrderStatus) {
         findings.push({
           code: "EVENT_TICKET_ORDER_PAYMENT_STATUS_MISMATCH",
           severity: "CRITICAL",

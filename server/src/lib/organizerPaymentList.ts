@@ -52,7 +52,7 @@ function paymentsSource(organizerIds: string[]) {
            COALESCE(lines.label, o.quantity || ' tickets') || CASE p.provider WHEN 'organizer_direct' THEN ' · paid to your UPI' WHEN 'organizer_counter' THEN ' · paid at your counter' ELSE '' END AS what,
            COALESCE(p.amount, o."totalAmount")::numeric AS amount,
            COALESCE(p."refundedAmount", 0)::numeric AS "refundedAmount",
-           COALESCE(p.status::text, lower(o.status::text)) AS status,
+           CASE WHEN p.status::text = 'paid' AND o.status::text = 'FAILED' THEN 'refund_due' ELSE COALESCE(p.status::text, lower(o.status::text)) END AS status,
            o."createdAt" AS "createdAt",
            -- A free order's payment carries an internal free_<id> marker, not a provider reference: show the order's short number.
            CASE WHEN left(p."providerPaymentId", 5) = 'free_' OR p.provider = 'organizer_counter' THEN upper(left(o.id, 8))
@@ -175,6 +175,7 @@ export async function listPayments(db: Queryable, filters: PaymentFilters, optio
 const TYPE_LABEL: Record<OrganizerPaymentRow["type"], string> = { order: "Ticket order", stall: "Stall" };
 const STATUS_LABEL: Record<string, string> = {
   paid: "Paid",
+  refund_due: "Refund due",
   partially_refunded: "Part refunded",
   refunded: "Refunded",
   created: "Not paid",
