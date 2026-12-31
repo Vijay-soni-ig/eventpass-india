@@ -1,6 +1,10 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
 import { markExhibitorKycVerified } from "./helpers/kyc";
 
+/** Nobody gets in before the first day, so an event whose tickets are scanned starts today. */
+const firstDay = new Date().toISOString().slice(0, 10);
+const lastDay = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
 const ORGANIZER_EMAIL = `e2e-critical-organizer-${Date.now()}@example.com`;
 const PASSWORD = "DevPassword123!";
 const EXHIBITOR_EMAIL = `e2e-critical-exhibitor-${Date.now()}@example.com`;
@@ -42,8 +46,8 @@ test.describe("P0 critical business lifecycle", () => {
         visibility: "public",
         venue: "E2E Critical Venue",
         city: "Ahmedabad",
-        startDate: "2027-06-01",
-        endDate: "2027-06-02",
+        startDate: firstDay,
+        endDate: lastDay,
         ticketTypes: [],
         stalls: [],
       },
@@ -161,7 +165,7 @@ test.describe("P0 critical business lifecycle", () => {
         attendeeName: "E2E Critical Visitor",
         attendeeEmail: VISITOR_EMAIL,
         quantity: 1,
-        visitDate: "2027-06-01",
+        visitDate: firstDay,
       },
     });
     expect(reservationResponse.status(), `ticket reservation failed: ${await reservationResponse.text()}`).toBe(201);
@@ -299,8 +303,8 @@ test("an old /book/ link lands on the one Event ticket checkout and stays within
       visibility: "public",
       venue: "Mobile Booking Venue",
       city: "Ahmedabad",
-      startDate: "2027-06-01",
-      endDate: "2027-06-02",
+      startDate: firstDay,
+      endDate: lastDay,
       ticketTypes: [],
       stalls: [],
     },

@@ -65,7 +65,7 @@ export const sellEventTickets: Guide = {
     {
       question: "What stops one ticket being used by two people?",
       answer:
-        "On ExhibitTix, a ticket for a one-day event can be checked in once. A second scan is refused and recorded. For an event that runs several days, a ticket can be used once per day. If you limit tickets to entry zones, it can be used once per zone each day.",
+        "On ExhibitTix, a ticket for a one-day event can be checked in once. A second scan is refused and recorded. If the visitor chose a day when buying, the ticket is good for one day in total. At other events that run several days, it can be used once per day. If you limit tickets to entry zones, it can be used once per zone each day.",
     },
   ],
   related: [

@@ -288,6 +288,9 @@ router.get("/summary", async (req, res) => {
   return res.json({ event: result.event, counts: result.counts, recentScans: result.recentScans });
 });
 
+/** "2027-01-02" as "2 January 2027". */
+const dayText = (day: string) => new Date(`${day}T00:00:00.000Z`).toLocaleDateString("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+
 router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
   const parsed = checkInSchema.safeParse(req.body ?? {});
   if (!parsed.success) {
@@ -370,7 +373,7 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     }
     // A ticket for an event that runs several days, or one with several zones, is USED after its first entry
     // (refunds, lead capture and reports all read USED as "attended"), but it may come back: once per day, and
-    // once per zone each day.
+    // once per zone each day. A ticket bought for one chosen day does not come back on a second day (see below).
     const multiDay = isMultiDayEvent(current.start_date, current.end_date);
     const nowForDay = new Date();
     // An event without an end date ends on the day it starts.
@@ -455,10 +458,24 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
     }
 
     const now = nowForDay;
-    // The buyer picked one day. On another day the gate still opens, because staff are standing there with the
-    // visitor, but they are told, so letting in a ticket for tomorrow is their decision and not an accident.
+    const today = localDay(now, current.timezone);
+    const firstDay = current.start_date?.toISOString().slice(0, 10) ?? null;
+    if (firstDay && today < firstDay) {
+      await tx.auditLog.create({
+        data: {
+          actorUserId: req.user!.id,
+          action: "EVENT_TICKET_CHECKIN_REJECTED_TOO_EARLY",
+          entityType: "EventTicket",
+          entityId: current.id,
+          metadata: { eventId: current.event_id, firstDay, method },
+        },
+      });
+      return { kind: "too_early" as const, firstDay };
+    }
+    // The buyer picked one day. On another day of the event the gate still opens, because staff are standing there with
+    // the visitor, and they are told. The ticket is good for one day in total: the first day it is used is its day.
     const visitDay = current.visit_date?.toISOString().slice(0, 10) ?? null;
-    const otherDay = visitDay && visitDay !== localDay(now, current.timezone) ? visitDay : null;
+    const otherDay = visitDay && visitDay !== today ? visitDay : null;
     if (returningVisitor) {
       const earlier = await tx.eventTicketCheckIn.findMany({
         where: { eventTicketId: current.id },
@@ -466,7 +483,19 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
         take: 30,
         select: { scannedAt: true, zone: true },
       });
-      const today = localDay(now, current.timezone);
+      const usedOn = visitDay && earlier.length > 0 ? localDay(earlier[earlier.length - 1].scannedAt, current.timezone) : null;
+      if (usedOn && usedOn !== today) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: req.user!.id,
+            action: "EVENT_TICKET_DUPLICATE_CHECKIN_REJECTED",
+            entityType: "EventTicket",
+            entityId: current.id,
+            metadata: { eventId: current.event_id, status: current.status, method, usedOn },
+          },
+        });
+        return { kind: "used_other_day" as const, usedOn, last: earlier[0] };
+      }
       const seenToday = earlier.find((row) => localDay(row.scannedAt, current.timezone) === today && (row.zone ?? null) === scanZone);
       if (seenToday) {
         await tx.auditLog.create({
@@ -549,6 +578,17 @@ router.post("/", eventTicketCheckInRateLimit, async (req, res) => {
       status: "USED",
       lastCheckIn: result.last,
     });
+  }
+  if (result.kind === "used_other_day") {
+    return res.status(409).json({
+      error: `This ticket is good for one day and was already used on ${dayText(result.usedOn)}`,
+      code: "USED_ON_OTHER_DAY",
+      status: "USED",
+      lastCheckIn: result.last,
+    });
+  }
+  if (result.kind === "too_early") {
+    return res.status(409).json({ error: `Entry opens on ${dayText(result.firstDay)}. The ticket is not used up.`, code: "EVENT_NOT_STARTED" });
   }
   if (result.kind === "payment_invalid") {
     return res.status(409).json({ error: "This ticket is not backed by a paid order" });

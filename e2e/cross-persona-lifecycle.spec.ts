@@ -1,6 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 
+/** Nobody gets in before the first day, so an event whose tickets are scanned starts today. */
+const firstDay = new Date().toISOString().slice(0, 10);
+const lastDay = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+
 const PASSWORD = "DevPassword123!";
 const ORGANIZER_EMAIL = "org1.owner@eventpass.test";
 
@@ -29,8 +33,8 @@ test.describe("Cross-persona exhibition lifecycle", () => {
         title,
         status: "DRAFT",
         visibility: "private",
-        startDate: "2027-06-01",
-        endDate: "2027-06-02",
+        startDate: firstDay,
+        endDate: lastDay,
         venue: "ExhibitTix E2E Convention Centre",
         city: "Ahmedabad",
         modules: ["TICKETING", "CHECK_IN", "ANALYTICS", "EXHIBITORS", "LEADS"],

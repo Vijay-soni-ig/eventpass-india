@@ -201,7 +201,7 @@ async function main() {
     const checkoutTicketTypeId = "a9310000-0000-4000-8000-000000000003";
     const checkoutStartDate = new Date();
     checkoutStartDate.setUTCHours(0, 0, 0, 0);
-    checkoutStartDate.setUTCDate(checkoutStartDate.getUTCDate() + 7);
+    // It starts today: the test also scans the ticket, and nobody gets in before the first day.
     const checkoutEndDate = new Date(checkoutStartDate);
     checkoutEndDate.setUTCDate(checkoutEndDate.getUTCDate() + 1);
 

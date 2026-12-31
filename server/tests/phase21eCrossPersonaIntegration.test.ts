@@ -1,4 +1,5 @@
 import { test, before, after } from "node:test";
+import { openDoors } from "./helpers/phase21bFixtures";
 import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
@@ -83,6 +84,7 @@ test("exhibition ticket orders: stock, organizer visitors, door check-in, dashbo
   assert.ok(seen.includes(orderA.tickets[0].id) && seen.includes(orderB.tickets[0].id), "organizer visitor list must show both ticket holders");
 
   // Door check-in by the organizer.
+  await openDoors(orderA.eventId);
   await prisma.eventModuleEnablement.upsert({
     where: { eventId_moduleType: { eventId: orderA.eventId, moduleType: "CHECK_IN" } },
     update: { enabled: true },

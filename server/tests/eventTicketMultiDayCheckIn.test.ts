@@ -251,3 +251,30 @@ test("a ticket bought for another day gets in, and staff are told which day it i
   const audit = await prisma.auditLog.findFirstOrThrow({ where: { action: "EVENT_TICKET_CHECKED_IN", entityId: early.id } });
   assert.equal((audit.metadata as { ticketIsForDay?: string }).ticketIsForDay, otherDay.toISOString().slice(0, 10));
 });
+
+test("a ticket bought for one day is good for one day in total, whichever day it is used", async () => {
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(-1), endDate: dateOnly(3) } });
+  for (const [label, day] of [["own-day", dateOnly(-1)], ["later-day", dateOnly(2)]] as const) {
+    const ticket = await issueFreeTicket(label);
+    await prisma.eventTicketReservation.updateMany({ where: { orderId: ticket.orderId }, data: { visitDate: day } });
+    assert.equal((await scan(ticket.qrPayload)).status, 200);
+    await moveCheckInsToYesterday(ticket.id);
+    const nextDay = await scan(ticket.qrPayload);
+    assert.equal(nextDay.status, 409, JSON.stringify(nextDay.body));
+    assert.equal(nextDay.body.code, "USED_ON_OTHER_DAY");
+    assert.match(String(nextDay.body.error), /good for one day/i);
+    assert.equal(await prisma.eventTicketCheckIn.count({ where: { eventTicketId: ticket.id } }), 1);
+  }
+});
+
+test("nobody gets in before the event's first day, and the ticket stays unused", async () => {
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(1), endDate: dateOnly(3) } });
+  const ticket = await issueFreeTicket("too-early");
+  const early = await scan(ticket.qrPayload);
+  assert.equal(early.status, 409, JSON.stringify(early.body));
+  assert.equal(early.body.code, "EVENT_NOT_STARTED");
+  assert.equal((await prisma.eventTicket.findUniqueOrThrow({ where: { id: ticket.id } })).status, "ACTIVE");
+
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(0) } });
+  assert.equal((await scan(ticket.qrPayload)).status, 200);
+});
