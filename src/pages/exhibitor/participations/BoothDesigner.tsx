@@ -262,7 +262,7 @@ function Choice<T extends string>({ label, name, value, onChange, options }: { l
     <RadioGroup value={value} onValueChange={(next) => onChange(next as T)} aria-label={label} className="flex flex-wrap gap-x-6 gap-y-1">
       {options.map(([option, text]) => (
         <div key={option} className="flex min-h-11 items-center gap-3 md:min-h-8">
-          <RadioGroupItem value={option} id={`${name}-${option}`} />
+          <RadioGroupItem value={option} id={`${name}-${option}`} aria-label={text} />
           <Label htmlFor={`${name}-${option}`}>{text}</Label>
         </div>
       ))}

@@ -54,7 +54,7 @@ export default function PaymentHistory() {
       />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild>
-          <Link to="/exhibitor-dashboard/participations">
+          <Link to="/exhibitor-dashboard/participations" aria-label="Back to My bookings">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>

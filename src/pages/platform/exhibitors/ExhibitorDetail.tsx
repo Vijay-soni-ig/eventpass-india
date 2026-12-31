@@ -214,7 +214,7 @@ export default function PlatformExhibitorDetail() {
       <PlatformBreadcrumb page={exhibitor.companyName ?? "Exhibitor"} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild className="shrink-0">
-          <Link to="/platform/exhibitors">
+          <Link to="/platform/exhibitors" aria-label="Back to exhibitors">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>

@@ -46,7 +46,7 @@ const Footer = ({ className }: { className?: string }) => {
 
           {/* Quick Links */}
           <div>
-            <h3 className="font-display font-semibold mb-1 md:mb-4">For visitors</h3>
+            <h2 className="font-display font-semibold mb-1 md:mb-4">For visitors</h2>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/events" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Browse events</Link></li>
               <li><Link to="/expo-calendar" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Expo calendar</Link></li>
@@ -57,7 +57,7 @@ const Footer = ({ className }: { className?: string }) => {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold mb-1 md:mb-4">For organizers</h3>
+            <h2 className="font-display font-semibold mb-1 md:mb-4">For organizers</h2>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/organizers" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">What you get</Link></li>
               <li><Link to="/pricing" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Pricing</Link></li>
@@ -73,7 +73,7 @@ const Footer = ({ className }: { className?: string }) => {
           </div>
 
           <div>
-            <h3 className="font-display font-semibold mb-1 md:mb-4">For exhibitors</h3>
+            <h2 className="font-display font-semibold mb-1 md:mb-4">For exhibitors</h2>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/events" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Find events to join</Link></li>
               <li><Link to="/exhibitor-directory" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Exhibitor directory</Link></li>
@@ -86,7 +86,7 @@ const Footer = ({ className }: { className?: string }) => {
 
           {/* Support */}
           <div>
-            <h3 className="font-display font-semibold mb-1 md:mb-4">Support</h3>
+            <h2 className="font-display font-semibold mb-1 md:mb-4">Support</h2>
             <ul className="space-y-0 md:space-y-3">
               <li><Link to="/help" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Help center</Link></li>
               <li><Link to="/contact" className="inline-block py-2.5 text-white/60 hover:text-white transition-colors duration-fast ease-standard text-sm md:py-0">Contact us</Link></li>

@@ -26,12 +26,12 @@ const CardHeader = React.forwardRef<HTMLDivElement, React.HTMLAttributes<HTMLDiv
 CardHeader.displayName = "CardHeader";
 
 type CardTitleProps = React.HTMLAttributes<HTMLHeadingElement> & {
-  /** Heading level. Defaults to h3; use h2 for top-level page sections so heading order stays valid. */
+  /** Heading level. Defaults to h2 so a card title directly under the page h1 keeps heading order valid; pass h3 when the card sits inside an h2 section. */
   as?: "h1" | "h2" | "h3" | "h4";
 };
 
 const CardTitle = React.forwardRef<HTMLHeadingElement, CardTitleProps>(
-  ({ className, as: Heading = "h3", ...props }, ref) => (
+  ({ className, as: Heading = "h2", ...props }, ref) => (
     <Heading ref={ref} className={cn("text-xl font-display leading-none tracking-tight", className)} {...props} />
   )
 );

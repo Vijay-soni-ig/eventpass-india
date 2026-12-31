@@ -44,7 +44,7 @@ const ResetPassword = () => {
           {!token ? (
             <>
               <CardHeader className="text-center">
-                <CardTitle className="font-display text-2xl">Reset link not valid</CardTitle>
+                <CardTitle as="h1" className="font-display text-2xl">Reset link not valid</CardTitle>
                 <CardDescription>This link is missing its reset code. Please request a new one.</CardDescription>
               </CardHeader>
               <CardContent>
@@ -54,7 +54,7 @@ const ResetPassword = () => {
           ) : (
             <>
               <CardHeader className="text-center">
-                <CardTitle className="font-display text-2xl">{isNew ? "Set a password" : "Choose a new password"}</CardTitle>
+                <CardTitle as="h1" className="font-display text-2xl">{isNew ? "Set a password" : "Choose a new password"}</CardTitle>
                 <CardDescription>{isNew ? "Then sign in with this email address to see your tickets." : "You'll be signed out of all devices once it's changed."}</CardDescription>
               </CardHeader>
               <CardContent>

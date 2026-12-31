@@ -40,7 +40,7 @@ export function LoginRequired({ children, action }: LoginRequiredProps) {
   return (
     <div className="min-h-screen bg-background">
       <Header />
-      <main className="min-h-[calc(100dvh-10rem)]" />
+      <main className="min-h-[calc(100dvh-10rem)]"><h1 className="sr-only">Log in to {action}</h1></main>
       <Footer />
       <Dialog open onOpenChange={(open) => { if (!open) navigate(id ? `/event/${id}` : '/events'); }}>
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">

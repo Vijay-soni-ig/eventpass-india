@@ -386,6 +386,7 @@ export default function OrganizerRegistrations() {
   if (!events.length) return (
     <div className="space-y-6">
       <SectionTabs group="attendees" />
+      <PageHeader title="Registrations" description="Approve, add and manage the people registering for your events." />
       <EmptyState icon={UserRoundCheck} title="No events take registrations yet" description="To collect sign-ups, open an event, go to its settings and turn on Registration." action={<Button asChild><Link to="/organizer/events">Go to events</Link></Button>} />
     </div>
   );

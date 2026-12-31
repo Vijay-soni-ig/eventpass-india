@@ -40,7 +40,7 @@ const ForgotPassword = () => {
                 <div className="mx-auto mb-2 flex h-12 w-12 items-center justify-center rounded-full bg-primary/10">
                   <MailCheck className="h-6 w-6 text-primary" aria-hidden="true" />
                 </div>
-                <CardTitle className="font-display text-2xl">Check your email</CardTitle>
+                <CardTitle as="h1" className="font-display text-2xl">Check your email</CardTitle>
                 <CardDescription>
                   If an account exists for <span className="font-medium text-foreground">{sentTo}</span>, we've sent a link to reset your password. It expires in 1 hour.
                 </CardDescription>
@@ -54,7 +54,7 @@ const ForgotPassword = () => {
           ) : (
             <>
               <CardHeader className="text-center">
-                <CardTitle className="font-display text-2xl">Forgot your password?</CardTitle>
+                <CardTitle as="h1" className="font-display text-2xl">Forgot your password?</CardTitle>
                 <CardDescription>Enter your account email and we'll send you a link to reset it.</CardDescription>
               </CardHeader>
               <CardContent>

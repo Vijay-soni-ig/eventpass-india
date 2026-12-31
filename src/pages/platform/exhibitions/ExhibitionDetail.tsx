@@ -203,8 +203,8 @@ function EditTicketDialog({
             </div>
           </div>
           <div className="flex items-center justify-between">
-            <Label className="text-xs">Visible to buyers</Label>
-            <Switch checked={form.visible} onCheckedChange={(v) => setForm({ ...form, visible: v })} />
+            <Label htmlFor="exhibition-visible" className="text-xs">Visible to buyers</Label>
+            <Switch id="exhibition-visible" checked={form.visible} onCheckedChange={(v) => setForm({ ...form, visible: v })} />
           </div>
         </div>
         <DialogFooter>
@@ -259,7 +259,7 @@ export default function PlatformExhibitionDetail() {
       <PlatformBreadcrumb page={exhibition.name} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild className="shrink-0">
-          <Link to="/platform/exhibitions">
+          <Link to="/platform/exhibitions" aria-label="Back to exhibitions">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>
