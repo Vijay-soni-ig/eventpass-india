@@ -90,3 +90,24 @@ jobs:
           path: test-results/
           if-no-files-found: ignore
           retention-days: 7
+
+  # The live site and the test site next to each other on one server (docs/ops/HOSTINGER_VPS_SETUP.md, section 12).
+  both-sites:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Start both gateways and check who answers
+        run: bash scripts/server-check/both-sites.sh
+
+      - name: The live settings script
+        run: bash scripts/server-check/live-settings.sh

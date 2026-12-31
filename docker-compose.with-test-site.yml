@@ -1,0 +1,20 @@
+# Live site, on a server that also runs the test site. Third file after docker-compose.production.yml and
+# docker-compose.vps.yml. The live gateway then also answers for the test site's addresses.
+# Only the two gateways meet on the shared network. Both sites have containers called "api" and "postgres", so nothing
+# else may ever join it: the live site could reach the test database, or the other way round.
+# Guide: docs/ops/HOSTINGER_VPS_SETUP.md, "Live site and test site on one server".
+services:
+  caddy:
+    environment:
+      TEST_FRONTEND_HOST: ${TEST_FRONTEND_HOST:?TEST_FRONTEND_HOST is required, for example test.exhibittix.com}
+      TEST_API_HOST: ${TEST_API_HOST:?TEST_API_HOST is required, for example test-api.exhibittix.com}
+    volumes:
+      - ./Caddyfile.test-site:/etc/caddy/sites/test-site.caddy:ro
+    networks:
+      - default
+      - gateways
+
+networks:
+  gateways:
+    name: exhibittix-gateways
+    external: true

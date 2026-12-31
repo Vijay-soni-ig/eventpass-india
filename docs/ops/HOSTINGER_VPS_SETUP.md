@@ -144,3 +144,27 @@ Continue with `LAUNCH_DEPLOYMENT_CHECKLIST.md`: sections 3 (email test), 6 (rest
 - One server means a short outage when it reboots or you update.
 - The database lives on the same server as the app. If you later want automatic point-in-time recovery, move to a managed Postgres and change only `DATABASE_URL`.
 - Not yet run on a real VPS with the real domain, storage, Razorpay and email. The rest is checked on GitHub (`scripts/server-check/README.md`).
+
+## 12. Live site and test site on one server
+
+Both sites can run on one KVM 2. They live in two folders with two databases and two storage buckets:
+
+| | Folder | Settings | Command |
+|---|---|---|---|
+| Test | `/opt/exhibittix` | `.env.staging` | `docker compose --env-file .env.staging -f docker-compose.staging.yml -f docker-compose.behind-live.yml --profile database --profile notifications ...` |
+| Live | `/opt/exhibittix-live` | `.env` | `bash scripts/live/compose.sh ...` |
+
+The live gateway owns ports 80 and 443 and hands requests for the test addresses to the test site's gateway. Only the two gateways share a network. **Never** start the live files from the test folder: both would be one Docker project and the live start would replace the test site's containers.
+
+1. Memory: two virus scanners and a build need room. `fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab`
+2. Live folder: `git clone https://github.com/Vijay-soni-ig/eventpass-india.git /opt/exhibittix-live && cd /opt/exhibittix-live`
+3. Settings: `bash scripts/live/settings.sh`. It makes up the internal secrets, asks for the outside keys without showing them, and refuses test keys and the test site's bucket.
+4. The test addresses, so that the live gateway answers for them: `printf 'TEST_FRONTEND_HOST=test.exhibittix.com\nTEST_API_HOST=test-api.exhibittix.com\n' >> .env`
+5. Build first, while the test site still runs: `bash scripts/live/compose.sh build`
+6. DNS: add `api` now. Change `@` and `www` only when the real site may replace the "opening soon" page.
+7. Switch over: `docker network create exhibittix-gateways`, start the test site again in its folder with the command above plus `up -d`, then in the live folder `bash scripts/live/compose.sh up -d`. The test site is away for about a minute, until the live gateway has its certificates.
+8. Backup: `bash scripts/live/backup.sh`, then every night by cron.
+
+Back to only the test site: `bash scripts/live/compose.sh down` in the live folder (data stays), then start the test site with `-f docker-compose.staging.yml` alone.
+
+`scripts/server-check/both-sites.sh` tries this on every change. It has not run on the real server yet.
