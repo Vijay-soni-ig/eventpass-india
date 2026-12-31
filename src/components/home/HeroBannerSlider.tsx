@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { trackBannerClick } from "@/lib/bannerClicks";
 import { Link } from "react-router-dom";
-import { ChevronLeft, ChevronRight, Pause, Play } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, MapPin, Pause, Play } from "lucide-react";
+import { eventDayLabel } from "@/lib/homePage";
+import { formatPlace } from "@/lib/place";
 import { cn, resolveAssetUrl } from "@/lib/utils";
 import { getPublicEventPath } from "@/lib/publicUrls";
 
@@ -11,6 +13,10 @@ export interface HeroSlide {
   /** What the picture shows, for people who cannot see it. Also the link's accessible name. */
   alt: string;
   eventId?: string;
+  /** What the banner sells, read from the event itself. Without it (the plain brand picture) the banner invites to browse. */
+  event?: { title: string; startDate: string | null; venue: string | null; city: string | null; price: string | null };
+  /** Why it is here, in words the page can stand behind ("Featured this week"). A paid one always says "Sponsored" instead. */
+  tag?: string;
   /** Paid placement: shown with a small "Sponsored" tag so it is never mistaken for an editorial pick. */
   sponsored?: boolean;
   /** Used when there is no event to open (the plain brand picture). */
@@ -30,11 +36,14 @@ function prefersReducedMotion(): boolean {
   return typeof window !== "undefined" && typeof window.matchMedia === "function" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** One colour per slide, so moving on looks like moving on. White text meets AA on all of them. */
+const PANELS = ["from-tile-2 to-tile-1", "from-tile-6 to-tile-3", "from-tile-4 to-tile-2", "from-tile-6 to-tile-5"] as const;
+
 /**
- * The homepage banner: pictures only (no search box, no overlaid text). The current picture sits centred with the
- * next and previous ones peeking in at the sides, so it is clear there is more to see. Each picture opens the event it
- * promotes. It advances by itself, pauses on hover, focus or when the visitor pauses it, never moves for people who
- * prefer reduced motion, and works with arrows, dots, a swipe and the keyboard.
+ * The homepage banner. Each slide sells one event: its name, day, place and price on a colour panel with one button, and
+ * its picture beside it (above it on a phone). The words come from the event, never from the picture. It advances by
+ * itself, pauses on hover, focus or when the visitor pauses it, never moves for people who prefer reduced motion, and
+ * works with arrows, dots, a swipe and the keyboard.
  */
 export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSliderProps) {
   const [index, setIndex] = useState(0);
@@ -140,27 +149,11 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
       <div
         ref={track}
         onScroll={onScroll}
-        className={cn(
-          "flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth [scrollbar-width:none] sm:gap-4 [&::-webkit-scrollbar]:hidden motion-reduce:scroll-auto",
-          // The side space is for the neighbours peeking in; a single picture lines up with the page instead.
-          count > 1 ? "px-[6%] sm:px-[10%] lg:px-[14%]" : "container mx-auto px-4",
-        )}
+        className="container mx-auto flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden motion-reduce:scroll-auto"
       >
         {slides.map((slide, i) => {
           const to = slide.eventId ? getPublicEventPath(slide.eventId) : slide.href;
-          const picture = (
-            <img
-              src={resolveAssetUrl(slide.imageUrl)}
-              alt={slide.alt}
-              className="h-full w-full object-cover"
-              // Only the first picture is needed to paint the page; the rest load as the visitor gets to them.
-              loading={i === 0 ? "eager" : "lazy"}
-              // React 18 only passes this attribute through in lower case.
-              {...(i === 0 ? ({ fetchpriority: "high" } as Record<string, string>) : {})}
-              decoding="async"
-              draggable={false}
-            />
-          );
+          const place = slide.event ? formatPlace(slide.event.venue, slide.event.city) : "";
           return (
             <div
               key={slide.id}
@@ -171,24 +164,48 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
               aria-roledescription="slide"
               aria-label={`${i + 1} of ${count}`}
               aria-hidden={i !== index}
-              className={cn(
-                "relative aspect-[16/9] w-full shrink-0 snap-center overflow-hidden rounded-2xl bg-muted shadow-md transition-opacity duration-base ease-standard motion-reduce:transition-none sm:aspect-[16/6]",
-                // The neighbours are dimmed so the current picture leads.
-                i === index ? "opacity-100" : "opacity-60",
-              )}
+              className={cn("relative flex w-full shrink-0 snap-center flex-col overflow-hidden rounded-3xl bg-gradient-to-br text-on-brand md:block md:h-96 lg:h-[26rem]", PANELS[i % PANELS.length])}
             >
-              {to ? (
-                <Link to={to} tabIndex={i === index ? 0 : -1} onClick={slide.bannerId ? () => trackBannerClick(slide.bannerId!) : undefined} className="block h-full w-full focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-4 focus-visible:outline-primary">
-                  {picture}
-                </Link>
-              ) : (
-                picture
-              )}
-              {slide.sponsored && (
-                <span data-sponsored-label className="pointer-events-none absolute left-2 top-2 rounded-md bg-foreground/70 px-2 py-0.5 text-xs font-medium text-background">
-                  Sponsored
-                </span>
-              )}
+              <img
+                src={resolveAssetUrl(slide.imageUrl)}
+                alt={slide.alt}
+                className="h-44 w-full object-cover [clip-path:ellipse(95%_100%_at_50%_0)] sm:h-56 md:absolute md:inset-y-0 md:right-0 md:h-full md:w-3/5 md:[clip-path:ellipse(88%_120%_at_90%_45%)]"
+                // Only the first picture is needed to paint the page; the rest load as the visitor gets to them.
+                loading={i === 0 ? "eager" : "lazy"}
+                // React 18 only passes this attribute through in lower case.
+                {...(i === 0 ? ({ fetchpriority: "high" } as Record<string, string>) : {})}
+                decoding="async"
+                draggable={false}
+              />
+              <div className="relative flex flex-1 flex-col items-start px-5 pb-6 pt-4 md:h-full md:w-1/2 md:justify-center md:p-12 lg:w-[47%]">
+                {slide.sponsored ? (
+                  <span data-sponsored-label className="rounded-full border border-on-brand/40 bg-on-brand/15 px-3 py-1 text-sm font-medium">Sponsored</span>
+                ) : slide.tag ? (
+                  <span className="rounded-full border border-on-brand/40 bg-on-brand/15 px-3 py-1 text-sm font-medium">{slide.tag}</span>
+                ) : null}
+                <p className="mt-3 line-clamp-3 font-display text-2xl font-semibold leading-tight sm:text-3xl lg:text-4xl">{slide.event?.title ?? "Find something great to do"}</p>
+                {slide.event && (
+                  <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1.5 text-sm font-medium sm:text-base">
+                    <span className="inline-flex items-center gap-2"><CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />{eventDayLabel(slide.event.startDate, true)}</span>
+                    {place && <span className="inline-flex items-center gap-2"><MapPin className="h-4 w-4 shrink-0" aria-hidden="true" />{place}</span>}
+                  </p>
+                )}
+                {to && (
+                  <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2 md:mt-7">
+                    <Link
+                      to={to}
+                      tabIndex={i === index ? 0 : -1}
+                      onClick={slide.bannerId ? () => trackBannerClick(slide.bannerId!) : undefined}
+                      // The whole slide is the target; the button shows where to tap.
+                      className="inline-flex h-12 items-center rounded-xl bg-on-brand px-6 font-semibold text-brand-navy transition-transform duration-fast ease-standard after:absolute after:inset-0 hover:scale-[1.03] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-brand motion-reduce:transform-none md:after:-right-full"
+                    >
+                      {slide.event ? (slide.event.price === "Sold out" ? "See the event" : slide.event.price ? "Book now" : "See the event") : "Browse all events"}
+                      {slide.event && <span className="sr-only">: {slide.event.title}</span>}
+                    </Link>
+                    {slide.event?.price && <span className="font-semibold sm:text-lg">{slide.event.price}</span>}
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}
@@ -196,10 +213,10 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
 
       {count > 1 && (
         <>
-          <button type="button" aria-label="Previous banner" onClick={() => go(index - 1)} className={cn(arrow, "left-3 lg:left-6")}>
+          <button type="button" aria-label="Previous banner" onClick={() => go(index - 1)} className={cn(arrow, "left-1 lg:left-2")}>
             <ChevronLeft className="h-5 w-5" aria-hidden="true" />
           </button>
-          <button type="button" aria-label="Next banner" onClick={() => go(index + 1)} className={cn(arrow, "right-3 lg:right-6")}>
+          <button type="button" aria-label="Next banner" onClick={() => go(index + 1)} className={cn(arrow, "right-1 lg:right-2")}>
             <ChevronRight className="h-5 w-5" aria-hidden="true" />
           </button>
 

@@ -13,6 +13,7 @@ import { runOrganizerDailySummaryTick, runOrganizerStockAlertTick } from "./lib/
 import { runAdminDigestTick } from "./lib/adminDigest";
 import { runWaitlistTick } from "./lib/ticketWaitlist";
 import { runSaleAlertTick } from "./lib/saleAlerts";
+import { runWeeklyEventsTick } from "./lib/weeklyEvents";
 
 async function main(): Promise<void> {
   const { intervalMs } = getNotificationWorkerConfig();
@@ -130,6 +131,13 @@ async function main(): Promise<void> {
           if (told > 0) console.log(JSON.stringify({ event: "sale_alert_notices_queued", workerId, count: told }));
         } catch (error) {
           console.error(JSON.stringify({ event: "sale_alert_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
+        }
+        // "Your weekend plan": Thursdays from 10:00 in India, a few people per tick so ticket emails never wait for it.
+        try {
+          const sent = await runWeeklyEventsTick();
+          if (sent > 0) console.log(JSON.stringify({ event: "weekly_events_sent", workerId, count: sent }));
+        } catch (error) {
+          console.error(JSON.stringify({ event: "weekly_events_tick_failed", workerId, message: error instanceof Error ? error.message : "Unknown error" }));
         }
         const result = await runDispatcherTick(workerId);
         const now = Date.now();

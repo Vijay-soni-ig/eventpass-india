@@ -1,3 +1,4 @@
+import type { TicketSummary } from "@/types/event";
 export type ExhibitionStatus = 'draft' | 'live' | 'paused' | 'completed' | 'cancelled';
 export type Visibility = 'public' | 'private';
 export type StallType = 'premium' | 'standard' | 'basic' | 'corner' | 'island';
@@ -159,6 +160,13 @@ export interface Stall {
   updatedAt: string;
 }
 
+export interface EventCardFacts {
+  tickets: TicketSummary | null;
+  interested: number;
+  /** The event's own public rating, else its organizer's. */
+  rating: { average: number; count: number; of: "event" | "organizer" } | null;
+}
+
 export interface Exhibition {
   id: string;
   eventId: string | null;
@@ -187,6 +195,8 @@ export interface Exhibition {
   terms: string | null;
   createdAt: string;
   updatedAt: string;
+  /** Public event lists only: what a card says besides the name, day and place. All counted by the server. */
+  card?: EventCardFacts;
   ticketTypes?: TicketType[];
   stalls?: Stall[];
   _count?: { stallBookings: number };

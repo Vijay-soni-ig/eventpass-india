@@ -4656,6 +4656,26 @@ model NewsletterSubscriber {
   @@map("newsletter_subscribers")
 }
 
+/// People who asked on the home page for "Your weekend plan": one email a week with events in their city. Kept apart from
+/// the guides list because it is a different promise. Nothing is sent until the address is confirmed from the email.
+model WeeklyEventsSubscriber {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  /// Empty = events anywhere in India.
+  city           String?
+  consentText    String    @map("consent_text")
+  consentAt      DateTime  @default(now()) @map("consent_at")
+  confirmedAt    DateTime? @map("confirmed_at")
+  unsubscribedAt DateTime? @map("unsubscribed_at")
+  /// The Thursday (yyyy-mm-dd, India) last dealt with, so nobody gets the same week twice.
+  lastSentWeek   String?   @map("last_sent_week")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  @@index([confirmedAt, unsubscribedAt, lastSentWeek])
+  @@map("weekly_events_subscribers")
+}
+
 /// One row per reminder already sent for an event ("DAY_BEFORE" or "MORNING"), so the worker
 /// never sends the same reminder twice however many times it ticks.
 /// One attendee's rating of an event they went to, from the link in the after-event email. One per person per

@@ -17,6 +17,8 @@ export interface EmailContent {
   body: string;
   action?: { label: string; url: string };
   event?: EmailEvent | null;
+  /** Several events to choose from (the weekly email); each opens its own page. */
+  events?: Array<EmailEvent & { url: string; price: string | null }>;
   /** A one-time code, shown large so it is easy to type over. */
   code?: string;
   /** The small line at the bottom that says why this email came. */
@@ -84,6 +86,7 @@ const LABEL_BY_PATH: Array<[RegExp, string]> = [
   [/^\/events/, "Browse events"],
   [/^\/organizers\//, "View the organizer"],
   [/^\/help/, "Read the guide"],
+  [/^\/weekend-plan\/confirm/, "Yes, send me the plan"],
 ];
 
 export function actionLabel(actionUrl: string, eventType?: string): string {
@@ -161,6 +164,10 @@ export function renderEmailHtml(content: EmailContent): string {
 <table role="presentation" cellpadding="0" cellspacing="0" border="0">${event.when ? row("When", event.when) : ""}${event.where ? row("Where", event.where) : ""}</table>
 </td></tr></table>`
     : "";
+  const eventList = (content.events ?? []).map((item) => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 12px"><tr><td style="background:${GROUND};border-left:4px solid ${BLUE};border-radius:8px;padding:14px 18px">
+<p style="margin:0 0 4px;${FONT};font-size:16px;line-height:23px;font-weight:600"><a href="${escapeHtml(item.url)}" style="color:${BLUE}">${escapeHtml(item.title)}</a></p>
+<p style="margin:0;${FONT};font-size:14px;line-height:21px;color:${INK}">${escapeHtml([item.when, item.where, item.price].filter(Boolean).join(" · "))}</p>
+</td></tr></table>`).join("");
   const codeBox = code
     ? `<p style="margin:4px 0 20px;padding:16px;background:${GROUND};border-radius:8px;text-align:center;${FONT};font-size:32px;line-height:40px;font-weight:700;letter-spacing:8px;color:${INK}">${escapeHtml(code)}</p>`
     : "";
@@ -177,7 +184,7 @@ export function renderEmailHtml(content: EmailContent): string {
 <tr><td style="background:${NAVY};border-radius:12px 12px 0 0;padding:20px 28px"><img src="${escapeHtml(siteAddress())}/brand/email-logo.png" width="144" height="32" alt="ExhibitTix" style="display:block;border:0;${FONT};font-size:22px;line-height:32px;font-weight:700;color:#ffffff"></td></tr>
 <tr><td style="background:#ffffff;border:1px solid ${LINE};border-top:0;border-radius:0 0 12px 12px;padding:28px">
 <h1 style="margin:0 0 14px;${FONT};font-size:23px;line-height:31px;font-weight:700;color:${NAVY}">${escapeHtml(title)}</h1>
-${codeBox}${paragraphs(body)}${eventCard}${button}
+${codeBox}${paragraphs(body)}${eventCard}${eventList}${button}
 </td></tr>
 <tr><td style="padding:20px 28px;text-align:center;${FONT};font-size:13px;line-height:20px;color:${MUTED}">
 Need help? Write to <a href="mailto:${escapeHtml(supportEmail)}" style="color:${BLUE}">${escapeHtml(supportEmail)}</a><br>
@@ -193,6 +200,7 @@ export function renderEmailText(content: EmailContent): string {
   return [
     body.trim(),
     event ? [event.title, event.when && `When: ${event.when}`, event.where && `Where: ${event.where}`].filter(Boolean).join("\n") : "",
+    ...(content.events ?? []).map((item) => [item.title, [item.when, item.where, item.price].filter(Boolean).join(", "), item.url].filter(Boolean).join("\n")),
     action ? `${action.label}: ${action.url}` : "",
     `Need help? Write to ${supportEmail}`,
     unsubscribeUrl ? `Don't want these emails? Unsubscribe: ${unsubscribeUrl}` : "",

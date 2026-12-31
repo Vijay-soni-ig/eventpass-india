@@ -9,9 +9,6 @@
   "src/components/floorplan/FloorPlanElementShape.tsx": {
     "tiny-text": 1
   },
-  "src/components/layout/Header.tsx": {
-    "color-literal": 1
-  },
   "src/components/notifications/NotificationBell.tsx": {
     "tiny-text": 1
   },

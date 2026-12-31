@@ -293,20 +293,29 @@ router.get("/events/:id/participants", eventPageRateLimit, async (req, res) => {
 // -------- Homepage --------
 
 // The slider: approved (and paid) banners inside their window whose event is still public, in position order. A banner
-// aimed at one city shows only to visitors who picked that city. Images only; the organizer chose the picture and the
-// event it opens. A banner that was paid for is marked sponsored so the page can say so.
+// aimed at one city shows only to visitors who picked that city. The organizer chose the picture and the event; the name,
+// day, place and price beside it are read from the event itself. A banner that was paid for is marked sponsored so the page can say so.
+const BANNER_EVENT_SELECT = {
+  id: true, title: true, startDate: true, endDate: true, venue: true, city: true,
+  exhibition: { select: { id: true } },
+  moduleEnablements: { where: { moduleType: "TICKETING" as const, enabled: true }, select: { id: true } },
+} satisfies Prisma.EventSelect;
 router.get("/home/banners", publicReadRateLimit, async (req, res) => {
   const city = normalizeCity(typeof req.query.city === "string" ? req.query.city : null);
   const rows = await prisma.homepageBanner.findMany({
     where: liveBannerWhere(),
     orderBy: [{ slot: { sort: "asc", nulls: "last" } }, { sortOrder: "asc" }, { startsAt: "asc" }],
     take: 50,
-    select: { id: true, imageUrl: true, altText: true, slot: true, targetCity: true, paidAt: true, event: { select: { id: true, title: true } } },
+    select: { id: true, imageUrl: true, altText: true, slot: true, targetCity: true, paidAt: true, event: { select: BANNER_EVENT_SELECT } },
   });
   const banners = rows.filter((b) => b.targetCity === null || (city !== null && audiencesOverlap(b.targetCity, city))).slice(0, MAX_LIVE_BANNERS);
+  const prices = await getPublicTicketSummaries(banners.filter((b) => b.event.moduleEnablements.length > 0).map((b) => ({ id: b.event.id, exhibitionId: b.event.exhibition?.id ?? null })));
   res.set("Cache-Control", "public, max-age=60");
   res.json({
-    banners: banners.map((b) => ({ id: b.id, imageUrl: b.imageUrl, alt: b.altText || b.event.title, eventId: b.event.id, title: b.event.title, sponsored: b.paidAt !== null })),
+    banners: banners.map((b) => ({
+      id: b.id, imageUrl: b.imageUrl, alt: b.altText || b.event.title, eventId: b.event.id, title: b.event.title, sponsored: b.paidAt !== null,
+      startDate: b.event.startDate, endDate: b.event.endDate, venue: b.event.venue, city: b.event.city, ticketSummary: prices.get(b.event.id) ?? null,
+    })),
   });
 });
 
@@ -952,7 +961,9 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
     ...(category ? { category: { name: { equals: category, mode: "insensitive" as const } } } : {}),
     ...(city ? { city: { equals: city, mode: "insensitive" as const } } : {}),
     ...(validDateTo ? { startDate: { lte: validDateTo } } : {}),
-    ...(validDateFrom ? { endDate: { gte: validDateFrom } } : {}),
+    // An event without an end date is a one-day event.
+    // Under AND, because the search below has its own OR.
+    ...(validDateFrom ? { AND: [{ OR: [{ endDate: { gte: validDateFrom } }, { endDate: null, startDate: { gte: validDateFrom } }] }] } : {}),
     exhibition: {
       status: "live" as const,
       visibility: "public" as const,
@@ -1156,7 +1167,8 @@ router.get("/event-categories", eventPageRateLimit, async (_req, res) => {
   return res.json({ categories: categories.map(({ children, ...category }) => ({ ...category, genres: children })) });
 });
 
-type PublicTicketSummary = { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR" };
+/** `fewLeft`: how many tickets are left, only when every ticket still on sale is inside the organizer's "Filling fast" rule. */
+export type PublicTicketSummary = { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR"; fewLeft?: number };
 
 /**
  * Price and sold-out state for discovery cards, from the same catalogue and inventory rules as
@@ -1184,7 +1196,7 @@ export async function getPublicTicketSummaries(events: Array<{ id: string; exhib
               { OR: [{ saleEndsAt: null }, { saleEndsAt: { gt: now } }] },
             ],
           },
-          select: { id: true, exhibitionId: true, price: true, quantity: true },
+          select: { id: true, exhibitionId: true, price: true, quantity: true, eventTicketType: { select: { lowStockPercent: true } } },
         })
       : [],
     standaloneIds.length
@@ -1197,21 +1209,23 @@ export async function getPublicTicketSummaries(events: Array<{ id: string; exhib
               { OR: [{ saleEndsAt: null }, { saleEndsAt: { gt: now } }] },
             ],
           },
-          select: { id: true, eventId: true, legacyTicketTypeId: true, price: true, capacity: true },
+          select: { id: true, eventId: true, legacyTicketTypeId: true, price: true, capacity: true, lowStockPercent: true },
         })
       : [],
   ]);
 
-  const rows: Array<{ eventId: string; price: number; remaining: number }> = [];
+  const rows: Array<{ eventId: string; price: number; remaining: number; low: boolean }> = [];
+  const isLow = (remaining: number, capacity: number, percent: number) => remaining > 0 && percent > 0 && remaining * 100 <= capacity * percent;
   const eventIdByExhibition = new Map(events.filter((event) => event.exhibitionId).map((event) => [event.exhibitionId as string, event.id]));
   for (const exhibitionId of exhibitionIds) {
     const eventId = eventIdByExhibition.get(exhibitionId)!;
     const stocked = await withRemainingStock(legacyTypes.filter((type) => type.exhibitionId === exhibitionId), eventId);
-    for (const type of stocked) rows.push({ eventId, price: Number(type.price), remaining: type.remaining });
+    for (const type of stocked) rows.push({ eventId, price: Number(type.price), remaining: type.remaining, low: isLow(type.remaining, type.quantity, type.eventTicketType?.lowStockPercent ?? 0) });
   }
   for (const type of eventTypes) {
     const usage = await getTicketInventoryUsage(prisma, { legacyTicketTypeId: type.legacyTicketTypeId, eventTicketTypeId: type.id }, now);
-    rows.push({ eventId: type.eventId, price: Number(type.price), remaining: Math.max(0, type.capacity - usage.totalConsumedQuantity) });
+    const remaining = Math.max(0, type.capacity - usage.totalConsumedQuantity);
+    rows.push({ eventId: type.eventId, price: Number(type.price), remaining, low: isLow(remaining, type.capacity, type.lowStockPercent) });
   }
 
   for (const event of events) {
@@ -1220,7 +1234,8 @@ export async function getPublicTicketSummaries(events: Array<{ id: string; exhib
     const inStock = own.filter((row) => row.remaining > 0);
     const priced = inStock.length > 0 ? inStock : own;
     const prices = priced.map((row) => row.price);
-    result.set(event.id, { minPrice: Math.min(...prices), maxPrice: Math.max(...prices), soldOut: inStock.length === 0, currency: "INR" });
+    const fewLeft = inStock.length > 0 && inStock.every((row) => row.low) ? inStock.reduce((sum, row) => sum + row.remaining, 0) : 0;
+    result.set(event.id, { minPrice: Math.min(...prices), maxPrice: Math.max(...prices), soldOut: inStock.length === 0, currency: "INR", ...(fewLeft > 0 ? { fewLeft } : {}) });
   }
   return result;
 }
@@ -1370,7 +1385,8 @@ router.get("/events", eventListRateLimit, async (req, res) => {
         }
       : {}),
     ...(validDateTo ? { startDate: { lte: validDateTo } } : {}),
-    ...(validDateFrom ? { endDate: { gte: validDateFrom } } : {}),
+    // An event without an end date is a one-day event.
+    ...(validDateFrom ? { OR: [{ endDate: { gte: validDateFrom } }, { endDate: null, startDate: { gte: validDateFrom } }] } : {}),
   });
 
   let where = buildWhere(phraseClauses);

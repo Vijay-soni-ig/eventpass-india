@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
+import type { TicketSummary } from "@/types/event";
 
 export interface HomeBanner {
   id: string;
@@ -9,6 +10,31 @@ export interface HomeBanner {
   title: string;
   /** Paid for by the organizer; the page labels it. */
   sponsored: boolean;
+  startDate?: string | null;
+  endDate?: string | null;
+  venue?: string | null;
+  city?: string | null;
+  ticketSummary?: TicketSummary | null;
+}
+
+export interface HomeTopEvent {
+  id: string; title: string; startDate: string | null; endDate: string | null; venue: string | null; city: string | null;
+  coverImageUrl: string | null; category: { name: string } | null;
+}
+export interface HomeBrand { id: string; name: string; logoUrl: string | null; line: string | null; place: string | null; event: { id: string; title: string } }
+export interface HomeReview {
+  id: string; rating: number; comment: string; name: string | null;
+  event: { id: string; title: string; coverImageUrl: string | null; category: string | null };
+  next: { id: string; startDate: string } | null;
+}
+export interface HomeReviews { average: number; count: number; bars: Array<{ stars: number; percent: number }>; quotes: HomeReview[] }
+/** What GET /api/public/home/sections counts. A section without enough real content comes back empty. */
+export interface HomeSections {
+  categories: Array<{ id: string; name: string; slug: string; count: number }>;
+  days: { city: string | null; items: Array<{ date: string; count: number }> };
+  top: { city: string | null; events: HomeTopEvent[] };
+  brands: HomeBrand[];
+  reviews: HomeReviews | null;
 }
 
 export interface HomeOrganizer {
@@ -41,6 +67,16 @@ export function useHomeBanners(city: string | null = null) {
   return useQuery({
     queryKey: ["public-home-banners", city ?? ""],
     queryFn: () => api.get<{ banners: HomeBanner[] }>(`/api/public/home/banners${city ? `?city=${encodeURIComponent(city)}` : ""}`).then((r) => r.banners),
+    ...HOME_QUERY,
+  });
+}
+
+/** The counted sections of the home page, for the visitor's city where that has enough of its own. */
+export function useHomeSections(city: string | null) {
+  return useQuery({
+    queryKey: ["public-home-sections", city ?? ""],
+    queryFn: () => api.get<HomeSections>(`/api/public/home/sections${city ? `?city=${encodeURIComponent(city)}` : ""}`),
+    placeholderData: (previous) => previous,
     ...HOME_QUERY,
   });
 }

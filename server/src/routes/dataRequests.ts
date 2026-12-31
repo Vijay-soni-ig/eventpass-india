@@ -23,7 +23,7 @@ export const dataRequestsAdminRouter = Router();
 
 dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (req, res) => {
   const userId = req.user!.id;
-  const [user, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets, newsletter, eventFeedback, expoRecord, stallOrders] = await Promise.all([
+  const [user, eventTicketOrders, eventTicketReservations, dataRequests, consents, eventRegistrations, eventTickets, newsletter, eventFeedback, expoRecord, stallOrders, weekendPlan] = await Promise.all([
     prisma.user.findUnique({
       where: { id: userId },
       select: { id: true, email: true, fullName: true, phone: true, userType: true, createdAt: true, termsAcceptedAt: true },
@@ -62,10 +62,14 @@ dataRightsRouter.get("/data-export", requireAuth, dataRequestRateLimit, async (r
     // The photos themselves are in the record's own download; here is when each was added.
     prisma.expoRecordStall.findMany({ where: { userId, removedAt: null }, select: { eventId: true, note: true, createdAt: true, updatedAt: true, business: { select: { companyName: true } }, photos: { select: { createdAt: true } } }, orderBy: { createdAt: "desc" } }),
     prisma.stallOrder.findMany({ where: { userId }, select: { number: true, customerName: true, lines: true, total: true, status: true, createdAt: true, shop: { select: { eventId: true, business: { select: { companyName: true } } } } }, orderBy: { createdAt: "desc" } }),
+    prisma.weeklyEventsSubscriber.findUnique({
+      where: { email: req.user!.email.toLowerCase() },
+      select: { email: true, city: true, consentText: true, consentAt: true, confirmedAt: true, unsubscribedAt: true },
+    }),
   ]);
   await logAudit({ actorUserId: userId, action: "privacy.data_exported", entityType: "User", entityId: userId });
   res.setHeader("Content-Disposition", 'attachment; filename="my-exhibittix-data.json"');
-  res.json({ exportedAt: new Date().toISOString(), user, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents, newsletter, eventFeedback, expoRecord, stallOrders });
+  res.json({ exportedAt: new Date().toISOString(), user, eventTicketOrders, eventTicketReservations, eventRegistrations, eventTickets, dataRequests, consents, newsletter, weekendPlan, eventFeedback, expoRecord, stallOrders });
 });
 
 dataRightsRouter.get("/data-requests", requireAuth, async (req, res) => {
@@ -181,6 +185,7 @@ dataRequestsAdminRouter.post("/data-requests/:id/complete", requireAuth, require
     // Event feedback keeps its star rating (the organizer's average stays right) but loses the written comment.
     await tx.eventFeedback.updateMany({ where: { userId }, data: { comment: null } });
     await tx.newsletterSubscriber.deleteMany({ where: { email: originalEmail.toLowerCase() } });
+    await tx.weeklyEventsSubscriber.deleteMany({ where: { email: originalEmail.toLowerCase() } });
     await revokeAllUserSessions(userId, tx);
     await tx.dataRequest.update({ where: { id: request.id }, data: { status: "COMPLETED", resolvedById: req.user!.id, resolvedAt: new Date() } });
   });

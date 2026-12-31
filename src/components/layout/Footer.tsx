@@ -126,7 +126,7 @@ const Footer = ({ className }: { className?: string }) => {
         {/* Bottom Bar */}
         <div className="border-t border-white/10 mt-4 pt-4 flex flex-col-reverse md:mt-8 md:pt-8 md:flex-row justify-between items-center gap-4">
           <div className="text-center text-sm text-white/65 md:text-left">
-            <p>© 2026 ExhibitTix. All rights reserved.</p>
+            <p>© {new Date().getFullYear()} ExhibitTix. All rights reserved.</p>
           </div>
           <div className="flex flex-wrap items-center justify-center gap-x-4 text-sm md:gap-x-6">
             <Link to="/terms" className="inline-flex min-h-11 items-center text-white/60 hover:text-white transition-colors md:min-h-0">Terms of service</Link>

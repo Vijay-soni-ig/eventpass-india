@@ -62,7 +62,7 @@ test("the city filter lists organizer cities, including ones with no upcoming ev
   await expect(page.getByText("0 upcoming events")).toBeVisible();
 });
 
-test("the homepage Popular organizers row links to the directory", async ({ page }) => {
+test("the homepage row of organizers links to the directory", async ({ page }) => {
   await page.goto("/");
   const link = page.getByRole("link", { name: "See all organizers" });
   // The row only shows when some organizer has events on sale; when it does, it points here.

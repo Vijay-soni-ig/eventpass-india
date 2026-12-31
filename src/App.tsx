@@ -196,6 +196,7 @@ const TermsOfService = lazy(() => import("./pages/TermsOfService"));
 const PrivacyPolicy = lazy(() => import("./pages/PrivacyPolicy"));
 const Grievance = lazy(() => import("./pages/Grievance"));
 const HelpArticlePage = lazy(() => import("./pages/HelpArticle"));
+const WeekendPlan = lazy(() => import("./pages/WeekendPlan"));
 const NewsletterUnsubscribe = lazy(() => import("./pages/NewsletterUnsubscribe"));
 const Changelog = lazy(() => import("./pages/Changelog"));
 const InviteOrganizers = lazy(() => import("./pages/InviteOrganizers"));
@@ -467,6 +468,7 @@ const App = () => (
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/unsubscribe" element={<Unsubscribe />} />
                 <Route path="/feedback/:token" element={<EventFeedbackPage />} />
+                <Route path="/weekend-plan/:action" element={<WeekendPlan />} />
                 <Route path="/newsletter/unsubscribe" element={<NewsletterUnsubscribe />} />
                 <Route path="/about" element={<AboutUs />} />
                 <Route path="/contact" element={<ContactUs />} />
