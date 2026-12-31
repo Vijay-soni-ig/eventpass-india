@@ -1606,7 +1606,15 @@ router.get("/events/:id", eventPageRateLimit, async (req, res) => {
     },
   });
 
-  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (!event) {
+    // A link people already have must say the event was called off, not look as if it never existed.
+    const cancelled = await prisma.event.findFirst({
+      where: { id: req.params.id, status: "CANCELLED", visibility: "public", archivedAt: null, moderationHeldAt: null },
+      select: { title: true },
+    });
+    if (cancelled) return res.status(404).json({ error: "This event was cancelled", code: "EVENT_CANCELLED", title: cancelled.title });
+    return res.status(404).json({ error: "Event not found" });
+  }
   const { kycStatus: organizerKyc, publicProfileEnabled: organizerPagePublic, ...organizerPublicFields } = event.organizer;
   // The page's "View organizer" link and Follow button need a public organizer page; without one both led to a 404.
   const organizerPublic = { ...organizerPublicFields, slug: organizerPagePublic ? organizerPublicFields.slug : null };
