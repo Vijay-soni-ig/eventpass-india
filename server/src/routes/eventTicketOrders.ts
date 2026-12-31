@@ -12,7 +12,7 @@ import { pricingBreakdownToPaymentData, applyPaymentOutcome, FREE_PAYMENT_PROVID
 import { logAudit } from "../lib/audit";
 import { eventTicketOrderRateLimit, eventTicketReservationRateLimit } from "../middleware/rateLimit";
 import { countSeatsOfType, holdSeats, SEAT_ERRORS } from "../lib/eventSeats";
-import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
+import { HoldStockError, RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, heldVisitDate, sameVisitDate, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { randomUUID } from "node:crypto";
 import { DIRECT_PAYMENT_PROVIDER, DIRECT_PAYMENT_CONFIRM_HOURS, DIRECT_PAYMENT_SUBMIT_MINUTES, directCheckoutView, directPaymentNote, directProviderOrderId, directProviderPaymentId, findEnabledDirectSettings, isDirectPayment, utrSchema } from "../lib/directPayments";
 import { PROMO_MESSAGES, PromoCodeError, normalizePromoCode } from "../lib/promoCodes";
@@ -270,11 +270,12 @@ router.post("/", eventTicketOrderRateLimit, async (req, res) => {
         // Revalidate the date under the Event lock. An older reservation may
         // predate the visit-date requirement, or the organizer may have changed
         // the Exhibition schedule after the hold was created.
-        if (!current.visitDate) throw new Error("VISIT_DATE_REQUIRED");
-        const visitDate = current.visitDate.toISOString().slice(0, 10);
+        // A hold without a day is an all-days ticket.
+        if (!current.visitDate && !current.eventTicketType.allDays) throw new Error("VISIT_DATE_REQUIRED");
+        const visitDate = current.visitDate?.toISOString().slice(0, 10);
         const startDate = current.event.startDate?.toISOString().slice(0, 10);
         const endDate = current.event.endDate?.toISOString().slice(0, 10);
-        if ((startDate && visitDate < startDate) || (endDate && visitDate > endDate)) {
+        if (visitDate && ((startDate && visitDate < startDate) || (endDate && visitDate > endDate))) {
           throw new Error("VISIT_DATE_OUT_OF_RANGE");
         }
       }
@@ -373,7 +374,7 @@ function promoMatches(order: { promoCode?: { code: string } | null; groupDiscoun
   return (order.promoCode?.code ?? null) === (requested ? normalizePromoCode(requested) : null);
 }
 
-function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; groupDiscountMinQuantity?: number | null; reservations: Array<{ id?: string; seats?: Array<{ id: string }>; eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null }> }, request: CheckoutRequest) {
+function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; groupDiscountMinQuantity?: number | null; reservations: Array<{ id?: string; seats?: Array<{ id: string }>; eventTicketTypeId: string; quantity: number; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; visitDate: Date | null; eventTicketType: { allDays: boolean } }> }, request: CheckoutRequest) {
   if (order.reservations.length !== request.lines.length) return false;
   if (!promoMatches(order, request.promoCode)) return false;
   return request.lines.every((line) => order.reservations.some((reservation) =>
@@ -383,7 +384,7 @@ function checkoutMatchesRequest(order: { promoCode?: { code: string } | null; gr
     reservation.attendeeName === request.attendeeName &&
     reservation.attendeeEmail === request.attendeeEmail.trim().toLowerCase() &&
     reservation.attendeePhone === (request.attendeePhone?.trim() || null) &&
-    (reservation.visitDate?.toISOString().slice(0, 10) ?? null) === (request.visitDate ?? null)
+    sameVisitDate(reservation, request.visitDate)
   ));
 }
 
@@ -557,7 +558,7 @@ router.post("/checkout", eventTicketReservationRateLimit, eventTicketOrderRateLi
             attendeeEmail: request.attendeeEmail.trim().toLowerCase(),
             attendeePhone: request.attendeePhone?.trim() || null,
             quantity,
-            visitDate: request.visitDate ? new Date(`${request.visitDate}T00:00:00.000Z`) : null,
+            visitDate: heldVisitDate(ticket, request.visitDate),
             unitPrice: ticket.price,
             currency: ticket.currency,
             status: "ACTIVE",

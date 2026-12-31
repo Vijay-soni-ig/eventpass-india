@@ -153,7 +153,7 @@ export function useUploadFloorPlan(exhibitionId: string) {
 export function useCreateTicketType(exhibitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { name: string; price: number; quantity: number; taxPercent?: number; visible?: boolean; description?: string | null; saleStartsAt?: string | null; saleEndsAt?: string | null }) =>
+    mutationFn: (data: { name: string; price: number; quantity: number; taxPercent?: number; visible?: boolean; allDays?: boolean; description?: string | null; saleStartsAt?: string | null; saleEndsAt?: string | null }) =>
       api.post<{ ticket: TicketType }>(`/api/exhibitions/${exhibitionId}/tickets`, data).then((r) => r.ticket),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
@@ -166,7 +166,7 @@ export function useCreateTicketType(exhibitionId: string) {
 export function useUpdateTicketType(exhibitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...data }: { id: string } & Partial<{ name: string; price: number; quantity: number; taxPercent: number; visible: boolean; description: string | null; saleStartsAt: string | null; saleEndsAt: string | null }>) =>
+    mutationFn: ({ id, ...data }: { id: string } & Partial<{ name: string; price: number; quantity: number; taxPercent: number; visible: boolean; allDays: boolean; description: string | null; saleStartsAt: string | null; saleEndsAt: string | null }>) =>
       api.put<{ ticket: TicketType }>(`/api/exhibitions/${exhibitionId}/tickets/${id}`, data).then((r) => r.ticket),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });
@@ -193,7 +193,7 @@ export function useDeleteTicketType(exhibitionId: string) {
 export function useCreateStall(exhibitionId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: { code?: string; stallType?: string; size?: string; zone?: string | null; features?: string[]; note?: string | null; price: number; posX?: number; posY?: number; width?: number; height?: number }) =>
+    mutationFn: (data: { quantity?: number; code?: string; stallType?: string; size?: string; zone?: string | null; features?: string[]; note?: string | null; price: number; posX?: number; posY?: number; width?: number; height?: number }) =>
       api.post<{ stall: Stall }>(`/api/exhibitions/${exhibitionId}/stalls`, data).then((r) => r.stall),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["exhibitions"] });

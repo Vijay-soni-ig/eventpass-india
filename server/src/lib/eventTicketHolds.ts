@@ -47,8 +47,8 @@ export function assertTicketTypeSellable(ticket: TicketTypeForHold | null, reque
   );
   if (!ticket || ticket.event.archivedAt || !linkedExhibitionReservationsEnabled || ticket.event.status !== "PUBLISHED" || ticket.event.visibility !== "public") throw new Error("TICKET_NOT_AVAILABLE");
   if (ticket.event.moduleEnablements.length === 0) throw new Error("TICKETING_DISABLED");
-  if (linkedExhibition && !request.visitDate) throw new Error("VISIT_DATE_REQUIRED");
-  if (linkedExhibition && request.visitDate) {
+  if (linkedExhibition && !ticket.allDays && !request.visitDate) throw new Error("VISIT_DATE_REQUIRED");
+  if (linkedExhibition && !ticket.allDays && request.visitDate) {
     const startDate = ticket.event.startDate?.toISOString().slice(0, 10);
     const endDate = ticket.event.endDate?.toISOString().slice(0, 10);
     if ((startDate && request.visitDate < startDate) || (endDate && request.visitDate > endDate)) {
@@ -59,6 +59,14 @@ export function assertTicketTypeSellable(ticket: TicketTypeForHold | null, reque
   if (!isWithinSaleWindow(ticket, now.getTime())) throw new Error("SALE_CLOSED");
   if (request.quantity > ticket.maxPerOrder) throw new Error("MAX_PER_ORDER");
 }
+
+/** The day a ticket is held for: none for one that is good on every day, whatever day the request carries. */
+export const heldVisitDate = (ticket: { allDays: boolean }, visitDate: string | null | undefined): Date | null =>
+  visitDate && !ticket.allDays ? new Date(`${visitDate}T00:00:00.000Z`) : null;
+
+/** Whether a stored hold is for the day a repeated request asks for. */
+export const sameVisitDate = (held: { visitDate: Date | null; eventTicketType: { allDays: boolean } }, visitDate: string | undefined): boolean =>
+  held.visitDate ? held.visitDate.toISOString().slice(0, 10) === visitDate : !visitDate || held.eventTicketType.allDays;
 
 /** Checks there is stock left of this type and the buyer stays within its per-attendee limit. */
 export async function assertStockAndAttendeeLimit(tx: Prisma.TransactionClient, ticket: TicketTypeForHold, userId: string, quantity: number, now: Date, groupId: string | null = null) {

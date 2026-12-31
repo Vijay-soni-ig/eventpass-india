@@ -67,7 +67,7 @@ router.get("/setup", async (req, res) => {
     prisma.eventTicketType.findMany({
       where: { eventId: eventId.data, status: { not: "ARCHIVED" } },
       orderBy: [{ sortOrder: "asc" }, { price: "asc" }, { id: "asc" }],
-      select: { id: true, name: true, price: true, currency: true, capacity: true, legacyTicketTypeId: true },
+      select: { id: true, name: true, price: true, currency: true, capacity: true, legacyTicketTypeId: true, allDays: true },
     }),
     seatMapForEvent(prisma, eventId.data, now),
     seatLayoutForEvent(prisma, eventId.data),

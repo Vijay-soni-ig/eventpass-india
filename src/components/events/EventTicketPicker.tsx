@@ -42,6 +42,7 @@ export function EventTicketPicker({ eventId, tickets, groupDiscounts, paidNotOnS
               <div className="flex items-center justify-between gap-4">
                 <div className="min-w-0">
                   <p id={`picker-ticket-${ticket.id}`} className="break-words font-semibold">{ticket.name}</p>
+                  {ticket.allDays && <p className="mt-0.5 text-sm text-muted-foreground">All days, one entry each day</p>}
                   {ticket.description && <p className="mt-0.5 break-words text-sm text-muted-foreground">{ticket.description}</p>}
                   {/* Only what changes a decision: nothing is said while there are plenty. */}
                   {notOnSale ? <p className="mt-1 text-sm text-muted-foreground">Paid tickets aren't on sale yet</p>

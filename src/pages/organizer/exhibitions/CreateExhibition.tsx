@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useCreateExhibition } from "@/hooks/exhibitor/useExhibitions";
+import { TicketDaysField } from "@/components/organizer/exhibitions/TicketDaysField";
 import { PlanFullNotice } from "@/components/organizer/PlanFullNotice";
 import { BrochureStart } from "@/components/organizer/exhibitions/BrochureStart";
 import { DraftNoteLine, DraftReview } from "@/components/organizer/exhibitions/DraftReview";
@@ -25,8 +26,9 @@ const STEPS = [
   { id: 1, title: "Basics", icon: Calendar },
   { id: 2, title: "Venue", icon: MapPin },
   { id: 3, title: "Tickets", icon: Ticket },
-  { id: 4, title: "Stalls", icon: Store },
 ];
+/** Only when a brochure listed stalls. Otherwise they are added in the exhibition's own Stalls section. */
+const STALLS_STEP = { id: 4, title: "Stalls", icon: Store };
 /** Only when a brochure had halls or questions; otherwise both are added later from the exhibition's own page. */
 const EXTRAS_STEP = { id: 5, title: "Halls and questions", icon: CircleHelp };
 
@@ -66,8 +68,8 @@ export default function CreateExhibition() {
     city: "",
     startDate: "",
     endDate: "",
-    tickets: [{ name: "General Entry", price: "", quantity: "", tax: "0" }],
-    stallTypes: [{ name: "standard", size: "4x4m", price: "", quantity: "" }],
+    tickets: [{ name: "General Entry", price: "", quantity: "", tax: "0" }] as { name: string; price: string; quantity: string; tax: string; allDays?: boolean }[],
+    stallTypes: [] as { name: string; size: string; price: string; quantity: string }[],
     halls: [] as string[],
     faqs: [] as { question: string; answer: string }[],
   });
@@ -75,7 +77,15 @@ export default function CreateExhibition() {
   const [review, setReview] = useState<{ found: number; notes: DraftNote[] } | null>(null);
   const [rowErrors, setRowErrors] = useState<Record<string, string>>({});
   const reviewRef = useRef<HTMLDivElement>(null);
-  const steps = formData.halls.length + formData.faqs.length > 0 ? [...STEPS, EXTRAS_STEP] : STEPS;
+  const steps = [
+    ...STEPS,
+    ...(formData.stallTypes.length > 0 ? [STALLS_STEP] : []),
+    ...(formData.halls.length + formData.faqs.length > 0 ? [EXTRAS_STEP] : []),
+  ];
+  const position = steps.findIndex((step) => step.id === currentStep);
+  const lastStep = position === steps.length - 1;
+  // A one-day exhibition has nothing to choose.
+  const severalDays = Boolean(formData.startDate && formData.endDate && formData.endDate > formData.startDate);
   const notes = review?.notes ?? [];
   const noteFor = (key: string) => notes.find((n) => n.key === key);
   const setNotes = (change: (notes: DraftNote[]) => DraftNote[]) => setReview((r) => r && { ...r, notes: change(r.notes) });
@@ -125,7 +135,9 @@ export default function CreateExhibition() {
     setFormData((f) => ({ ...f, [list]: (f[list] as unknown[]).filter((_, i) => i !== index) }));
     setRowErrors({});
     setNotes((all) => notesAfterRemoving(all, { tickets: "ticket", stallTypes: "stall", halls: "hall", faqs: "faq" }[list], index));
-    if (currentStep === EXTRAS_STEP.id && formData.halls.length + formData.faqs.length === 1) setCurrentStep(4);
+    // The last row of a step takes the step with it.
+    const emptied = currentStep === STALLS_STEP.id ? formData.stallTypes.length === 1 : currentStep === EXTRAS_STEP.id && formData.halls.length + formData.faqs.length === 1;
+    if (emptied) setCurrentStep(steps[position - 1].id);
   };
 
   useDefaultCity(formData.city, (city) => setFormData((f) => (f.city ? f : { ...f, city })));
@@ -188,6 +200,7 @@ export default function CreateExhibition() {
         price: Number(t.price) || 0,
         quantity: Number(t.quantity) || 0,
         taxPercent: Number(t.tax) || 0,
+        allDays: severalDays && Boolean(t.allDays),
         visible: true,
       })),
     stalls: formData.stallTypes
@@ -219,7 +232,7 @@ export default function CreateExhibition() {
     }
     createExhibition.mutate(buildPayload("draft"), {
       onSuccess: (exhibition) => {
-        toast.success("Exhibition created as a draft. Configure its floor plan, then publish when ready.");
+        toast.success(formData.stallTypes.length > 0 ? "Exhibition created as a draft. Check its floor plan, then publish when ready." : "Exhibition created as a draft. Add your stalls next, then publish when ready.");
         navigate(`/organizer/exhibitions/${exhibition.id}`);
       },
       onError: (err) => toast.error(err instanceof Error ? err.message : "Failed to create exhibition"),
@@ -228,15 +241,15 @@ export default function CreateExhibition() {
 
   const handleNext = () => {
     if (!validateStep(currentStep)) return;
-    if (currentStep < steps.length) {
-      setCurrentStep(currentStep + 1);
+    if (!lastStep) {
+      setCurrentStep(steps[position + 1].id);
     } else {
       handleCreate();
     }
   };
 
   const handleBack = () => {
-    if (currentStep > 1) setCurrentStep(currentStep - 1);
+    if (position > 0) setCurrentStep(steps[position - 1].id);
   };
 
   const addTicketType = () => {
@@ -259,7 +272,7 @@ export default function CreateExhibition() {
         <PageHeader title="Create exhibition" description="Set up your exhibition in a few simple steps" />
       </div>
 
-      <PlanFullNotice needsStalls />
+      <PlanFullNotice needsStalls={formData.stallTypes.length > 0} />
 
       {review ? (
         <div ref={reviewRef} className="scroll-mt-20">
@@ -505,6 +518,11 @@ export default function CreateExhibition() {
                         </SelectContent>
                       </Select>
                     </div>
+                    {severalDays && (
+                      <div className="col-span-2">
+                        <TicketDaysField id={`ticket-days-${index}`} allDays={Boolean(ticket.allDays)} onChange={(allDays) => setFormData((f) => ({ ...f, tickets: f.tickets.map((t, i) => (i === index ? { ...t, allDays } : t)) }))} />
+                      </div>
+                    )}
                   </div>
                   {formData.tickets.length > 1 && (
                     <Button variant="ghost" size="sm" onClick={() => removeRow("tickets", index)} aria-label={`Remove this ticket type, number ${index + 1}`}>
@@ -514,10 +532,13 @@ export default function CreateExhibition() {
                 </div>
               ))}
             </div>
+            {formData.stallTypes.length === 0 && (
+              <p className="text-sm text-muted-foreground">You add stalls after this, in the exhibition's Stalls section.</p>
+            )}
           </div>
         )}
 
-        {currentStep === 4 && (
+        {currentStep === STALLS_STEP.id && (
           <div className="space-y-6">
             <div className="flex items-center justify-between">
               <h3 className="font-semibold text-lg">Stall configuration</h3>
@@ -591,11 +612,9 @@ export default function CreateExhibition() {
                       {cellNote(`stall-quantity-${index}`)}
                     </div>
                   </div>
-                  {formData.stallTypes.length > 1 && (
-                    <Button variant="ghost" size="sm" onClick={() => removeRow("stallTypes", index)} aria-label={`Remove this stall type, number ${index + 1}`}>
-                      <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Remove
-                    </Button>
-                  )}
+                  <Button variant="ghost" size="sm" onClick={() => removeRow("stallTypes", index)} aria-label={`Remove this stall type, number ${index + 1}`}>
+                    <Trash2 className="mr-2 h-4 w-4" aria-hidden /> Remove
+                  </Button>
                 </div>
               ))}
             </div>
@@ -665,12 +684,12 @@ export default function CreateExhibition() {
             Cancel
           </Button>
           <Button onClick={handleNext} disabled={createExhibition.isPending}>
-            {currentStep === steps.length
+            {lastStep
               ? createExhibition.isPending
                 ? "Creating..."
                 : "Create exhibition"
               : "Next"}
-            {currentStep < steps.length && <ArrowRight className="w-4 h-4 ml-2" />}
+            {!lastStep && <ArrowRight className="w-4 h-4 ml-2" />}
           </Button>
         </div>
       </div>

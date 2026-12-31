@@ -146,6 +146,7 @@ export async function verifyEventTicketTypeMappingInvariants(): Promise<EventTic
       maxPerAttendee: null,
       saleStartsAt: ticketType.saleStartsAt?.getTime() ?? null,
       saleEndsAt: ticketType.saleEndsAt?.getTime() ?? null,
+      allDays: ticketType.allDays,
       status: ticketType.visible ? "ACTIVE" : "INACTIVE",
       sortOrder,
     };
@@ -160,6 +161,7 @@ export async function verifyEventTicketTypeMappingInvariants(): Promise<EventTic
       maxPerAttendee: mirror.maxPerAttendee,
       saleStartsAt: mirror.saleStartsAt?.getTime() ?? null,
       saleEndsAt: mirror.saleEndsAt?.getTime() ?? null,
+      allDays: mirror.allDays,
       status: mirror.status,
       sortOrder: mirror.sortOrder,
     };

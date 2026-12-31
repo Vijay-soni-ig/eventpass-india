@@ -1883,7 +1883,7 @@ export async function publicEventTickets(eventId: string, groupToken?: string) {
           ticketTypes: {
             where: { visible: true },
             orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-            select: { id: true, name: true, price: true, quantity: true, description: true, saleStartsAt: true, saleEndsAt: true },
+            select: { id: true, name: true, price: true, quantity: true, description: true, allDays: true, saleStartsAt: true, saleEndsAt: true },
           },
         },
       },
@@ -1968,6 +1968,7 @@ export async function publicEventTickets(eventId: string, groupToken?: string) {
       capacity: ticket.quantity,
       maxPerOrder: 10,
       maxPerAttendee: null,
+      allDays: ticket.allDays,
       saleStartsAt: ticket.saleStartsAt,
       saleEndsAt: ticket.saleEndsAt,
       sortOrder: index,

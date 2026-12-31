@@ -175,7 +175,7 @@ export default function EventTicketDetail() {
         )}
         <div className="mt-5 grid gap-4 text-sm">
           <TicketHolderEditor ticketId={t.id} name={t.attendeeName} email={t.attendeeEmail} canEdit={isActive && isUpcoming} />
-          <div className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">{t.visitDate ? "Visit date" : "Date"}</p><p className="font-medium">{when}</p></div></div>
+          <div className="flex gap-2"><Calendar className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">{t.visitDate ? "Visit date" : "Date"}</p><p className="font-medium">{when}</p>{!t.visitDate && t.eventEndDate && t.eventEndDate.slice(0, 10) !== t.eventStartDate?.slice(0, 10) && <p className="text-xs text-muted-foreground">Works once on each day. Keep it for the next day.</p>}</div></div>
           <div className="flex gap-2"><MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" /><div><p className="text-xs text-muted-foreground">Venue</p><p className="font-medium">{location || "To be announced"}</p></div></div>
         </div>
       </div>

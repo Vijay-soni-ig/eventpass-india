@@ -20,7 +20,7 @@ export const guestReasonLabel = (value: string | null) => GUEST_REASONS.find((re
 /** The most tickets one sale can hold; the server has the same limit. */
 export const MAX_COUNTER_TICKETS = 100;
 
-export interface CounterTicketType { id: string; name: string; price: number; currency: string; seated: boolean; remaining: number }
+export interface CounterTicketType { id: string; name: string; price: number; currency: string; seated: boolean; remaining: number; /** Good for every day, so no day is chosen. */ allDays?: boolean }
 
 /** One tap at the counter: any seat that isn't sold can be chosen, also one kept off sale. */
 export function tapCounterSeat(seats: MapSeat[], selected: string[], seatId: string): { selected: string[]; notice: string } {

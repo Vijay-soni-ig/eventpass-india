@@ -15,6 +15,7 @@ import { useOrganizerTicketTypes } from "@/hooks/organizer/useOrganizerTicketTyp
 import type { EventWorkspaceContext } from "@/components/organizer/exhibitions/EventWorkspaceLayout";
 import type { TicketType } from "@/types/exhibitor";
 import { SALE_STATUS, type OrganizerTicketTypeRow } from "@/lib/ticketTypeList";
+import { TicketDaysField } from "@/components/organizer/exhibitions/TicketDaysField";
 import { EMPTY_TICKET_FORM, readTicketForm, type TicketFormValues } from "@/lib/exhibitionTicketForm";
 import { describeSaleWindow, isoToLocalInput } from "@/lib/eventTicketForm";
 import { formatCurrency } from "@/lib/utils";
@@ -46,6 +47,8 @@ export default function Tickets() {
   const [editTicket, setEditTicket] = useState<TicketFormValues>(EMPTY_TICKET_FORM);
 
   const ticketTypes = exhibition.ticketTypes ?? [];
+  // A one-day exhibition has nothing to choose.
+  const severalDays = Boolean(exhibition.startDate && exhibition.endDate && exhibition.endDate.slice(0, 10) > exhibition.startDate.slice(0, 10));
   const salesOf = (ticket: TicketType): OrganizerTicketTypeRow | undefined => salesByType.get(`exhibition:${ticket.id}`);
 
   const handleAddTicketType = (event: React.FormEvent) => {
@@ -100,6 +103,7 @@ export default function Tickets() {
       quantity: String(ticket.quantity),
       tax: String(Number(ticket.taxPercent)),
       description: ticket.description ?? "",
+      allDays: Boolean(ticket.allDays),
       saleStartsAt: isoToLocalInput(ticket.saleStartsAt),
       saleEndsAt: isoToLocalInput(ticket.saleEndsAt),
     });
@@ -171,7 +175,7 @@ export default function Tickets() {
               <Input id="new-ticket-tax" type="number" min={0} max={100} step="0.01" value={newTicket.tax} onChange={(e) => setNewTicket({ ...newTicket, tax: e.target.value })} />
             </div>
           </div>
-          <SaleDetailsFields idPrefix="new-ticket" values={newTicket} onChange={setNewTicket} />
+          <SaleDetailsFields idPrefix="new-ticket" severalDays={severalDays} values={newTicket} onChange={setNewTicket} />
           <div className="mt-4 flex gap-2">
             <Button type="submit" className="max-sm:flex-1" disabled={createTicketType.isPending}>
               {createTicketType.isPending ? "Adding..." : "Add ticket type"}
@@ -229,7 +233,7 @@ export default function Tickets() {
                   </tr>
                   <tr className="bg-secondary/20">
                     <td className="p-2 pt-0" colSpan={columns}>
-                      <SaleDetailsFields idPrefix="edit-ticket" values={editTicket} onChange={setEditTicket} />
+                      <SaleDetailsFields idPrefix="edit-ticket" severalDays={severalDays} sold={sales?.sold} values={editTicket} onChange={setEditTicket} />
                       <div className="mt-3 flex gap-2 md:hidden">{editActions(ticket)}</div>
                     </td>
                   </tr>
@@ -243,6 +247,7 @@ export default function Tickets() {
                 <tr key={ticket.id} className="hover:bg-secondary/30">
                   <td className="p-4 font-medium">
                     {ticket.name}
+                    {severalDays && <p className="mt-0.5 text-xs font-normal text-muted-foreground">{ticket.allDays ? "All days" : "One day"}</p>}
                     {ticket.description && <p className="mt-0.5 max-w-xs text-xs font-normal text-muted-foreground line-clamp-2">{ticket.description}</p>}
                     {(ticket.saleStartsAt || ticket.saleEndsAt) && <p className="mt-0.5 text-xs font-normal text-muted-foreground">{describeSaleWindow(ticket.saleStartsAt, ticket.saleEndsAt)}</p>}
                   </td>
@@ -321,12 +326,18 @@ export default function Tickets() {
 }
 
 /** The optional part of a ticket type: what visitors read about it, and when it is on sale. */
-function SaleDetailsFields({ idPrefix, values, onChange }: { idPrefix: string; values: TicketFormValues; onChange: (values: TicketFormValues) => void }) {
+function SaleDetailsFields({ idPrefix, severalDays, sold, values, onChange }: { idPrefix: string; severalDays: boolean; sold?: number; values: TicketFormValues; onChange: (values: TicketFormValues) => void }) {
   return (
     <div className="mt-3 grid grid-cols-1 md:grid-cols-4 gap-3">
+      {severalDays && (
+        <div className="md:col-span-4 md:max-w-xs">
+          <TicketDaysField id={`${idPrefix}-days`} labelClassName="text-xs" allDays={Boolean(values.allDays)} onChange={(allDays) => onChange({ ...values, allDays })} />
+          {Boolean(sold) && <p className="mt-1 text-xs text-muted-foreground">Tickets already sold stay as they were bought.</p>}
+        </div>
+      )}
       <div className="space-y-1.5 md:col-span-2">
         <Label htmlFor={`${idPrefix}-description`} className="text-xs">Description (optional)</Label>
-        <Input id={`${idPrefix}-description`} maxLength={2000} placeholder="e.g. Entry on all days with lunch" value={values.description} onChange={(e) => onChange({ ...values, description: e.target.value })} />
+        <Input id={`${idPrefix}-description`} maxLength={2000} placeholder="e.g. Entry with lunch" value={values.description} onChange={(e) => onChange({ ...values, description: e.target.value })} />
       </div>
       <div className="space-y-1.5">
         <Label htmlFor={`${idPrefix}-sale-starts`} className="text-xs">Sales start (optional)</Label>

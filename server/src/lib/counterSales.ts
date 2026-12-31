@@ -12,7 +12,7 @@ import { localDayRange } from "./eventDays";
 import { eventHasEnded } from "./eventLifecycle";
 import { countSeatsOfType, holdSeats, syncSeatCapacity } from "./eventSeats";
 import { buildQrPayload } from "./eventTicketIssuance";
-import { HoldStockError, loadTicketTypeForHold, RESERVATION_TTL_MINUTES, type TicketTypeForHold } from "./eventTicketHolds";
+import { HoldStockError, heldVisitDate, loadTicketTypeForHold, RESERVATION_TTL_MINUTES, type TicketTypeForHold } from "./eventTicketHolds";
 import { takeBackKeptSeats } from "./keptBackSeats";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { applyPaymentOutcome, pricingBreakdownToPaymentData } from "./paymentService";
@@ -154,6 +154,7 @@ function assertTypeFits(ticket: TicketTypeForHold | null, visitDate: string | nu
   const exhibition = ticket.event.exhibition;
   if (!exhibition) return;
   if (ticket.legacyTicketType?.exhibitionId !== exhibition.id) throw new CounterSaleError(404, "TICKET_NOT_FOUND", "One of these ticket types no longer exists. Reload the page and choose again.");
+  if (ticket.allDays) return;
   if (!visitDate) throw new CounterSaleError(400, "VISIT_DATE_REQUIRED", "Choose the day of the visit.");
   const start = ticket.event.startDate?.toISOString().slice(0, 10);
   const end = ticket.event.endDate?.toISOString().slice(0, 10);
@@ -244,7 +245,7 @@ export async function createCounterSale(user: User, input: CounterSaleInput, ide
         data: {
           eventTicketTypeId: ticket.id, eventId: input.eventId, userId: holder.id, orderId: order.id,
           attendeeName: input.attendeeName, attendeeEmail: input.attendeeEmail ?? "", attendeePhone: input.attendeePhone,
-          quantity: line.quantity, visitDate: input.visitDate ? new Date(`${input.visitDate}T00:00:00.000Z`) : null,
+          quantity: line.quantity, visitDate: heldVisitDate(ticket, input.visitDate),
           unitPrice: line.unitPrice, currency, status: "ACTIVE", expiresAt,
         },
       });

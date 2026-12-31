@@ -3,7 +3,7 @@ import { Router } from "express";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
-import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, loadTicketTypeForHold } from "../lib/eventTicketHolds";
+import { RESERVATION_TTL_MINUTES, TICKET_HOLD_ERRORS, assertStockAndAttendeeLimit, assertTicketTypeSellable, heldVisitDate, sameVisitDate, loadTicketTypeForHold } from "../lib/eventTicketHolds";
 import { requireAuth } from "../middleware/auth";
 import { logAudit } from "../lib/audit";
 import { emailProven } from "../lib/unprovenEmail";
@@ -68,7 +68,7 @@ async function validateEventRegistration(
 }
 
 function reservationMatchesRequest(
-  reservation: { seats?: Array<{ id: string }>; eventTicketTypeId: string; eventRegistrationId: string | null; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; quantity: number; visitDate: Date | null },
+  reservation: { seats?: Array<{ id: string }>; eventTicketTypeId: string; eventRegistrationId: string | null; attendeeName: string; attendeeEmail: string; attendeePhone: string | null; quantity: number; visitDate: Date | null; eventTicketType: { allDays: boolean } },
   request: z.infer<typeof createSchema>,
 ) {
   return (
@@ -79,7 +79,7 @@ function reservationMatchesRequest(
     reservation.attendeePhone === (request.attendeePhone?.trim() || null) &&
     reservation.quantity === request.quantity &&
     [...(reservation.seats ?? []).map((seat) => seat.id)].sort().join(",") === [...(request.seatIds ?? [])].sort().join(",") &&
-    (reservation.visitDate?.toISOString().slice(0, 10) ?? null) === (request.visitDate ?? null)
+    sameVisitDate(reservation, request.visitDate)
   );
 }
 
@@ -168,7 +168,7 @@ router.post("/", eventTicketReservationRateLimit, async (req, res) => {
       const seatCount = await countSeatsOfType(tx, ticket.id);
       if (seatCount > 0 && seatIds.length !== parsed.data.quantity) throw new Error("SEATS_REQUIRED");
       if (seatCount === 0 && seatIds.length > 0) throw new Error("SEATS_NOT_ALLOWED");
-      const created = await tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: parsed.data.visitDate ? new Date(`${parsed.data.visitDate}T00:00:00.000Z`) : null, unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
+      const created = await tx.eventTicketReservation.create({ data: { eventTicketTypeId: ticket.id, eventId: ticket.eventId, userId: req.user!.id, eventRegistrationId, attendeeName: parsed.data.attendeeName, attendeeEmail: parsed.data.attendeeEmail.trim().toLowerCase(), attendeePhone: parsed.data.attendeePhone?.trim() || null, quantity: parsed.data.quantity, visitDate: heldVisitDate(ticket, parsed.data.visitDate), unitPrice: ticket.price, currency: ticket.currency, status: "ACTIVE", idempotencyKey, expiresAt: new Date(Date.now() + RESERVATION_TTL_MINUTES * 60_000) }, include: { event: { select: RESERVATION_EVENT_SELECT }, eventTicketType: true } });
       if (seatIds.length > 0) await holdSeats(tx, { eventId: ticket.eventId, ticketTypeId: ticket.id, seatIds, reservationId: created.id, userId: req.user!.id, now, maxHeldPerUser: ticket.maxPerOrder });
       return created;
     });
