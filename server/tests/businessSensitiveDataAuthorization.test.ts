@@ -336,3 +336,22 @@ test("business logo upload revalidates manage permission after preflight and rem
     });
   }
 });
+
+test("changed bank details lose their Verified mark, the same details sent again keep it", async () => {
+  const owner = await signup("reverify");
+  const { id } = await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { ownerId: owner.userId }, select: { id: true } });
+  const bank = { bankAccountName: "Checked Holder", bankAccountNumber: "123456789012", bankIfsc: "HDFC0001234" };
+  await prisma.exhibitorBusiness.update({ where: { id }, data: { ...bank, bankVerified: true } });
+  const save = async (body: object) => {
+    const res = await fetch(baseUrl + "/api/business", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Authorization: "Bearer " + owner.token },
+      body: JSON.stringify(body),
+    });
+    assert.equal(res.status, 200);
+    return (await prisma.exhibitorBusiness.findUniqueOrThrow({ where: { id }, select: { bankVerified: true } })).bankVerified;
+  };
+
+  assert.equal(await save(bank), true);
+  assert.equal(await save({ bankAccountNumber: "999999999999" }), false);
+});
