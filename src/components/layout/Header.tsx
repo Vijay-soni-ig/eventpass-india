@@ -272,7 +272,7 @@ const Header = () => {
 
           {/* Mobile Menu */}
           {isMenuOpen && (
-            <div className="lg:hidden pb-6 animate-slide-down border-t border-border/50 pt-4">
+            <div data-testid="mobile-menu-panel" className="lg:hidden pb-[calc(1.5rem+env(safe-area-inset-bottom))] animate-slide-down border-t border-border/50 pt-4 max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain">
               <form onSubmit={handleSearch} className="mb-4 md:hidden">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />

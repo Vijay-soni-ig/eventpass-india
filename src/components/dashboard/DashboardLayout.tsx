@@ -50,7 +50,7 @@ export function DashboardLayout({
   }, [pathname, navItems, brandLabel]);
 
   return (
-    <div className="flex h-[calc(100vh-var(--app-banner-h,0px))] min-h-0 overflow-hidden bg-background">
+    <div className="flex h-[calc(100vh-var(--app-banner-h,0px))] supports-[height:100dvh]:h-[calc(100dvh-var(--app-banner-h,0px))] min-h-0 overflow-hidden bg-background">
       <DashboardSidebar
         collapsed={sidebarCollapsed}
         onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
