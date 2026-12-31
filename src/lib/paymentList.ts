@@ -11,7 +11,7 @@ export const PAYMENT_VIEWS: { value: PaymentView; label: string; tone: string }[
 ];
 
 /** Badge colour and words for a payment status, from the payer's side. */
-export const PAYMENT_STATUS: Record<PaymentStatus, { badge: string; label: string }> = {
+export const PAYMENT_STATUS: Record<PaymentStatus | "refund_due", { badge: string; label: string }> = {
   paid: { badge: "paid", label: "Paid" },
   partially_refunded: { badge: "partially_refunded", label: "Part refunded" },
   refunded: { badge: "refunded", label: "Refunded" },
@@ -19,6 +19,8 @@ export const PAYMENT_STATUS: Record<PaymentStatus, { badge: string; label: strin
   pending: { badge: "pending", label: "Waiting for payment" },
   failed: { badge: "failed", label: "Failed" },
   cancelled: { badge: "cancelled", label: "Cancelled" },
+  // Money taken but no ticket could be issued: the buyer is owed a refund.
+  refund_due: { badge: "overdue", label: "Refund due" },
 };
 
 export function paymentStatusMeta(status: string) {
@@ -73,5 +75,5 @@ export function paymentQuery(filters: { event: string; view: PaymentView; search
 
 /** A refund can be asked for here: it went through, has money left on it, and no ticket in it was used. */
 export function canOfferRefund(row: PaymentRow): boolean {
-  return row.canRefund && !!row.paymentId && Number(row.amount) > Number(row.refundedAmount) && (row.status === "paid" || row.status === "partially_refunded");
+  return row.canRefund && !!row.paymentId && Number(row.amount) > Number(row.refundedAmount) && (row.status === "paid" || row.status === "partially_refunded" || row.status === "refund_due");
 }

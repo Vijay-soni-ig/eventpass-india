@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { getPaymentProvider } from "../src/lib/payments";
 import { startTestServer } from "./helpers/testServer";
+import { applyPaymentOutcome } from "../src/lib/paymentService";
+import { listPayments } from "../src/lib/organizerPaymentList";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -615,4 +617,25 @@ test("GET /event-ticket-orders/mine — each visitor sees only their own orders 
 
   const unauthenticated = await fetch(`${baseUrl}/api/event-ticket-orders/mine`);
   assert.equal(unauthenticated.status, 401);
+});
+
+test("a payment that arrives after the hold ran out shows as 'Refund due', not Paid", async () => {
+  const visitor = await prisma.user.findUniqueOrThrow({ where: { email: emails.visitorA }, select: { id: true } });
+  const reservation = await createReservation(visitor.id, paidTicketTypeId);
+  const response = await fetch(`${baseUrl}/api/event-ticket-orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorAToken}`, "Idempotency-Key": `order-late-${ts}` },
+    body: JSON.stringify({ reservationId: reservation.id }),
+  });
+  const created = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(created));
+  await prisma.eventTicketReservation.update({ where: { id: reservation.id }, data: { status: "EXPIRED" } });
+  const paid = await applyPaymentOutcome(created.payment.id, "paid", { providerPaymentId: `pay_late_${ts}` });
+  assert.equal("requiresRefund" in paid && paid.requiresRefund, true);
+
+  const rows = await listPayments(prisma, { organizerIds: [organizerId], scope: null, view: "all" }, { skip: 0, take: 200 });
+  const row = rows.find((r) => r.paymentId === created.payment.id);
+  assert.equal(row?.status, "refund_due");
+  const paidView = await listPayments(prisma, { organizerIds: [organizerId], scope: null, view: "paid" }, { skip: 0, take: 200 });
+  assert.equal(paidView.some((r) => r.paymentId === created.payment.id), false, "it must not count as revenue");
 });
