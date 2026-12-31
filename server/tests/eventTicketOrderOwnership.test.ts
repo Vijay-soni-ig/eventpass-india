@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { prisma } from "../src/lib/prisma";
 import { getPaymentProvider } from "../src/lib/payments";
 import { startTestServer } from "./helpers/testServer";
+import { applyPaymentOutcome } from "../src/lib/paymentService";
 
 let baseUrl: string;
 let stop: () => Promise<void>;
@@ -615,4 +616,30 @@ test("GET /event-ticket-orders/mine — each visitor sees only their own orders 
 
   const unauthenticated = await fetch(`${baseUrl}/api/event-ticket-orders/mine`);
   assert.equal(unauthenticated.status, 401);
+});
+
+test("a declined card on one attempt keeps the ticket hold, so a later successful card still gets its ticket", async () => {
+  const visitor = await prisma.user.findUniqueOrThrow({ where: { email: emails.visitorA }, select: { id: true } });
+  const reservation = await createReservation(visitor.id, paidTicketTypeId);
+  const response = await fetch(`${baseUrl}/api/event-ticket-orders`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${visitorAToken}`, "Idempotency-Key": `order-retry-${ts}` },
+    body: JSON.stringify({ reservationId: reservation.id }),
+  });
+  const created = await response.json();
+  assert.equal(response.status, 201, JSON.stringify(created));
+  const paymentId = created.payment.id as string;
+
+  // Razorpay's payment.failed for the first card: an attempt failure, the order stays open for another card.
+  const failed = await applyPaymentOutcome(paymentId, "failed", { providerPaymentId: `pay_first_${ts}`, failureReason: "card declined", attemptOnly: true });
+  assert.equal(failed.applied, true);
+  assert.equal((await prisma.eventTicketReservation.findUniqueOrThrow({ where: { id: reservation.id } })).status, "ACTIVE", "the hold must survive a declined card");
+  assert.equal((await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: created.order.id } })).status, "PAYMENT_PENDING");
+
+  // The second card is captured.
+  const paid = await applyPaymentOutcome(paymentId, "paid", { providerPaymentId: `pay_second_${ts}` });
+  assert.equal(paid.applied, true);
+  assert.equal("requiresRefund" in paid && paid.requiresRefund, false, "a retry that works must not be refunded");
+  assert.equal((await prisma.eventTicketOrder.findUniqueOrThrow({ where: { id: created.order.id } })).status, "PAID");
+  assert.equal(await prisma.eventTicket.count({ where: { eventTicketOrderId: created.order.id } }), 1, "the buyer gets the ticket");
 });

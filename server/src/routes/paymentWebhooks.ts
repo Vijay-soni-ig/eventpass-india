@@ -315,6 +315,8 @@ async function handleWebhook(req: Request, res: Response, provider: PaymentProvi
     const outcomeResult = await applyPaymentOutcome(payment.id, event.outcome, {
       providerPaymentId: event.providerPaymentId,
       failureReason: event.failureReason,
+      // Razorpay's payment.failed is about one attempt; the order stays open for another card.
+      attemptOnly: provider.name === "razorpay" && event.eventType === "payment.failed",
     });
     if (event.outcome === "paid" && "requiresRefund" in outcomeResult && outcomeResult.requiresRefund && outcomeResult.payment) {
       const requestedByUserId = payment.eventTicketOrder?.userId ?? payment.stallBooking?.buyerUserId ?? payment.featuredListing?.payerUserId;

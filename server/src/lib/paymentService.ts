@@ -164,7 +164,7 @@ type Outcome = "paid" | "failed" | "cancelled" | "refunded";
 async function applyPaymentOutcomeInner(
   paymentId: string,
   outcome: Outcome,
-  details: { providerPaymentId?: string; failureReason?: string } = {},
+  details: { providerPaymentId?: string; failureReason?: string; attemptOnly?: boolean } = {},
   transaction?: Prisma.TransactionClient
 ) {
   const apply = async (tx: Prisma.TransactionClient) => {
@@ -217,6 +217,11 @@ async function applyPaymentOutcomeInner(
     }
 
     const nextStatus: Outcome = outcome;
+    // One declined card is not the end of the checkout: the gateway keeps the order open and the buyer may pay with
+    // another card. A failed ATTEMPT records the failure on the payment, but must not release what the buyer is still
+    // paying for (ticket holds, the plan or add-on being bought). Otherwise a retry that succeeds finds nothing to
+    // confirm: money taken, no ticket. Holds still end on their own clock.
+    const attemptOnlyFailure = nextStatus === "failed" && details.attemptOnly === true;
     let requiresRefund = false;
     let refundReason: string | undefined;
 
@@ -263,7 +268,7 @@ async function applyPaymentOutcomeInner(
     // Managed payments: the organizer's share is credited in the same transaction that marks the payment paid.
     if (nextStatus === "paid") await postSaleCredit(tx, payment.id);
 
-    if (payment.eventTicketOrder) {
+    if (payment.eventTicketOrder && !attemptOnlyFailure) {
       const order = payment.eventTicketOrder;
       const nextOrderStatus =
         nextStatus === "paid"
@@ -288,11 +293,11 @@ async function applyPaymentOutcomeInner(
       }
     }
 
-    if (payment.planPurchase) {
+    if (payment.planPurchase && !attemptOnlyFailure) {
       await applyPlanPurchaseOutcome(tx, payment.planPurchase, nextStatus, payment.id);
     }
 
-    if (payment.addOnPurchase) {
+    if (payment.addOnPurchase && !attemptOnlyFailure) {
       await applyAddOnOutcome(tx, payment.addOnPurchase, nextStatus, payment.id);
     }
 
@@ -350,8 +355,10 @@ async function applyPaymentOutcomeInner(
             requiresRefund = true;
             refundReason = "Captured exhibitor payment could not claim its original stall reservation";
           } else if (booking.exhibitionExhibitorId) {
+            // "stall_reserved" is where a failed first attempt puts the participation back; a retry that then
+            // succeeds still owns the stall (checked above), so it must be confirmed, not refunded.
             const confirmed = await tx.exhibitionExhibitor.updateMany({
-              where: { id: booking.exhibitionExhibitorId, status: "payment_pending" },
+              where: { id: booking.exhibitionExhibitorId, status: { in: ["payment_pending", "stall_reserved"] } },
               data: { status: "confirmed", confirmedAt: new Date() },
             });
             if (confirmed.count !== 1) {
@@ -411,7 +418,7 @@ async function applyPaymentOutcomeInner(
 export async function applyPaymentOutcome(
   paymentId: string,
   outcome: Outcome,
-  details: { providerPaymentId?: string; failureReason?: string } = {},
+  details: { providerPaymentId?: string; failureReason?: string; attemptOnly?: boolean } = {},
   transaction?: Prisma.TransactionClient
 ) {
   const result = await applyPaymentOutcomeInner(paymentId, outcome, details, transaction);
