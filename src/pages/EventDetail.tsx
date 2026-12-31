@@ -504,7 +504,7 @@ export default function EventDetail() {
 
       {/* Hero: the cover, full width, with what a visitor needs to decide laid over it. */}
       <section className="relative isolate overflow-hidden bg-brand-navy-deep" data-testid="event-hero">
-        <div className="absolute inset-0 -z-10">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="h-full w-full object-cover" decoding="async" /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
+        <div className="absolute inset-0 -z-10">{event.coverImageUrl ? <img src={event.coverImageUrl} alt={`${event.title} cover image`} className="h-full w-full object-cover" decoding="async" {...{ fetchpriority: "high" }} /> : <EventCoverFallback type={event.eventType} category={event.category?.name} iconClassName="h-14 w-14" />}</div>
         <div className="absolute inset-0 -z-10 bg-gradient-to-t from-brand-navy-deep via-brand-navy-deep/75 to-brand-navy-deep/25" aria-hidden="true" />
         <div className="container mx-auto flex min-h-[22rem] flex-col justify-end px-4 pb-8 pt-16 lg:min-h-[24rem]">
           <div className={`min-w-0 text-on-brand ${bookingCard ? "max-w-3xl lg:w-2/3 lg:pr-8" : "max-w-3xl"}`}>
