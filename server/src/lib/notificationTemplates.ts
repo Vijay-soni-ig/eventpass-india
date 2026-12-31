@@ -199,7 +199,7 @@ export const NOTIFICATION_TEMPLATES: Record<string, NotificationTemplate> = {
     render: ({ payload }) => renderFollowerTemplate(payload, "Booth design needs changes", "The organizer asked for changes to your booth design.", "/exhibitor-dashboard/participations"),
   },
   STALL_BOOKING_CONFIRMED: {
-    key: "stall-booking-confirmed", version: 1, channels: ["IN_APP"],
+    key: "stall-booking-confirmed", version: 1, channels: ["IN_APP", "EMAIL"],
     render: ({ payload }) => renderFollowerTemplate(payload, "Stall booking confirmed", "Your payment was verified and your stall booking is confirmed.", "/exhibitor-dashboard/participations"),
   },
   STALL_PAYMENT_FAILED: {

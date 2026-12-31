@@ -71,7 +71,7 @@ const CATALOG: CatalogEntry[] = [
   { eventType: "EXHIBITOR_APPLICATION_REJECTED", audience: "exhibitor", label: "Application not approved", description: "An organizer turns down your application", recipientChannels: IN_APP },
   { eventType: "BOOTH_DESIGN_APPROVED", audience: "exhibitor", label: "Booth design approved", description: "An organizer approves your booth design for the 3D hall", recipientChannels: IN_APP },
   { eventType: "BOOTH_DESIGN_CHANGES_REQUESTED", audience: "exhibitor", label: "Booth design needs changes", description: "An organizer asks for changes to your booth design", recipientChannels: IN_APP },
-  { eventType: "STALL_BOOKING_CONFIRMED", audience: "exhibitor", label: "Stall booked", description: "Your stall payment goes through", recipientChannels: IN_APP },
+  { eventType: "STALL_BOOKING_CONFIRMED", audience: "exhibitor", label: "Stall booked", description: "Your stall payment goes through", recipientChannels: IN_APP_EMAIL },
   { eventType: "STALL_PAYMENT_FAILED", audience: "exhibitor", label: "Stall payment failed", description: "Your stall payment does not go through", recipientChannels: IN_APP },
   { eventType: "STALL_INSTALMENT_REMINDER", audience: "exhibitor", label: "Stall payment due", description: "A payment of your stall plan is due soon, today, or was missed", recipientChannels: IN_APP_EMAIL },
   { eventType: "STALL_INSTALMENT_PAID", audience: "exhibitor", label: "Stall payment received", description: "A payment of your stall plan goes through, and what is left", recipientChannels: IN_APP_EMAIL },

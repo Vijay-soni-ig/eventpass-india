@@ -35,6 +35,8 @@ export async function enqueueParticipationNotification(
     message: string;
     actionUrl: string;
     eventKey: string;
+    /** Extra facts for the template or the email attachment, set by the server only. */
+    extraPayload?: Record<string, string>;
   },
 ): Promise<void> {
   const participation = await loadParticipationContext(tx, params.participationId);
@@ -53,6 +55,7 @@ export async function enqueueParticipationNotification(
       title: params.title,
       message: params.message,
       actionUrl: params.actionUrl,
+      ...params.extraPayload,
     },
   }, tx);
 }
@@ -161,6 +164,8 @@ async function enqueueStallPaymentNotification(tx: Prisma.TransactionClient, par
       ? `Your payment was verified and your booking for "${participation.exhibition.name}"${stallLabel} is confirmed.${more ? ` ${more}` : ""}`
       : `Your payment for "${participation.exhibition.name}"${stallLabel} could not be completed. Your reservation is available for another payment attempt.`,
     actionUrl: "/exhibitor-dashboard/participations",
+    // The email attaches the invoice of this payment as its receipt.
+    extraPayload: confirmed ? { paymentId } : undefined,
   });
 }
 

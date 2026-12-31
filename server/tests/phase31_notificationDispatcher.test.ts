@@ -1,4 +1,5 @@
 import { test, before, beforeEach, after } from "node:test";
+import { stallInvoicePdfForEmail } from "../src/lib/stallInvoiceData";
 import assert from "node:assert/strict";
 import { randomUUID } from "crypto";
 import { prisma } from "../src/lib/prisma";
@@ -646,5 +647,15 @@ test("EXH-05A: failed and successful stall payments notify only after their auth
   assert.equal(confirmedRows[0].event_type, "STALL_BOOKING_CONFIRMED");
   const confirmedDeliveries = await dispatchLifecycleIntent(confirmedRows[0].id, "exh05a-payment-confirmed-worker");
   assert.deepEqual(confirmedDeliveries.map((row) => row.recipient_user_id), [fixture.ownerUserId]);
+  // The exhibitor also gets an email, not only the in-app notice.
+  const confirmedEmails = (await getDeliveries(confirmedRows[0].id)).filter((delivery) => delivery.channel === "EMAIL");
+  assert.deepEqual(confirmedEmails.map((row) => row.recipient_user_id), [fixture.ownerUserId]);
+  // The receipt: the invoice of that payment, as a PDF, only for the participation the email is about.
+  const [confirmedIntent] = await prisma.$queryRaw<Array<{ payload: Record<string, unknown> }>>`SELECT payload FROM notification_intents WHERE id = ${confirmedRows[0].id}`;
+  const receipt = await stallInvoicePdfForEmail(confirmedIntent.payload, application.participationId);
+  assert.equal(receipt.length, 1);
+  assert.equal(receipt[0].content.subarray(0, 5).toString(), "%PDF-");
+  assert.match(receipt[0].filename, /^ExhibitTix-invoice-INV-\d{4}-[0-9A-F]{8}\.pdf$/);
+  assert.deepEqual(await stallInvoicePdfForEmail(confirmedIntent.payload, "00000000-0000-4000-8000-000000000000"), []);
   assert.ok(await prisma.notification.findFirst({ where: { userId: fixture.ownerUserId, type: "STALL_BOOKING_CONFIRMED", entityId: application.participationId, sourceVersion: confirmedRows[0].id } }));
 });

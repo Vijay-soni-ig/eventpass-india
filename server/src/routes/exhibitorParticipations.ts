@@ -27,8 +27,8 @@ import { autoApproveIfEligible } from "../lib/exhibitorAutoApproval";
 import { buildExhibitorStallFinancialSummary } from "../lib/exhibitorStallFinancialSummary";
 import { auditBlockedBooking, bookingBlockedBody, getBookingEligibility } from "../lib/exhibitorBookingEligibility";
 import { createExhibitorPassToken } from "../lib/exhibitorPass";
-import { buildStallInvoice } from "../lib/exhibitorInvoice";
 import { generateQrDataUrl } from "../lib/qrcode";
+import { STALL_INVOICE_INCLUDE, stallInvoiceFromBooking } from "../lib/stallInvoiceData";
 import { FIRST_STALL_BOOKING, LIVE_STALL_BOOKING, STALL_SCHEDULE_SELECT, createStallSchedule, dayKey, endStallSchedules, getStallPlanOffer, lockSchedule, planToday, stallScheduleView, type StallPlanOffer } from "../lib/stallPaymentPlans";
 import { planHasOpenRefund } from "../lib/stallPlanRelease";
 
@@ -1669,13 +1669,7 @@ async function findPaidStallBooking(
   const booking = await tx.stallBooking.findFirst({
     where: { ...which, exhibitionExhibitorId: participation.id, payment: { is: { status: { in: allowedPaymentStatuses as Array<"paid" | "partially_refunded" | "refunded"> } } } },
     orderBy: { createdAt: "desc" },
-    include: {
-      payment: { include: { pricingVersion: { select: { taxPercent: true } } } },
-      stall: true,
-      addOnItems: true,
-      instalment: { include: { schedule: { include: { instalments: { orderBy: { number: "asc" } } } } } },
-      exhibition: { include: { organizer: { select: { name: true, address: true, gst: true, pan: true } }, event: { select: { title: true, venue: true, city: true, startDate: true, endDate: true } } } },
-    },
+    include: STALL_INVOICE_INCLUDE,
   });
   if (!booking || !booking.payment) return { participation, booking: null };
   const business = await tx.exhibitorBusiness.findUnique({ where: { id: participation.exhibitorBusinessId }, select: { companyName: true, address: true, gst: true, pan: true } });
@@ -1728,35 +1722,7 @@ router.get("/:id/invoice", async (req, res) => {
 
   const { booking, business } = found;
   const payment = booking.payment!;
-  const event = booking.exhibition.event;
-  const invoice = buildStallInvoice({
-    paymentId: payment.id,
-    paymentStatus: payment.status,
-    currency: payment.currency,
-    paidAt: payment.updatedAt,
-    baseAmount: payment.baseAmount,
-    platformFeeAmount: payment.platformFeeAmount,
-    feePaidBy: payment.feePaidBy,
-    gatewayFeeAmount: payment.gatewayFeeAmount,
-    processingFeePaidBy: payment.processingFeePaidBy,
-    taxAmount: payment.taxAmount,
-    taxPercent: payment.pricingVersion?.taxPercent ?? null,
-    discountAmount: payment.discountAmount,
-    amount: payment.amount,
-    refundedAmount: payment.refundedAmount,
-    stall: { code: booking.stall.code, stallType: booking.stall.stallType, size: booking.stall.size, price: booking.stall.price },
-    addOns: booking.addOnItems.map((item) => ({ name: item.name, quantity: item.quantity, unitPrice: item.unitPrice, lineTotal: item.lineTotal })),
-    plan: booking.instalment ? { part: booking.instalment.number, total: booking.instalment.schedule.totalAmount, parts: booking.instalment.schedule.instalments.map((row) => ({ number: row.number, amount: row.amount, paid: row.status === "PAID" })) } : null,
-    exhibition: {
-      name: event?.title ?? booking.exhibition.name,
-      venue: event?.venue ?? booking.exhibition.venue,
-      city: event?.city ?? booking.exhibition.city,
-      startDate: event?.startDate ?? booking.exhibition.startDate,
-      endDate: event?.endDate ?? booking.exhibition.endDate,
-    },
-    seller: { name: booking.exhibition.organizer.name, address: booking.exhibition.organizer.address, gstin: booking.exhibition.organizer.gst, pan: booking.exhibition.organizer.pan },
-    buyer: { name: business?.companyName ?? "Exhibitor", address: business?.address ?? null, gstin: business?.gst ?? null, pan: business?.pan ?? null },
-  });
+  const invoice = stallInvoiceFromBooking(booking, business);
   await logAudit({
     actorUserId: req.user!.id,
     action: "exhibitor.invoice_generated",

@@ -7,6 +7,7 @@ import { claimNotificationIntent, markNotificationIntentCompleted, markNotificat
 import { claimNotificationDelivery, markNotificationDeliverySent, markNotificationDeliverySuppressed, scheduleNotificationDeliveryRetry, markNotificationDeliveryFailed } from "./notificationDeliveryService";
 import { sendInApp, sendEmail, sendPush } from "./notificationProviders";
 import { ticketPdfAttachments } from "./eventTicketConfirmation";
+import { stallInvoicePdfForEmail } from "./stallInvoiceData";
 import { sendWhatsApp } from "./whatsappProvider";
 import { getNotificationEvent } from "./notificationEventRegistry";
 import { sentByDefault } from "./notificationChannelCatalog";
@@ -177,6 +178,8 @@ export async function processOneDelivery(workerId: string): Promise<"processed" 
     } else if (delivery.channel === "EMAIL") {
       const attachments = intent.event_type === "EVENT_TICKETS_CONFIRMED"
         ? await ticketPdfAttachments(payload, delivery.recipientUserId)
+        : intent.event_type === "STALL_BOOKING_CONFIRMED" && intent.entity_id
+        ? await stallInvoicePdfForEmail(payload, intent.entity_id)
         : undefined;
       result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt, attachments, unsubscribe: unsubscribeLinks(delivery.recipientUserId, String(intent.event_type)) });
     } else if (delivery.channel === "PUSH") {
