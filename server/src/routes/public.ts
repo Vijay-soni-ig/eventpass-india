@@ -962,7 +962,8 @@ router.get("/discover", publicSearchRateLimit, async (req, res) => {
     ...(city ? { city: { equals: city, mode: "insensitive" as const } } : {}),
     ...(validDateTo ? { startDate: { lte: validDateTo } } : {}),
     // An event without an end date is a one-day event.
-    ...(validDateFrom ? { OR: [{ endDate: { gte: validDateFrom } }, { endDate: null, startDate: { gte: validDateFrom } }] } : {}),
+    // Under AND, because the search below has its own OR.
+    ...(validDateFrom ? { AND: [{ OR: [{ endDate: { gte: validDateFrom } }, { endDate: null, startDate: { gte: validDateFrom } }] }] } : {}),
     exhibition: {
       status: "live" as const,
       visibility: "public" as const,
