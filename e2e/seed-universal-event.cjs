@@ -428,10 +428,14 @@ async function seedUniversalLeadCapture() {
   const crypto = require("crypto");
   const qrSecret = process.env.TICKET_QR_SECRET || process.env.JWT_SECRET || "ci-test-secret";
   const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: "seed-exhibition-1" } });
+  // Its tickets are scanned, and nobody gets in before the first day, so it runs today and tomorrow.
+  const leadExpoStart = new Date();
+  leadExpoStart.setUTCHours(0, 0, 0, 0);
+  const leadExpoEnd = new Date(leadExpoStart.getTime() + 24 * 60 * 60 * 1000);
   await prisma.event.upsert({
     where: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001" },
-    update: { organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-20T00:00:00.000Z"), endDate: at("2026-12-21T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city, archivedAt: null },
-    create: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: at("2026-12-20T00:00:00.000Z"), endDate: at("2026-12-21T00:00:00.000Z"), timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city },
+    update: { organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: leadExpoStart, endDate: leadExpoEnd, timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city, archivedAt: null },
+    create: { id: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", organizerId: exhibition.organizerId, ownerId: exhibition.ownerId, title: "E2E Lead Capture Expo 2026", slug: "e2e-lead-capture-expo-2026", description: "Dedicated universal lead capture E2E event.", eventType: "EXHIBITION", status: "PUBLISHED", visibility: "public", startDate: leadExpoStart, endDate: leadExpoEnd, timezone: "Asia/Kolkata", venue: exhibition.venue, city: exhibition.city },
   });
   await prisma.exhibition.update({ where: { id: exhibition.id }, data: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001" } });
   const biz1User = await prisma.user.findUniqueOrThrow({ where: { email: "biz1.staff@eventpass.test" } });
@@ -464,7 +468,7 @@ async function seedUniversalLeadCapture() {
   const makeQr = (id, code) => { const raw = crypto.createHmac("sha256", qrSecret).update(id + "." + code).digest("base64url"); return { code, hash: crypto.createHash("sha256").update(raw).digest("hex"), payload: `ETX1.${code}.${raw}` }; };
   const used = makeQr("e2e-lead-ticket-used-001", "ETX-E2E-USED-001");
   const active = makeQr("e2e-lead-ticket-active-001", "ETX-E2E-ACTIVE-001");
-  for (const t of [{ id: "e2e-lead-ticket-used-001", ...used, status: "USED", checkedInAt: at("2026-12-20T09:00:00.000Z") }, { id: "e2e-lead-ticket-active-001", ...active, status: "ACTIVE", checkedInAt: null }]) {
+  for (const t of [{ id: "e2e-lead-ticket-used-001", ...used, status: "USED", checkedInAt: new Date() }, { id: "e2e-lead-ticket-active-001", ...active, status: "ACTIVE", checkedInAt: null }]) {
     await prisma.eventTicket.upsert({ where: { id: t.id }, update: { eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", eventTicketOrderId: order.id, eventTicketTypeId: ticketType.id, userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, ticketCode: t.code, qrTokenHash: t.hash, status: t.status, checkedInAt: t.checkedInAt }, create: { id: t.id, eventId: "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001", eventTicketOrderId: order.id, eventTicketTypeId: ticketType.id, userId: visitor.id, attendeeName: visitor.fullName || visitor.email, attendeeEmail: visitor.email, attendeePhone: visitor.phone, ticketCode: t.code, qrTokenHash: t.hash, status: t.status, checkedInAt: t.checkedInAt } });
   }
   await prisma.eventTicketCheckIn.upsert({
@@ -474,6 +478,7 @@ async function seedUniversalLeadCapture() {
       eventTicketId: "e2e-lead-ticket-used-001",
       scannedByUserId: "seed-user-org1-owner",
       method: "QR",
+      scannedAt: new Date(),
     },
     create: {
       id: "e2e-lead-checkin-001",

@@ -20,13 +20,16 @@ async function organizer(request: APIRequestContext) {
   return token;
 }
 
+/** Today in India: the buyer is checked in, and nobody gets in before the first day. */
+const today = new Date(Date.now() + 5.5 * 3_600_000).toISOString().slice(0, 10);
+
 test("a seat sold for cash is gone online, can be undone, and fills up in the live hall when its buyer comes in", async ({ page, request, browser }, testInfo) => {
   test.setTimeout(180_000);
   const token = await organizer(request);
   const headers = withToken(token);
   const created = await request.post("/api/events", {
     headers,
-    data: { eventType: "CONFERENCE", title: `E2E Counter Night ${Date.now()}`, city: "Ahmedabad", venue: "E2E Auditorium", startDate: "2027-11-10", endDate: "2027-11-10", status: "DRAFT", visibility: "public" },
+    data: { eventType: "CONFERENCE", title: `E2E Counter Night ${Date.now()}`, city: "Ahmedabad", venue: "E2E Auditorium", startDate: today, endDate: today, status: "DRAFT", visibility: "public" },
   });
   expect(created.status(), await created.text()).toBe(201);
   const eventId = (await created.json()).event.id as string;
