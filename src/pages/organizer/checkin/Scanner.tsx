@@ -179,7 +179,7 @@ export default function OrganizerScanner() {
         const duplicate = apiError?.status === 409 && apiError.message.toLowerCase().includes("already");
         const state: ScanState = duplicate ? "duplicate" : apiError ? "rejected" : "error";
         const firstScan = (apiError?.body?.lastCheckIn as { scannedAt?: string } | null | undefined)?.scannedAt;
-        const message = duplicate && firstScan
+        const message = duplicate && firstScan && apiError?.body?.code !== "USED_ON_OTHER_DAY"
           ? `This ticket was already checked in at ${new Date(firstScan).toLocaleTimeString("en-IN")}${new Date(firstScan).toDateString() === new Date().toDateString() ? "" : ` on ${new Date(firstScan).toLocaleDateString("en-IN")}`}.`
           : apiError?.message ?? "No answer came back. Check the internet, then show the ticket again.";
         record({ state, title: duplicate ? "Already checked in" : "Not let in", message, timestamp: new Date() });

@@ -143,6 +143,6 @@ test("managed payouts: access, bank account safety, request and cancel", async (
   assert.equal(csv.status, 200);
   assert.match(csv.headers.get("content-type") ?? "", /text\/csv/);
   const text = await csv.text();
-  assert.ok(text.startsWith('"Date","Type"') && text.includes('"SALE"') && text.includes('"PAYOUT_REVERSAL"'));
+  assert.ok(text.startsWith('"Date (IST)","Type"') && text.includes('"SALE"') && text.includes('"PAYOUT_REVERSAL"'));
   assert.equal((await api(b.token, `/${a.organizerId}/statement.csv`)).status, 403);
 });

@@ -393,8 +393,7 @@ test.describe("Floor plan", () => {
     );
 
     await page.goto(`/exhibition/${EXHIBITION_ID}`);
-    // The page shows a small picture of the hall; the map itself opens from there.
-    await page.getByRole("button", { name: /^Open the hall map/ }).click();
+    // This event is on today, so its page opens the hall map by itself.
     const map = page.locator("#hall-map");
     await expect(map.getByRole("heading", { name: "Hall map" })).toBeVisible();
     const find = map.getByRole("combobox", { name: "Find a company, product or stall on the map" });

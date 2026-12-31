@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openDoors } from "./helpers/phase21bFixtures";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { startTestServer } from "./helpers/testServer";
@@ -314,6 +315,7 @@ test("a failed refund is reported, does not block the others, and can be retried
   const good = await buyPaidTicket(eventId, ticketTypeId, "partial-good");
   const broken = await buyPaidTicket(eventId, ticketTypeId, "partial-broken");
   const checkedIn = await buyPaidTicket(eventId, ticketTypeId, "partial-checked-in");
+  await openDoors(eventId);
 
   const scan = await post(organizer.token, "/api/event-ticket-check-ins", { qrPayload: buildQrPayload(checkedIn.ticket.id, checkedIn.ticket.ticketCode), eventId });
   assert.equal(scan.status, 200, await scan.clone().text());

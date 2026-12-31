@@ -173,6 +173,14 @@ test("an exhibition with sales is archived, not deleted, and can be restored", a
   await convertLegacyTicketBookings({ bookingId: booking.id });
   const order = await prisma.eventTicketOrder.findUniqueOrThrow({ where: { legacyTicketBookingId: booking.id } });
 
+  // While people still hold tickets for it, it can be neither deleted nor put away.
+  const tooSoon = await fetch(`${baseUrl}/api/exhibitions/${exhibitionId}`, { method: "DELETE", headers: { Authorization: `Bearer ${owner.token}` } });
+  assert.equal(tooSoon.status, 409);
+  assert.equal((await tooSoon.json()).canArchive, false);
+  assert.equal((await post(owner.token, `${exhibitionId}/archive`)).status, 409);
+
+  // Once it is over, the sales are kept and it can be archived.
+  await prisma.event.update({ where: { id: eventId! }, data: { startDate: new Date("2020-01-01"), endDate: new Date("2020-01-02") } });
   const refused = await fetch(`${baseUrl}/api/exhibitions/${exhibitionId}`, { method: "DELETE", headers: { Authorization: `Bearer ${owner.token}` } });
   assert.equal(refused.status, 409);
   const reason = await refused.json();

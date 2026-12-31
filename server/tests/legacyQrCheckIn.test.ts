@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openDoors } from "./helpers/phase21bFixtures";
 import { test, before, after } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { getEventTicketByQrPayload } from "../src/lib/eventTicketIssuance";
@@ -59,6 +60,7 @@ test("an old exhibition QR still opens the door after its booking is converted: 
     headers: { Authorization: `Bearer ${owner.token}`, "Content-Type": "application/json" },
     body: JSON.stringify({ qrPayload: booking.qrCode, eventId }),
   });
+  await openDoors(eventId);
   const first = await scan();
   assert.equal(first.status, 200, await first.clone().text());
   const second = await scan();

@@ -6,7 +6,7 @@ import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
 import { eventTicketMutationRateLimit } from "../middleware/rateLimit";
-import { escapeCsvCell } from "../lib/csv";
+import { escapeCsvCell, formatIstDateTime } from "../lib/csv";
 import { MAX_CHECKOUT_QUESTIONS, cleanOptions, listCheckoutQuestions, questionFieldsSchema, toQuestionView } from "../lib/eventCheckoutQuestions";
 
 /**
@@ -189,7 +189,7 @@ router.get("/answers.csv", async (req, res) => {
   for (const order of access.orders) {
     const buyer = order.reservations[0];
     const byQuestion = new Map(order.answers.map((answer) => [answer.questionId, answer.answer]));
-    const row = [order.id, buyer?.attendeeName ?? "", buyer?.attendeeEmail ?? "", buyer?.attendeePhone ?? "", order.quantity, order.createdAt.toISOString().slice(0, 10), ...access.questions.map((question) => byQuestion.get(question.id) ?? "")];
+    const row = [order.id, buyer?.attendeeName ?? "", buyer?.attendeeEmail ?? "", buyer?.attendeePhone ?? "", order.quantity, formatIstDateTime(order.createdAt).slice(0, 10), ...access.questions.map((question) => byQuestion.get(question.id) ?? "")];
     lines.push(row.map(escapeCsvCell).join(","));
   }
   res.setHeader("Content-Type", "text/csv; charset=utf-8");

@@ -9,7 +9,7 @@ import { exhibitorBusinessIdsWithPermission, organizerIdsWithPermission, isPlatf
 import { can, organizerCan, exhibitorCan } from "../lib/permissions";
 import { logAudit } from "../lib/audit";
 import { leadMutationRateLimit } from "../middleware/rateLimit";
-import { escapeCsvCell } from "../lib/csv";
+import { escapeCsvCell, formatIstDateTime } from "../lib/csv";
 import { lockOrganizerForEntitlement } from "../lib/entitlementService";
 
 const router = Router();
@@ -982,7 +982,7 @@ router.get("/export", async (req, res) => {
   if (!leads) return res.status(403).json({ error: "You do not have permission to export leads for this exhibitor" });
   if ("tooMany" in leads) return res.status(413).json({ error: "Export is limited to 10,000 leads. Apply filters and try again." });
 
-  const header = ["Visitor", "Email", "Phone", "Event", "Stall", "Status", "Priority", "Source", "Assigned To", "Captured At"];
+  const header = ["Visitor", "Email", "Phone", "Event", "Stall", "Status", "Priority", "Source", "Assigned To", "Captured At (IST)"];
   const rows = leads.records.map((lead) => [
     lead.visitorName,
     lead.visitorEmail ?? "",
@@ -993,7 +993,7 @@ router.get("/export", async (req, res) => {
     lead.priority,
     lead.source,
     lead.assignedToUser?.fullName ?? lead.assignedToUser?.email ?? "",
-    lead.createdAt.toISOString(),
+    formatIstDateTime(lead.createdAt),
   ].map(escapeCsvCell).join(","));
   await logAudit({
     actorUserId: req.user!.id,

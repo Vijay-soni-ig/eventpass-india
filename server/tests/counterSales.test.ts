@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { openDoors } from "./helpers/phase21bFixtures";
 import { after, before, test } from "node:test";
 import { hashEmailCode } from "../src/lib/emailLoginCode";
 import { runEventReminderTick } from "../src/lib/eventReminders";
@@ -218,6 +219,7 @@ test("without an email address the ticket still works, and nobody can take the s
   const theirs = await prisma.$transaction((tx) => counterTicketHolder(tx, { organizerId: other.organizerId, email: null, name: "X", phone: null, passwordHash: "x" }));
   assert.notEqual(theirs.id, holder.id);
 
+  await openDoors(show);
   const scan = await call<Record<string, unknown>>("POST", SCAN, 200, { qrPayload: buildQrPayload(sale.tickets[0].id, sale.tickets[0].code), eventId: show }, team.scanner.token);
   assert.ok(scan);
   const again = await raw("POST", SCAN, { qrPayload: buildQrPayload(sale.tickets[0].id, sale.tickets[0].code), eventId: show }, team.scanner.token);
@@ -356,6 +358,7 @@ test("undoing: one ticket, the rest, too late, already inside, and by whom", asy
   await undo(sale, 409, sale.tickets[0].id, team.seller.token);
   assert.equal((await raw("POST", SCAN, { qrPayload: buildQrPayload(sale.tickets[0].id, sale.tickets[0].code), eventId: show }, team.scanner.token)).status, 409);
 
+  await openDoors(show);
   await call("POST", SCAN, 200, { qrPayload: buildQrPayload(sale.tickets[1].id, sale.tickets[1].code), eventId: show }, team.scanner.token);
   assert.equal((await undo(sale, 409, undefined, team.seller.token)).code, "TICKET_USED");
   assert.equal((await undo(sale, 409, sale.tickets[1].id, team.seller.token)).code, "TICKET_USED");
@@ -382,6 +385,7 @@ test("undoing: one ticket, the rest, too late, already inside, and by whom", asy
 });
 
 test("undoing and the door at the same moment: the person is inside or the ticket is gone, never both", async () => {
+  await openDoors(show);
   for (let i = 0; i < 4; i += 1) {
     const sale = await sell(i % 2 ? guest(show, gold, {}, { seatIds: [(await seat(show, "A", 5 + i)).id] }) : paid(show, gold, {}, { seatIds: [(await seat(show, "A", 5 + i)).id] }));
     const [door, back] = await Promise.all([

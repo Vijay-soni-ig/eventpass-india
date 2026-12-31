@@ -2,6 +2,7 @@ import { Fragment, lazy, Suspense, useEffect, useMemo, useRef } from "react";
 import { siteOrigin } from "@/lib/nativeApp";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
+import { ApiError } from "@/lib/apiClient";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { BadgeCheck, Building2, Calendar, CalendarPlus, MapPin, Monitor, Radio, Share2, Star, Ticket, Users } from "lucide-react";
 import type { ReactNode } from "react";
@@ -211,6 +212,8 @@ export default function EventDetail() {
   // Losing the connection does not take away a page that is already open.
   const unreachable = !!error && isUnreachable(error);
   if (!data && unreachable) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Could not load this event" description={loadProblem(error)} onRetry={() => refetch()} /></main><Footer /></div>;
+
+  if (error instanceof ApiError && error.body?.code === "EVENT_CANCELLED") return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20 text-center"><h1 className="text-2xl font-semibold">{String(error.body.title ?? "This event")} was cancelled</h1><p className="mx-auto mt-2 max-w-md text-muted-foreground">If you had a ticket, you can follow your refund in My tickets.</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild variant="outline"><Link to="/my-tickets">My tickets</Link></Button><Button asChild><Link to="/events">Browse events</Link></Button></div></main><Footer /></div>;
 
   if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
 

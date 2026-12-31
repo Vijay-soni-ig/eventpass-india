@@ -57,3 +57,8 @@ export async function cleanupOrphanPayments() {
   await prisma.refund.deleteMany({ where: { paymentId: { in: ids } } });
   await prisma.payment.deleteMany({ where: { id: { in: ids } } });
 }
+
+/** Moves the event's first day to yesterday: nobody gets in before it, and these tests scan tickets. */
+export async function openDoors(eventId: string) {
+  await prisma.event.update({ where: { id: eventId }, data: { startDate: new Date(Date.now() - 86_400_000) } });
+}
