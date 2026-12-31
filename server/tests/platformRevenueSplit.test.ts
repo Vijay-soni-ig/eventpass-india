@@ -43,6 +43,8 @@ test("platform dashboard separates gross revenue, refunds, net revenue and platf
   assert.equal(kpis.refunds.current, 500);
   assert.equal(kpis.netRevenue.current, 1300);
   assert.equal(kpis.platformEarnings.current, 90);
-  // Legacy metric is unchanged: only payments still in "paid" state.
-  assert.equal(kpis.revenue.current, 1000);
+  // The older "revenue" figure used to leave out part-refunded payments, so it could read below net revenue.
+  // It now counts the same collected payments as gross, so revenue, refunds and net always reconcile.
+  assert.equal(kpis.revenue.current, kpis.grossRevenue.current);
+  assert.equal(kpis.revenue.current - kpis.refunds.current, kpis.netRevenue.current);
 });
