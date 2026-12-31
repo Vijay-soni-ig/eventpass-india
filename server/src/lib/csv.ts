@@ -27,3 +27,23 @@ export function escapeCsvCell(value: unknown): string {
 
   return "\"" + safe.replace(/"/g, '""') + "\"";
 }
+
+const IST_PARTS = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Asia/Kolkata",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hour12: false,
+});
+
+/** A time as organizers read it: Indian time, "2026-12-31 17:55". Empty for a missing value. Label the column "(IST)". */
+export function formatIstDateTime(value: Date | string | null | undefined): string {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const get = (type: string) => IST_PARTS.formatToParts(date).find((part) => part.type === type)?.value ?? "";
+  const hour = get("hour") === "24" ? "00" : get("hour");
+  return `${get("year")}-${get("month")}-${get("day")} ${hour}:${get("minute")}`;
+}

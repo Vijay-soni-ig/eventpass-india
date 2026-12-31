@@ -121,6 +121,8 @@ router.get("/attention", async (req, res) => {
       ? prisma.refund.count({
           where: {
             status: "FAILED",
+            // A retry that went through (or is still going) settles the failure, so it is no longer the organizer's to fix.
+            NOT: { payment: { refunds: { some: { status: { in: ["SUCCEEDED", "PROCESSING", "REQUESTED"] } } } } },
             payment: {
               OR: [
                 { eventTicketOrder: { event: { organizerId: { in: paymentIds } } } },

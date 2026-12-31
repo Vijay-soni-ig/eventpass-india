@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import type { VisitorScope } from "./organizerVisitors";
-import { escapeCsvCell } from "./csv";
+import { escapeCsvCell, formatIstDateTime } from "./csv";
 import { indiaDay, periodCondition, type ReportGroup, type ReportPeriod } from "./reportPeriod";
 
 /**
@@ -187,10 +187,10 @@ const STATUS_LABEL: Record<string, string> = {
 /** The filtered list as an Excel-friendly CSV (BOM, formula-safe cells), newest first. */
 export async function buildPaymentsCsv(db: Queryable, filters: PaymentFilters) {
   const rows = await listPayments(db, filters, { skip: 0, take: MAX_PAYMENT_EXPORT_ROWS });
-  const header = ["Date", "Type", "Who", "Event", "What", "Amount", "Refunded", "Status", "Reference"];
+  const header = ["Date (IST)", "Type", "Who", "Event", "What", "Amount", "Refunded", "Status", "Reference"];
   const lines = rows.map((row) =>
     [
-      new Date(row.createdAt).toISOString(),
+      formatIstDateTime(row.createdAt),
       TYPE_LABEL[row.type],
       row.who,
       row.eventName,

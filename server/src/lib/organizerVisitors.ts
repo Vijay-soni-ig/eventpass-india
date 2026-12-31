@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { escapeCsvCell } from "./csv";
+import { escapeCsvCell, formatIstDateTime } from "./csv";
 import { indiaDay, periodCondition, type ReportGroup, type ReportPeriod } from "./reportPeriod";
 
 /**
@@ -187,7 +187,7 @@ const STATUS_LABEL: Record<VisitorStatus, string> = {
 };
 
 const UTF8_BOM = String.fromCharCode(0xfeff);
-const HEADER = ["Name", "Email", "Phone", "Event", "Ticket type", "Seat", "Tickets", "Reference", "Status", "Checked in at", "Issued at"];
+const HEADER = ["Name", "Email", "Phone", "Event", "Ticket type", "Seat", "Tickets", "Reference", "Status", "Checked in at (IST)", "Issued at (IST)"];
 
 /** The filtered list as an Excel-friendly CSV (BOM, formula-injection-safe cells). */
 export async function buildVisitorsCsv(filters: VisitorFilters) {
@@ -202,8 +202,8 @@ export async function buildVisitorsCsv(filters: VisitorFilters) {
     row.quantity,
     row.reference,
     STATUS_LABEL[row.status],
-    row.checkedInAt ? new Date(row.checkedInAt).toISOString() : "",
-    new Date(row.issuedAt).toISOString(),
+    formatIstDateTime(row.checkedInAt),
+    formatIstDateTime(row.issuedAt),
   ].map(escapeCsvCell).join(","));
   return { csv: UTF8_BOM + [HEADER.map(escapeCsvCell).join(","), ...lines].join("\n"), count: rows.length };
 }

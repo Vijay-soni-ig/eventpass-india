@@ -28,7 +28,7 @@ import { formatMoney } from "@/lib/money";
 
 const WIDGETS = [
   { id: "ORGANIZER_EVENT_KPI", label: "Events", description: "Total events in the selected period.", permission: "event:view" as Permission, icon: BarChart3, width: 3, height: 2 },
-  { id: "ORGANIZER_REVENUE_KPI", label: "Gross revenue", description: "Ticket plus stall gross revenue.", permission: "payment:view" as Permission, icon: Wallet, width: 3, height: 2 },
+  { id: "ORGANIZER_REVENUE_KPI", label: "Gross revenue", description: "Ticket plus stall payments received from buyers, before refunds.", permission: "payment:view" as Permission, icon: Wallet, width: 3, height: 2 },
   { id: "ORGANIZER_ATTENDANCE_KPI", label: "Attendance rate", description: "Issued tickets that checked in.", permission: "registration:view" as Permission, icon: CheckCircle2, width: 3, height: 2 },
   { id: "ORGANIZER_STALL_OCCUPANCY", label: "Stall occupancy", description: "Reserved and sold stalls.", permission: "stall:manage" as Permission, icon: BarChart3, width: 4, height: 3 },
   { id: "ORGANIZER_LEAD_CONVERSION", label: "Lead conversion", description: "Converted versus lost leads.", permission: "lead:analytics" as Permission, icon: TrendingUp, width: 4, height: 3 },
