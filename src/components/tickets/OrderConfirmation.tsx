@@ -103,6 +103,20 @@ export function OrderConfirmation({ orderId, isFree, event, visitDate }: Props) 
   };
   const stillIssuing = tickets.length === 0 && polls.current < MAX_POLLS;
 
+  // Paid, but the server has not issued a ticket after waiting. Never tell the buyer it is confirmed then.
+  if (!isFree && !ticketsQuery.isLoading && tickets.length === 0 && !stillIssuing) {
+    return (
+      <div className="py-6 text-center" role="alert">
+        <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-semibold outline-none">We could not issue your ticket yet</h2>
+        <p className="mt-2 text-muted-foreground">Your payment went through, but your ticket is not ready. If it does not appear in My tickets soon, the money is returned to you. Contact support with the order reference below and we will sort it out.</p>
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <Button asChild><Link to="/my-tickets">Go to My tickets</Link></Button>
+        </div>
+        <p className="mt-4 text-xs text-muted-foreground">Order reference <span className="font-mono">{orderId.slice(0, 8).toUpperCase()}</span></p>
+      </div>
+    );
+  }
+
   return (
     <div className="py-6 text-center">
       <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-success/15">
