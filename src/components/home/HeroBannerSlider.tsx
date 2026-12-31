@@ -125,7 +125,7 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
     <section
       aria-roledescription="carousel"
       aria-label="Featured events"
-      className="relative pt-4 sm:pt-6"
+      className="relative pt-3 sm:pt-5"
       onMouseEnter={() => setHovering(true)}
       onMouseLeave={() => setHovering(false)}
       onFocus={() => setFocusWithin(true)}
@@ -140,7 +140,11 @@ export function HeroBannerSlider({ slides, intervalMs = 6000 }: HeroBannerSlider
       <div
         ref={track}
         onScroll={onScroll}
-        className="flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth px-[6%] [scrollbar-width:none] sm:gap-4 sm:px-[10%] lg:px-[14%] [&::-webkit-scrollbar]:hidden motion-reduce:scroll-auto"
+        className={cn(
+          "flex snap-x snap-mandatory gap-3 overflow-x-auto scroll-smooth [scrollbar-width:none] sm:gap-4 [&::-webkit-scrollbar]:hidden motion-reduce:scroll-auto",
+          // The side space is for the neighbours peeking in; a single picture lines up with the page instead.
+          count > 1 ? "px-[6%] sm:px-[10%] lg:px-[14%]" : "container mx-auto px-4",
+        )}
       >
         {slides.map((slide, i) => {
           const to = slide.eventId ? getPublicEventPath(slide.eventId) : slide.href;

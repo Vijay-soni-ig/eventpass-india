@@ -88,4 +88,22 @@ test.describe("Contact form", () => {
     await page.getByRole("button", { name: "Send Message" }).click();
     await expect(page.getByText(SUCCESS)).toBeVisible();
   });
+
+  test("an organizer can say so, and no stray dots show beside the choices", async ({ page }) => {
+    let sent: Record<string, unknown> | undefined;
+    await page.route("**/api/public/contact-requests", async (route) => {
+      sent = route.request().postDataJSON() as Record<string, unknown>;
+      await route.fulfill({ status: 201, json: { request: { id: "r1" } } });
+    });
+    await page.goto("/contact");
+    for (const name of ["Visitor", "Exhibitor", "Organizer"]) {
+      const box = await page.getByRole("radio", { name }).boundingBox();
+      expect(box!.width).toBeLessThanOrEqual(2);
+    }
+    await page.getByText("Organizer", { exact: true }).click();
+    await fillForm(page, "e2e-contact-organizer@example.com");
+    await page.getByRole("button", { name: "Send message" }).click();
+    await expect(page.getByText(SUCCESS)).toBeVisible();
+    expect(sent).toMatchObject({ userType: "organizer" });
+  });
 });

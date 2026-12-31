@@ -8,6 +8,7 @@ import { claimNotificationDelivery, markNotificationDeliverySent, markNotificati
 import { sendInApp, sendEmail, sendPush } from "./notificationProviders";
 import { ticketPdfAttachments } from "./eventTicketConfirmation";
 import { stallInvoicePdfForEmail } from "./stallInvoiceData";
+import { eventForEmail } from "./emailLayout";
 import { sendWhatsApp } from "./whatsappProvider";
 import { getNotificationEvent } from "./notificationEventRegistry";
 import { sentByDefault } from "./notificationChannelCatalog";
@@ -181,7 +182,7 @@ export async function processOneDelivery(workerId: string): Promise<"processed" 
         : intent.event_type === "STALL_BOOKING_CONFIRMED" && intent.entity_id
         ? await stallInvoicePdfForEmail(payload, intent.entity_id)
         : undefined;
-      result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt, attachments, unsubscribe: unsubscribeLinks(delivery.recipientUserId, String(intent.event_type)) });
+      result = await sendEmail({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt, attachments, unsubscribe: unsubscribeLinks(delivery.recipientUserId, String(intent.event_type)), eventType: String(intent.event_type), event: await eventForEmail(payload, intent.entity_type, intent.entity_id) });
     } else if (delivery.channel === "PUSH") {
       result = await sendPush({ recipientUserId: delivery.recipientUserId, content, attempts: delivery.attempts, forceFailUntilAttempt });
     } else {

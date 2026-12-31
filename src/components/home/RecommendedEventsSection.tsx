@@ -45,9 +45,10 @@ export function RecommendedEventsSection() {
     });
   }, [data]);
 
-  if (loading || !data?.items?.length) return null;
+  // Without anything learnt from the visitor this would only repeat the other rows.
+  if (loading || !data?.items?.length || !data.personalized) return null;
 
-  const heading = data.personalized ? "Events you may like" : data.city ? "Recommended events near " + data.city : "Recommended for you";
+  const heading = "Events you may like";
   const subtitle = data.reason ?? undefined;
 
   const hide = (event: Exhibition, position: number) => {

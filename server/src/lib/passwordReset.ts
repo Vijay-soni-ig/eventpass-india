@@ -61,10 +61,10 @@ export async function requestPasswordReset(email: string): Promise<void> {
     content: {
       title: guest ? "Open your tickets on ExhibitTix" : "Reset your ExhibitTix password",
       body: guest
-        ? "Tickets were sold or given to you with this email address. Set a password with this link to see them online. It expires in 1 hour and can be used once. " +
+        ? "Tickets were sold or given to you with this email address. Set a password to see them online. It expires in 1 hour and can be used once. " +
           "If you didn't ask for this, you can ignore this email. Your tickets still work."
         : "We received a request to reset your ExhibitTix password. This link expires in 1 hour and can be used once. " +
-          "If you didn't ask for this, you can ignore this email — your password won't change.",
+          "If you didn't ask for this, you can ignore this email. Your password won't change.",
       actionUrl,
     },
   });

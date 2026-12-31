@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { MarketingHero } from "@/components/layout/MarketingHero";
-import { Mail, Phone, MapPin, Clock, Send, Building2, Ticket, Loader2, Check, AlertCircle } from "lucide-react";
+import { Link } from "react-router-dom";
+import { Mail, Phone, MapPin, Clock, Loader2, Check, AlertCircle, ChevronRight, LifeBuoy, Ticket } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -23,33 +23,31 @@ const mapUrl = (address: string) => `https://www.google.com/maps/search/?api=1&q
 // A phone, hours or address card is shown only when it has been configured — never a placeholder.
 function buildContactInfo(contact: SiteContact) {
   return [
-    {
-      icon: Mail,
-      title: "Email us",
-      detail: contact.supportEmail,
-      subDetail: "We respond within 24 hours",
-      href: `mailto:${contact.supportEmail}`,
-      external: false,
-    },
-    ...(contact.supportPhone
-      ? [{ icon: Phone, title: "Call us", detail: contact.supportPhone, subDetail: contact.supportHours ?? "", href: telHref(contact.supportPhone), external: false }]
-      : []),
-    ...(contact.supportAddress
-      ? [{ icon: MapPin, title: "Visit us", detail: contact.supportAddress, subDetail: "", href: mapUrl(contact.supportAddress), external: true }]
-      : []),
-    ...(contact.supportHours
-      ? [{ icon: Clock, title: "Business hours", detail: contact.supportHours, subDetail: "", href: null as string | null, external: false }]
-      : []),
+    { icon: Mail, title: "Email", detail: contact.supportEmail, href: `mailto:${contact.supportEmail}` as string | null, external: false },
+    ...(contact.supportPhone ? [{ icon: Phone, title: "Phone", detail: contact.supportPhone, href: telHref(contact.supportPhone), external: false }] : []),
+    ...(contact.supportHours ? [{ icon: Clock, title: "Support hours", detail: contact.supportHours, href: null, external: false }] : []),
+    ...(contact.supportAddress ? [{ icon: MapPin, title: "Office", detail: contact.supportAddress, href: mapUrl(contact.supportAddress), external: true }] : []),
   ];
 }
 
-const FAQS = [
-  { q: "How do I book tickets?", a: "Simply find your exhibition, select tickets, and pay securely online. You'll receive instant confirmation." },
-  { q: "Can I cancel my booking?", a: "That depends on the event. Its page shows the organizer's refund policy, and you can ask for a refund from your ticket in My tickets." },
-  { q: "How do I list my exhibition?", a: "Create an organizer account, add your exhibition details and tickets, then publish it." },
-  { q: "Is my payment secure?", a: "Yes. You pay on Razorpay's secure checkout, and we never see or keep your card details." },
-  { q: "How do I contact support?", a: "You can email us or fill out this contact form. We respond within 24 hours." },
+const SHORTCUTS = [
+  { icon: Ticket, title: "Your tickets and refunds", detail: "Open a ticket, or ask for a refund", to: "/my-tickets" },
+  { icon: LifeBuoy, title: "Help center", detail: "Answers for visitors, exhibitors and organizers", to: "/help" },
 ];
+
+const FAQS = [
+  { q: "Where is my ticket?", a: "In My tickets, with its QR code. We also email it to you when you book." },
+  { q: "Can I cancel my booking?", a: "That depends on the event. Its page shows the organizer's refund policy, and you can ask for a refund from your ticket in My tickets." },
+  { q: "I paid, but I have no ticket. What now?", a: "Wait a few minutes and open My tickets again. If it is still missing, send us a message with the email address you booked with." },
+  { q: "How do I list my event?", a: "Create an organizer account, add your event details and tickets, then publish it." },
+  { q: "Is my payment secure?", a: "Yes. You pay on Razorpay's secure checkout, and we never see or keep your card details." },
+];
+
+const USER_TYPES = [
+  { value: "visitor", label: "Visitor" },
+  { value: "exhibitor", label: "Exhibitor" },
+  { value: "organizer", label: "Organizer" },
+] as const;
 
 const LIMITS = {
   name: { min: 2, max: 100 },
@@ -70,7 +68,7 @@ interface FormData {
   phone: string;
   subject: string;
   message: string;
-  userType: "visitor" | "exhibitor";
+  userType: (typeof USER_TYPES)[number]["value"];
 }
 
 type FieldErrors = Partial<Record<keyof Omit<FormData, "userType">, string>>;
@@ -107,8 +105,9 @@ function validate(data: FormData): FieldErrors {
 }
 
 const SUBJECT_PLACEHOLDER: Record<FormData["userType"], string> = {
-  visitor: "How can we help with your ticket or visit?",
-  exhibitor: "How can we help with your exhibition or stall?",
+  visitor: "My ticket did not arrive",
+  exhibitor: "My stall booking",
+  organizer: "Listing my event",
 };
 
 const ContactUs = () => {
@@ -177,256 +176,213 @@ const ContactUs = () => {
     <div className="min-h-screen bg-background">
       <SeoHead title="Contact ExhibitTix | Support & Enquiries" description="Send the ExhibitTix team a message, or reach us by email or phone, for help with tickets, stall bookings and exhibitions." canonicalUrl="/contact" />
       <Header />
-      <main>
+      <main className="container mx-auto px-4 py-8 md:py-12">
+        <header className="mb-6 max-w-2xl md:mb-8">
+          <h1 className="font-display text-3xl font-semibold md:text-4xl">Contact us</h1>
+          <p className="mt-2 text-muted-foreground">Tell us what you need help with. We reply by email within 24 hours.</p>
+        </header>
 
-      {/* Hero */}
-      <MarketingHero eyebrow="Get in touch" title="Contact us" description="Have questions? We're here to help. Send us a message and our team will get back to you as soon as possible." />
-
-      {/* Contact Info Cards */}
-      <section className="py-10 -mt-6">
-        <div className="container mx-auto px-4">
-          <div className={"grid grid-cols-1 sm:grid-cols-2 gap-4 " + (contactInfo.length >= 4 ? "lg:grid-cols-4" : contactInfo.length === 3 ? "lg:grid-cols-3" : "lg:grid-cols-2")}>
-            {contactInfo.map((info) => {
-              const cardBody = (
-                <CardContent className="p-5 text-center h-full flex flex-col items-center">
-                  <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center mb-3 shrink-0 transition-colors group-hover:bg-primary/20">
-                    <info.icon className="w-6 h-6 text-primary" aria-hidden="true" />
-                  </div>
-                  <h3 className="font-semibold mb-1">{info.title}</h3>
-                  <p className="text-foreground font-medium">{info.detail}</p>
-                  {info.subDetail && <p className="text-sm text-muted-foreground">{info.subDetail}</p>}
-                </CardContent>
-              );
-
-              if (!info.href) {
-                return (
-                  <Card key={info.title} className="card-premium h-full transition-shadow hover:shadow-md motion-reduce:transition-none">
-                    {cardBody}
-                  </Card>
-                );
-              }
-
-              return (
-                <a
-                  key={info.title}
-                  href={info.href}
-                  {...(info.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
-                  className="group block h-full rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
-                  aria-label={`${info.title}: ${info.detail}`}
-                >
-                  <Card className="card-premium h-full cursor-pointer transition-all hover:shadow-md hover:border-primary/40 motion-reduce:transition-none">
-                    {cardBody}
-                  </Card>
-                </a>
-              );
-            })}
-          </div>
-        </div>
-      </section>
-
-      {/* Contact Form + Quick Help */}
-      <section className="pb-16 pt-4 bg-muted/30">
-        <div className="container mx-auto px-4">
-          <div className="grid lg:grid-cols-2 gap-10 lg:gap-12">
-            <div>
-              <h2 className="section-title text-left mb-3">Send us a message</h2>
-              <p className="text-muted-foreground mb-6">
-                Fill out the form below and our team will get back to you within 24 hours.{contact.supportPhone ? " For urgent queries, please call us directly." : ""}
-              </p>
-
-              <Card className="border-0 shadow-lg">
-                {justSubmitted ? (
-                  <CardContent className="p-6 py-12 text-center" role="status" aria-live="polite">
-                    <div className="w-16 h-16 rounded-full bg-emerald flex items-center justify-center mx-auto mb-5 animate-scale-in">
-                      <Check className="w-8 h-8 text-emerald-foreground" aria-hidden="true" />
-                    </div>
-                    <h3 className="font-display text-xl font-semibold mb-2">Message sent successfully</h3>
-                    <p className="text-muted-foreground max-w-sm mx-auto mb-6">
-                      Thanks for contacting ExhibitTix. Our team will get back to you within 24 hours.
-                    </p>
-                    <Button variant="outline" onClick={() => setJustSubmitted(false)}>
-                      Send another message
-                    </Button>
-                  </CardContent>
-                ) : (
-                <CardContent className="p-6">
-                  <form onSubmit={handleSubmit} noValidate className="space-y-5">
-                    <div>
-                      <Label className="text-sm font-medium">I am a</Label>
-                      <RadioGroup
-                        value={formData.userType}
-                        onValueChange={(value) => setField("userType", value as FormData["userType"])}
-                        className="grid grid-cols-2 gap-2 mt-2 max-w-xs"
-                      >
-                        <div className="relative">
-                          <RadioGroupItem value="visitor" id="userType-visitor" aria-label="Visitor" className="peer sr-only" />
-                          <Label
-                            htmlFor="userType-visitor"
-                            className="flex items-center justify-center gap-2 min-h-[44px] rounded-lg border border-input text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none hover:bg-muted peer-data-[state=checked]:bg-primary peer-data-[state=checked]:text-primary-foreground peer-data-[state=checked]:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
-                          >
-                            <Ticket className="w-4 h-4" aria-hidden="true" />
-                            Visitor
-                          </Label>
-                        </div>
-                        <div className="relative">
-                          <RadioGroupItem value="exhibitor" id="userType-exhibitor" aria-label="Exhibitor" className="peer sr-only" />
-                          <Label
-                            htmlFor="userType-exhibitor"
-                            className="flex items-center justify-center gap-2 min-h-[44px] rounded-lg border border-input text-sm font-medium cursor-pointer transition-colors motion-reduce:transition-none hover:bg-muted peer-data-[state=checked]:bg-primary peer-data-[state=checked]:text-primary-foreground peer-data-[state=checked]:border-primary peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2"
-                          >
-                            <Building2 className="w-4 h-4" aria-hidden="true" />
-                            Exhibitor
-                          </Label>
-                        </div>
-                      </RadioGroup>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="name">Full Name</Label>
-                        <Input
-                          id="name"
-                          placeholder="Your name"
-                          value={formData.name}
-                          onChange={(e) => setField("name", e.target.value)}
-                          maxLength={LIMITS.name.max}
-                          aria-invalid={!!errors.name}
-                          aria-describedby={errors.name ? "name-error" : undefined}
-                          className="mt-1.5"
-                        />
-                        {errors.name && <p id="name-error" role="alert" className="text-sm text-destructive mt-1">{errors.name}</p>}
-                      </div>
-                      <div>
-                        <Label htmlFor="email">Email</Label>
-                        <Input
-                          id="email"
-                          type="email"
-                          placeholder="your@email.com"
-                          value={formData.email}
-                          onChange={(e) => setField("email", e.target.value)}
-                          maxLength={LIMITS.email.max}
-                          aria-invalid={!!errors.email}
-                          aria-describedby={errors.email ? "email-error" : undefined}
-                          className="mt-1.5"
-                        />
-                        {errors.email && <p id="email-error" role="alert" className="text-sm text-destructive mt-1">{errors.email}</p>}
-                      </div>
-                    </div>
-
-                    <div className="grid sm:grid-cols-2 gap-4">
-                      <div>
-                        <Label htmlFor="phone">Phone (Optional)</Label>
-                        <Input
-                          id="phone"
-                          type="tel"
-                          placeholder="+91 98765 43210"
-                          value={formData.phone}
-                          onChange={(e) => setField("phone", e.target.value)}
-                          maxLength={20}
-                          aria-invalid={!!errors.phone}
-                          aria-describedby={errors.phone ? "phone-error" : undefined}
-                          className="mt-1.5"
-                        />
-                        {errors.phone && <p id="phone-error" role="alert" className="text-sm text-destructive mt-1">{errors.phone}</p>}
-                      </div>
-                      <div>
-                        <Label htmlFor="subject">Subject</Label>
-                        <Input
-                          id="subject"
-                          placeholder={SUBJECT_PLACEHOLDER[formData.userType]}
-                          value={formData.subject}
-                          onChange={(e) => setField("subject", e.target.value)}
-                          maxLength={LIMITS.subject.max}
-                          aria-invalid={!!errors.subject}
-                          aria-describedby={errors.subject ? "subject-error" : undefined}
-                          className="mt-1.5"
-                        />
-                        {errors.subject && <p id="subject-error" role="alert" className="text-sm text-destructive mt-1">{errors.subject}</p>}
-                      </div>
-                    </div>
-
-                    <div>
-                      <div className="flex items-center justify-between">
-                        <Label htmlFor="message">Message</Label>
-                        <span
-                          className={
-                            "text-xs " +
-                            (formData.message.length > LIMITS.message.max * 0.9 ? "text-warning-ink" : "text-muted-foreground")
-                          }
-                        >
-                          {formData.message.length} / {LIMITS.message.max}
-                        </span>
-                      </div>
-                      <Textarea
-                        id="message"
-                        placeholder="Tell us more about your query..."
-                        value={formData.message}
-                        onChange={(e) => setField("message", e.target.value)}
-                        maxLength={LIMITS.message.max}
-                        aria-invalid={!!errors.message}
-                        aria-describedby={errors.message ? "message-error" : undefined}
-                        className="mt-1.5 min-h-[120px]"
-                      />
-                      {errors.message && <p id="message-error" role="alert" className="text-sm text-destructive mt-1">{errors.message}</p>}
-                    </div>
-
-                    <div className="hidden" aria-hidden="true">
-                      <Label htmlFor="contact-website">Website</Label>
-                      <Input id="contact-website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
-                    </div>
-
-                    {submitError && (
-                      <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                        <span>{submitError}</span>
-                      </div>
-                    )}
-
-                    <Button type="submit" size="lg" className="w-full gap-2" disabled={isSubmitting}>
-                      {isSubmitting ? (
-                        <>
-                          <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                          Sending...
-                        </>
-                      ) : (
-                        <>
-                          <Send className="w-4 h-4" aria-hidden="true" />
-                          Send Message
-                        </>
-                      )}
-                    </Button>
-                  </form>
-                </CardContent>
-                )}
-              </Card>
-            </div>
-
-            {/* FAQ Preview */}
-            <div>
-              <h2 className="section-title text-left mb-3">Quick help</h2>
-              <p className="text-muted-foreground mb-6">
-                Find answers to common questions before reaching out.
-              </p>
-
-              <FaqList items={FAQS.map((faq) => ({ question: faq.q, answer: faq.a }))} />
-
-              <div className="mt-6 p-6 rounded-xl bg-primary/10 border border-primary/20">
-                <h3 className="font-semibold mb-2">Need immediate help?</h3>
-                <p className="text-sm text-muted-foreground mb-4">
-                  {contact.supportHours ? `Our support team is available ${contact.supportHours}.` : "Send us a message and our support team will get back to you."}
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-8">
+          <Card>
+            {justSubmitted ? (
+              <CardContent className="p-6 py-12 text-center" role="status" aria-live="polite">
+                <div className="w-16 h-16 rounded-full bg-emerald flex items-center justify-center mx-auto mb-5 animate-scale-in">
+                  <Check className="w-8 h-8 text-emerald-foreground" aria-hidden="true" />
+                </div>
+                <h2 className="font-display text-xl font-semibold mb-2">Message sent successfully</h2>
+                <p className="text-muted-foreground max-w-sm mx-auto mb-6">
+                  Thanks for contacting ExhibitTix. Our team will get back to you within 24 hours.
                 </p>
-                <Button variant="outline" className="gap-2" asChild>
-                  <a href={contact.supportPhone ? telHref(contact.supportPhone) : `mailto:${contact.supportEmail}`}>
-                    {contact.supportPhone ? <Phone className="w-4 h-4" aria-hidden="true" /> : <Mail className="w-4 h-4" aria-hidden="true" />}
-                    {contact.supportPhone ? `Call ${contact.supportPhone}` : `Email ${contact.supportEmail}`}
-                  </a>
+                <Button variant="outline" onClick={() => setJustSubmitted(false)}>
+                  Send another message
                 </Button>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
+              </CardContent>
+            ) : (
+            <CardContent className="p-5 sm:p-6">
+              <form onSubmit={handleSubmit} noValidate className="space-y-5">
+                <div>
+                  <p id="user-type-label" className="text-sm font-medium">I am</p>
+                  <RadioGroup
+                    aria-labelledby="user-type-label"
+                    value={formData.userType}
+                    onValueChange={(value) => setField("userType", value as FormData["userType"])}
+                    className="mt-2 grid grid-cols-3 gap-2 sm:max-w-md"
+                  >
+                    {USER_TYPES.map((type) => (
+                      <div key={type.value} className="relative">
+                        {/* `absolute` beats the item's own `relative`, which would bring the hidden dot back into view. */}
+                        <RadioGroupItem value={type.value} id={`userType-${type.value}`} aria-label={type.label} className="peer sr-only absolute h-px w-px" />
+                        <Label
+                          htmlFor={`userType-${type.value}`}
+                          className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-input text-sm font-medium transition-colors hover:bg-muted peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-data-[state=checked]:border-primary peer-data-[state=checked]:bg-primary/10 peer-data-[state=checked]:text-primary motion-reduce:transition-none dark:peer-data-[state=checked]:text-info-ink"
+                        >
+                          {type.label}
+                        </Label>
+                      </div>
+                    ))}
+                  </RadioGroup>
+                </div>
 
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="name">Full name</Label>
+                    <Input
+                      id="name"
+                      placeholder="Your name"
+                      value={formData.name}
+                      onChange={(e) => setField("name", e.target.value)}
+                      maxLength={LIMITS.name.max}
+                      aria-invalid={!!errors.name}
+                      aria-describedby={errors.name ? "name-error" : undefined}
+                      className="mt-1.5"
+                    />
+                    {errors.name && <p id="name-error" role="alert" className="text-sm text-destructive mt-1">{errors.name}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="email">Email</Label>
+                    <Input
+                      id="email"
+                      type="email"
+                      placeholder="your@email.com"
+                      value={formData.email}
+                      onChange={(e) => setField("email", e.target.value)}
+                      maxLength={LIMITS.email.max}
+                      aria-invalid={!!errors.email}
+                      aria-describedby={errors.email ? "email-error" : undefined}
+                      className="mt-1.5"
+                    />
+                    {errors.email && <p id="email-error" role="alert" className="text-sm text-destructive mt-1">{errors.email}</p>}
+                  </div>
+                </div>
+
+                <div className="grid sm:grid-cols-2 gap-4">
+                  <div>
+                    <Label htmlFor="phone">Phone (optional)</Label>
+                    <Input
+                      id="phone"
+                      type="tel"
+                      placeholder="+91 98765 43210"
+                      value={formData.phone}
+                      onChange={(e) => setField("phone", e.target.value)}
+                      maxLength={20}
+                      aria-invalid={!!errors.phone}
+                      aria-describedby={errors.phone ? "phone-error" : undefined}
+                      className="mt-1.5"
+                    />
+                    {errors.phone && <p id="phone-error" role="alert" className="text-sm text-destructive mt-1">{errors.phone}</p>}
+                  </div>
+                  <div>
+                    <Label htmlFor="subject">Subject</Label>
+                    <Input
+                      id="subject"
+                      placeholder={SUBJECT_PLACEHOLDER[formData.userType]}
+                      value={formData.subject}
+                      onChange={(e) => setField("subject", e.target.value)}
+                      maxLength={LIMITS.subject.max}
+                      aria-invalid={!!errors.subject}
+                      aria-describedby={errors.subject ? "subject-error" : undefined}
+                      className="mt-1.5"
+                    />
+                    {errors.subject && <p id="subject-error" role="alert" className="text-sm text-destructive mt-1">{errors.subject}</p>}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="message">Message</Label>
+                    <span
+                      className={
+                        "text-xs " +
+                        (formData.message.length > LIMITS.message.max * 0.9 ? "text-warning-ink" : "text-muted-foreground")
+                      }
+                    >
+                      {formData.message.length} / {LIMITS.message.max}
+                    </span>
+                  </div>
+                  <Textarea
+                    id="message"
+                    placeholder="What happened, and what would you like us to do?"
+                    value={formData.message}
+                    onChange={(e) => setField("message", e.target.value)}
+                    maxLength={LIMITS.message.max}
+                    aria-invalid={!!errors.message}
+                    aria-describedby={errors.message ? "message-error" : undefined}
+                    className="mt-1.5 min-h-[120px]"
+                  />
+                  {errors.message && <p id="message-error" role="alert" className="text-sm text-destructive mt-1">{errors.message}</p>}
+                </div>
+
+                <div className="hidden" aria-hidden="true">
+                  <Label htmlFor="contact-website">Website</Label>
+                  <Input id="contact-website" tabIndex={-1} autoComplete="off" value={honeypot} onChange={(e) => setHoneypot(e.target.value)} />
+                </div>
+
+                {submitError && (
+                  <div role="alert" className="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>{submitError}</span>
+                  </div>
+                )}
+
+                <Button type="submit" size="lg" className="w-full gap-2 sm:w-auto sm:min-w-44" disabled={isSubmitting}>
+                  {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
+                  {isSubmitting ? "Sending..." : "Send message"}
+                </Button>
+              </form>
+            </CardContent>
+            )}
+          </Card>
+
+          <aside className="space-y-6">
+            <section aria-labelledby="reach-heading" className="rounded-xl border border-border bg-card p-5">
+              <h2 id="reach-heading" className="font-display text-lg font-semibold">Reach us directly</h2>
+              <ul className="mt-3 space-y-1">
+                {contactInfo.map((info) => (
+                  <li key={info.title} className="flex min-h-11 items-center gap-3 py-1.5">
+                    <info.icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{info.title}</p>
+                      {info.href ? (
+                        <a
+                          href={info.href}
+                          {...(info.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                          className="break-words text-sm font-medium underline-offset-4 hover:text-primary hover:underline"
+                        >
+                          {info.detail}
+                        </a>
+                      ) : (
+                        <p className="break-words text-sm font-medium">{info.detail}</p>
+                      )}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </section>
+
+            <section aria-labelledby="shortcuts-heading" className="rounded-xl border border-border bg-card p-5">
+              <h2 id="shortcuts-heading" className="font-display text-lg font-semibold">Faster than a message</h2>
+              <ul className="mt-2 divide-y divide-border">
+                {SHORTCUTS.map((item) => (
+                  <li key={item.to}>
+                    <Link to={item.to} className="group flex min-h-11 items-center gap-3 py-3">
+                      <item.icon className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-sm font-medium group-hover:text-primary">{item.title}</span>
+                        <span className="block text-xs text-muted-foreground">{item.detail}</span>
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </aside>
+        </div>
+
+        <section aria-labelledby="faq-heading" className="mt-10 md:mt-14">
+          <h2 id="faq-heading" className="mb-4 font-display text-2xl font-semibold">Common questions</h2>
+          <FaqList items={FAQS.map((faq) => ({ question: faq.q, answer: faq.a }))} />
+        </section>
       </main>
       <Footer />
     </div>

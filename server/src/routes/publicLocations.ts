@@ -3,7 +3,7 @@ import { getAllCitiesOfCountry, getCitiesOfState, getCountries, getStatesOfCount
 import { publicReadRateLimit } from "../middleware/rateLimit";
 
 // Countries, their states and the cities of each state, for the location dropdowns. The data ships with the server
-// (countries-states-cities-database, ODbL; attribution is shown in the site footer) and never changes while the
+// (countries-states-cities-database, ODbL; attribution is shown at the end of the About page) and never changes while the
 // process runs, so each answer is built once and then served from memory.
 const router = Router();
 

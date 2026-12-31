@@ -190,3 +190,6 @@ Every screen is for someone in a hurry. Check a new or changed screen against th
 9. Public pages: one way to search and one way to buy on a screen. The event page has one booking card (a bar at the bottom on a phone); it has no button when there is nothing to buy. Below the banner the tickets come first, long parts show their first lines or rows with "Read more" or "See all", a section without content is left out, and a tab has the same name as its section (at most five, so they fit a phone).
 10. A choice of a few things (a visit day, a number of seats) is a row of buttons, not a field to fill in.
 11. "Log in", "Sign up" and "Log out", never "Sign in" or "Login" for the same thing.
+12. Every page has the same header, with the one event search in it (on a phone, in a row under the logo). A page never adds a second search box for events.
+13. The home page never says the same thing twice: a row whose events another row already shows is left out, and what the header offers (categories, "This weekend", "Free") is not repeated below.
+14. Every email uses `server/src/lib/emailLayout.ts`: heading, message, the event it is about, one button that says where it leads.

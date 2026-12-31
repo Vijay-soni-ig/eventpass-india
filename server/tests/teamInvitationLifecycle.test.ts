@@ -480,7 +480,7 @@ test("exhibitor invitation email escapes business-controlled HTML content", asyn
     });
     assert.equal(response.status, 201, await response.text());
     assert.match(capturedHtml, /Exhibitor &lt;img src=x onerror=alert\(1\)&gt; &amp; &quot;Partners&quot;/);
-    assert.doesNotMatch(capturedHtml, /<img\s/i);
+    assert.doesNotMatch(capturedHtml, /<img src=x|<img[^>]*onerror/i);
     assert.match(capturedHtml, /<a href="https?:\/\//);
   } finally {
     globalThis.fetch = originalFetch;

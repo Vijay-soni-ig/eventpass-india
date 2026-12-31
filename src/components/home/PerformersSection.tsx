@@ -61,7 +61,7 @@ export function PerformersSection() {
 
   if (isLoading) {
     return (
-      <section className="container mx-auto px-4 py-10" aria-busy="true" aria-label="Artists and speakers">
+      <section className="container mx-auto px-4 py-5 sm:py-6" aria-busy="true" aria-label="Artists and speakers">
         <Skeleton className="mb-5 h-7 w-56" />
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -74,9 +74,9 @@ export function PerformersSection() {
   if (performers.length === 0) return null;
 
   return (
-    <Reveal as="section" className="container mx-auto px-4 py-10" aria-labelledby="performers-heading">
+    <Reveal as="section" className="container mx-auto px-4 py-5 sm:py-6" aria-labelledby="performers-heading">
       <div className="mb-5">
-        <h2 id="performers-heading" className="font-display text-2xl font-semibold">
+        <h2 id="performers-heading" className="font-display text-xl font-semibold sm:text-2xl">
           Artists &amp; speakers
         </h2>
         <p className="mt-0.5 text-sm text-muted-foreground">See who is on stage, then book the event.</p>

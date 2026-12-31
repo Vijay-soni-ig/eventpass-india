@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { Search, Menu, X, User, ChevronDown, LogOut, MapPin, Building2, Bookmark, Sun, Moon } from "lucide-react";
+import { Search, Menu, X, User, ChevronDown, LogOut, MapPin, Building2, Check, Sun, Moon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -19,9 +19,10 @@ import { getProfileMenu, getListExhibitionHref, getRoleLabel, userDisplayName } 
 import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { PRIMARY_CITIES } from "@/lib/discovery";
 import { citySlugFromName, landingPath } from "@/lib/landingPaths";
-import { Check } from "lucide-react";
 import { useTheme } from "next-themes";
 import { CategoryStrip } from "@/components/layout/CategoryStrip";
+import { showsCategoryStrip } from "@/lib/categoryStrip";
+import { eventSearchPath } from "@/lib/eventSearch";
 
 // UI-02A: this was a locally-defined array duplicating (and, for
 // "Bangalore" vs the real seeded "Bengaluru", actually diverging from) the
@@ -33,9 +34,66 @@ import { CategoryStrip } from "@/components/layout/CategoryStrip";
 // v2: earlier versions saved the system setting automatically, which left many visitors stuck on dark.
 const PUBLIC_THEME_KEY = "exhibittix-public-theme-v2";
 
-const EVENT_PATH = /^\/(events?|exhibitions?)(\/|$)/;
-
 const cities = PRIMARY_CITIES;
+
+const SIDE_LINK = "flex min-h-9 items-center whitespace-nowrap rounded-md px-2.5 font-medium text-foreground/70 transition-colors hover:text-foreground";
+
+/** The city the whole site is showing: "All cities" or one of the popular ones. */
+function CityMenu({ city, onChoose, className }: { city: string | null; onChoose: (city: string | null) => void; className?: string }) {
+  const label = city ?? "All cities";
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          className={cn("items-center gap-1 rounded-md px-2 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground", className)}
+          aria-label={`Location: ${label}. Change location`}
+        >
+          <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+          <span className="max-w-24 truncate font-medium text-foreground">{label}</span>
+          <ChevronDown className="h-3 w-3 shrink-0" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="max-h-80 w-52 overflow-y-auto">
+        <DropdownMenuItem onClick={() => onChoose(null)} className={cn("flex items-center justify-between", city === null && "bg-primary/10 text-primary")}>
+          All cities
+          {city === null && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <p className="px-2 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">Popular cities</p>
+        {cities.map((name) => (
+          <DropdownMenuItem key={name} onClick={() => onChoose(name)} className={cn("flex items-center justify-between", name === city && "bg-primary/10 text-primary")}>
+            {name}
+            {name === city && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The site's one event search: beside the logo on a wide screen, in its own row under it on a phone. */
+function EventSearch({ value, onChange, onSubmit, className }: { value: string; onChange: (value: string) => void; onSubmit: (e: React.FormEvent) => void; className?: string }) {
+  return (
+    <form role="search" aria-label="Search events" onSubmit={onSubmit} className={cn("relative", className)}>
+      <Search className="pointer-events-none absolute left-3.5 top-1/2 hidden h-4 w-4 md:block -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+      <Input
+        type="text"
+        enterKeyHint="search"
+        placeholder="Search events, venues or cities"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Search events"
+        maxLength={200}
+        className="h-11 w-full rounded-lg pl-3.5 pr-12 text-base placeholder:text-ellipsis md:pl-10 md:pr-24 md:text-sm"
+      />
+      <Button type="submit" size="sm" className="absolute right-1 top-1 h-9 w-9 p-0 md:w-auto md:px-4">
+        <Search className="h-4 w-4 md:hidden" aria-hidden="true" />
+        <span className="sr-only md:not-sr-only">Search</span>
+      </Button>
+    </form>
+  );
+}
 
 const Header = () => {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -62,9 +120,7 @@ const Header = () => {
     };
   }, [publicTheme, resolvedTheme]);
 
-  const togglePublicTheme = () => setPublicTheme(current => current === "light" ? "dark" : "light");
   const { city: selectedCity, setCity: setSelectedCity } = useCity();
-  const cityLabel = selectedCity ?? "All cities";
   const { user, signOut, loading } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -89,49 +145,22 @@ const Header = () => {
     return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
+  // On the events list the box shows what is being searched for, so it can be changed or cleared there.
+  const onEventList = /^\/(events|exhibitions)\/?$/.test(location.pathname);
+  const searchedFor = onEventList ? new URLSearchParams(location.search).get("q") ?? new URLSearchParams(location.search).get("search") ?? "" : "";
+  useEffect(() => setSearchQuery(searchedFor), [searchedFor]);
+
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    // UI-03A: write the trimmed term — see Index.tsx's own handleSearch for
-    // why raw whitespace should never reach the URL.
-    const trimmed = searchQuery.trim();
-    if (trimmed) {
-      const params = new URLSearchParams();
-      params.set("search", trimmed);
-      // Carries the header's own location context into the search, so a
-      // search from any page never silently drops the city the visitor
-      // already chose (see useCityContext.tsx).
-      if (selectedCity) params.set("city", selectedCity);
-      navigate(`/exhibitions?${params.toString()}`);
-      setIsMenuOpen(false);
-    }
+    navigate(eventSearchPath(searchQuery, selectedCity, onEventList ? location.search : null));
+    setIsMenuOpen(false);
   };
 
-  const isActive = (href: string) => {
-    return location.pathname === href;
-  };
+  // Not while someone signs in, pays or manages their account: there is nothing to browse there.
+  const browsing = showsCategoryStrip(location.pathname);
 
   return (
     <>
-      {/* Utility Bar */}
-      <div className="bg-foreground text-background/70 text-xs hidden md:block">
-        <div className="container mx-auto flex items-center justify-between h-8 px-4">
-          <div className="flex items-center gap-4">
-            <Link to="/help" className="hover:text-background transition-colors">Help center</Link>
-            <Link to="/about" className="hover:text-background transition-colors">About us</Link>
-          </div>
-          <div className="flex items-center gap-4">
-            <Link to="/pricing" className="hover:text-background transition-colors">Pricing</Link>
-            <Link to="/organizers" className="hover:text-background transition-colors flex items-center gap-1">
-              <Building2 className="w-3 h-3" />
-              For organizers
-            </Link>
-            <Link to={getListExhibitionHref(user)} className="hover:text-background transition-colors font-medium text-[hsl(212_98%_70%)] dark:text-background">
-              List your event
-            </Link>
-          </div>
-        </div>
-      </div>
-
       <header
         className={cn(
           "sticky short:relative top-0 z-50 transition-all duration-300",
@@ -142,103 +171,17 @@ const Header = () => {
       >
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between h-16 lg:h-[68px] gap-3">
-            {/* Logo + City */}
-            <div className="flex items-center gap-3 shrink-0">
-              <Link to="/" className="flex min-h-11 items-center gap-2">
-                <img src="/brand/logo-horizontal.svg" alt="ExhibitTix" width={144} height={32} className="h-8 w-auto dark:hidden lg:h-9" />
-                <img src="/brand/logo-horizontal-reversed.svg" alt="ExhibitTix" width={144} height={32} className="hidden h-8 w-auto dark:block lg:h-9" />
-              </Link>
+            <Link to="/" className="flex min-h-11 shrink-0 items-center gap-2">
+              <img src="/brand/logo-horizontal.svg" alt="ExhibitTix" width={144} height={32} className="h-8 w-auto dark:hidden lg:h-9" />
+              <img src="/brand/logo-horizontal-reversed.svg" alt="ExhibitTix" width={144} height={32} className="hidden h-8 w-auto dark:block lg:h-9" />
+            </Link>
 
-              {/* City Indicator — the single primary location control for
-                  the whole app (see useCityContext.tsx); every other
-                  city-related UI on the homepage reads this same value. */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    className="hidden sm:flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors px-2 py-1 rounded-md hover:bg-muted"
-                    aria-label={`Location: ${cityLabel}. Change location`}
-                  >
-                    <MapPin className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
-                    <span className="font-medium text-foreground max-w-24 truncate">{cityLabel}</span>
-                    <ChevronDown className="w-3 h-3" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-52 max-h-80 overflow-y-auto">
-                  <DropdownMenuItem
-                    onClick={() => chooseCity(null)}
-                    className={cn("flex items-center justify-between", selectedCity === null && "bg-primary/10 text-primary")}
-                  >
-                    All cities
-                    {selectedCity === null && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <p className="px-2 pt-1.5 pb-1 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                    Popular
-                  </p>
-                  {cities.map((city) => (
-                    <DropdownMenuItem
-                      key={city}
-                      onClick={() => chooseCity(city)}
-                      className={cn("flex items-center justify-between", city === selectedCity && "bg-primary/10 text-primary")}
-                    >
-                      {city}
-                      {city === selectedCity && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
-
-            {/* Search Bar - Desktop (prominent) */}
-            {/* Left out on the home page, whose own large search is the first thing under the header. */}
-            <form onSubmit={handleSearch} className={cn("hidden flex-1 max-w-lg mx-4", location.pathname !== "/" && "md:block")}>
-              <div className="relative">
-                <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                <Input
-                  type="text"
-                  placeholder="Search events, cities, venues"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  aria-label="Search all events"
-                  maxLength={200}
-                  className="pl-10 h-10 bg-muted/50 border-border/50 focus:border-primary focus:bg-card text-sm w-full"
-                />
-              </div>
-            </form>
-
-            {/* Desktop Navigation */}
-            <nav className={cn("hidden lg:flex items-center gap-1 shrink-0", location.pathname === "/" && "ml-auto")}>
-              <Link
-                to="/events"
-                className={cn(
-                  "px-3 py-2 rounded-lg text-sm font-medium transition-colors",
-                  EVENT_PATH.test(location.pathname)
-                    ? "text-primary bg-primary/5 dark:text-info-ink"
-                    : "text-foreground/70 hover:text-foreground hover:bg-muted"
-                )}
-              >
-                Events
-              </Link>
-
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button className="px-3 py-2 rounded-lg text-sm font-medium text-foreground/70 hover:text-foreground hover:bg-muted transition-colors flex items-center gap-1">
-                    Cities
-                    <ChevronDown className="w-3 h-3" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-52">
-                  {cities.map((city) => (
-                    <DropdownMenuItem key={city} asChild>
-                      <Link to={landingPath(citySlugFromName(city), null)}>Events in {city}</Link>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </nav>
+            <EventSearch value={searchQuery} onChange={setSearchQuery} onSubmit={handleSearch} className="hidden max-w-2xl flex-1 md:block lg:ml-4" />
 
             {/* Right Actions */}
             <div className="flex items-center gap-2 shrink-0">
+              {/* The single location control for the whole app (see useCityContext.tsx). */}
+              <CityMenu city={selectedCity} onChoose={chooseCity} className="hidden min-h-11 md:flex" />
               {/* Login/Account */}
               {!loading && (
                 user ? (
@@ -273,55 +216,6 @@ const Header = () => {
           {/* Mobile Menu */}
           {isMenuOpen && (
             <div data-testid="mobile-menu-panel" className="lg:hidden pb-[calc(1.5rem+env(safe-area-inset-bottom))] animate-slide-down border-t border-border/50 pt-4 max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain">
-              <form onSubmit={handleSearch} className="mb-4 md:hidden">
-                <div className="relative">
-                  <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                  <Input
-                    type="text"
-                    placeholder="Search events, cities"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    aria-label="Search all events"
-                    maxLength={200}
-                    className="pl-10"
-                  />
-                </div>
-              </form>
-
-              {/* City selector mobile */}
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <button
-                    className="flex sm:hidden items-center gap-1.5 text-sm text-foreground font-medium px-3 py-2.5 rounded-lg hover:bg-muted w-full mb-2"
-                    aria-label={`Location: ${cityLabel}. Change location`}
-                  >
-                    <MapPin className="w-4 h-4 text-primary" aria-hidden="true" />
-                    {cityLabel}
-                    <ChevronDown className="w-3 h-3 ml-auto" aria-hidden="true" />
-                  </button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="start" className="w-52 max-h-80 overflow-y-auto">
-                  <DropdownMenuItem
-                    onClick={() => chooseCity(null)}
-                    className={cn("flex items-center justify-between", selectedCity === null && "bg-primary/10 text-primary")}
-                  >
-                    All cities
-                    {selectedCity === null && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  {cities.map((city) => (
-                    <DropdownMenuItem
-                      key={city}
-                      onClick={() => chooseCity(city)}
-                      className={cn("flex items-center justify-between", city === selectedCity && "bg-primary/10 text-primary")}
-                    >
-                      {city}
-                      {city === selectedCity && <Check className="w-3.5 h-3.5" aria-hidden="true" />}
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-              
               <div className="flex items-center justify-between px-3 py-2 mb-2 rounded-lg bg-muted/60">
                 <span className="text-sm font-medium">Website appearance</span>
                 <div className="flex items-center gap-1">
@@ -336,28 +230,7 @@ const Header = () => {
                 {!inApp && <Link to="/pricing" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   Pricing
                 </Link>}
-                {/* UI-02A fix: this previously linked to `/exhibitions?view=cities`,
-                    a query param ExhibitionListing.tsx never reads (its own
-                    `view` state is an unrelated grid/list toggle) — a dead
-                    link that never actually showed a "browse by city" UI.
-                    Replaced with the same real per-city links the desktop
-                    Cities dropdown already uses. */}
-                <p className="pt-1 pb-1.5 px-3 text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  Browse by City
-                </p>
-                <div className="flex flex-wrap gap-2 px-3 pb-2">
-                  {cities.map((city) => (
-                    <Link
-                      key={city}
-                      to={landingPath(citySlugFromName(city), null)}
-                      className="px-3 py-1.5 rounded-full border border-border text-sm hover:bg-muted hover:border-primary transition-colors"
-                      onClick={() => setIsMenuOpen(false)}
-                    >
-                      {city}
-                    </Link>
-                  ))}
-                </div>
-                <Link to="/exhibitors" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
+                <Link to="/organizers" className="flex min-h-11 items-center py-2.5 px-3 rounded-lg hover:bg-muted text-foreground font-medium" onClick={() => setIsMenuOpen(false)}>
                   For organizers
                 </Link>
                 
@@ -411,8 +284,31 @@ const Header = () => {
             </div>
           )}
         </div>
-        <CategoryStrip />
+        {browsing && (
+          <div className="hidden border-t border-border/50 bg-muted/40 md:block">
+            <div className="container mx-auto flex items-center justify-between gap-6 px-4">
+              <CategoryStrip />
+              <ul className="hidden shrink-0 items-center gap-1 text-sm lg:flex">
+                <li className="hidden xl:block"><Link to="/pricing" className={SIDE_LINK}>Pricing</Link></li>
+                <li className="hidden xl:block"><Link to="/organizers" className={SIDE_LINK}>For organizers</Link></li>
+                <li><Link to={getListExhibitionHref(user)} className={cn(SIDE_LINK, "text-primary hover:text-primary dark:text-info-ink")}>List your event</Link></li>
+              </ul>
+            </div>
+          </div>
+        )}
       </header>
+      {/* On a phone the search and the categories scroll away with the page, so only the logo row stays on screen. */}
+      {browsing && (
+        <div className="border-b border-border/50 bg-card md:hidden">
+          <div className="container mx-auto flex items-center gap-1 px-4 pt-3">
+            <EventSearch value={searchQuery} onChange={setSearchQuery} onSubmit={handleSearch} className="min-w-0 flex-1" />
+            <CityMenu city={selectedCity} onChoose={chooseCity} className="-mr-2 flex min-h-11 shrink-0" />
+          </div>
+          <div className="px-4">
+            <CategoryStrip />
+          </div>
+        </div>
+      )}
     </>
   );
 };
