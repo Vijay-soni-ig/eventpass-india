@@ -43,12 +43,13 @@ export default function CreateEvent() {
   const categoryRequired = categoryCount !== null && categoryCount > 0;
   // Genres of the chosen category; the Genre field shows only when it has some.
   const genres = useOrganizerEventGenres(form.categoryId || undefined).data?.categories ?? [];
+  const [titleMissing, setTitleMissing] = useState(false);
   const chooseType = (type: Exclude<EventType, "EXHIBITION">) => { setEventType(type); setStep("details"); };
   const submit = () => {
     if (!eventType) return;
     // A draft can be saved with just a title; the rest is completed later and
     // enforced by the server when the event is published.
-    if (!form.title.trim()) { toast.error("Give your event a title to save a draft"); return; }
+    if (!form.title.trim()) { setTitleMissing(true); document.getElementById("event-title")?.focus(); toast.error("Give your event a title to save a draft"); return; }
     if (form.startDate && form.startDate === form.endDate && form.startTime && form.endTime && form.endTime <= form.startTime) { toast.error("End time must be after the start time"); return; }
     if (form.startDate && form.endDate && form.endDate < form.startDate) { toast.error("End date cannot be before start date"); return; }
     createEvent.mutate({ eventType, title: form.title.trim(), description: form.description.trim() || undefined, categoryId: form.categoryId || undefined, genreId: form.genreId || undefined, languageIds: form.languageIds.length ? form.languageIds : undefined, attendanceMode: form.attendanceMode, ...(form.attendanceMode !== "IN_PERSON" && form.onlineJoinUrl.trim() ? { onlineJoinUrl: form.onlineJoinUrl.trim() } : {}), formatId: form.formatId || undefined,
@@ -80,7 +81,7 @@ export default function CreateEvent() {
         <h2 className="text-lg font-semibold">{EVENT_TYPES.find((type) => type.value === eventType)?.label}</h2></div>
         <Button variant="outline" onClick={() => setStep("type")}><ArrowLeft className="mr-2 h-4 w-4" />Change type</Button></div>
       <div className="grid gap-6 md:grid-cols-2">
-        <div className="space-y-2 md:col-span-2"><Label htmlFor="event-title">Event title *</Label><Input id="event-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="e.g. Ahmedabad Tech Summit 2026" /></div>
+        <div className="space-y-2 md:col-span-2"><Label htmlFor="event-title">Event title *</Label><Input id="event-title" autoFocus value={form.title} onChange={(e) => { setTitleMissing(false); setForm({ ...form, title: e.target.value }); }} aria-invalid={titleMissing || undefined} aria-describedby={titleMissing ? "event-title-error" : undefined} placeholder="e.g. Ahmedabad Tech Summit 2026" />{titleMissing && <p id="event-title-error" className="text-sm text-destructive">Give your event a title</p>}</div>
         <div className="space-y-2 md:col-span-2"><Label htmlFor="event-description">Description</Label><Textarea id="event-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={4} placeholder="Describe what visitors can expect..." /></div>
         <div className="grid gap-6 md:col-span-2 md:grid-cols-2">
           <div className="space-y-2"><Label htmlFor="event-category">Category</Label><EventCategorySelector value={form.categoryId} onChange={(value) => setForm({ ...form, categoryId: value, genreId: value === form.categoryId ? form.genreId : "" })} onTotalChange={setCategoryCount} allowNone={!categoryRequired} placeholder="Search and select category" /></div>

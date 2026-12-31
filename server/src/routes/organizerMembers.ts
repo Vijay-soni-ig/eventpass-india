@@ -173,7 +173,8 @@ router.post("/:organizerId", organizerMemberMutationRateLimit, async (req, res) 
       assertWithinCaller(currentCaller, { role: parsed.data.role, customPermissions });
       const now = new Date();
       const existing = await tx.organizerMembership.findMany({
-        where: { organizerId: req.params.organizerId, invitedEmail, status: { in: ["active", "invited"] } },
+        // The owner, and anyone added without an invitation, has an account but no invited email.
+        where: { organizerId: req.params.organizerId, status: { in: ["active", "invited"] }, OR: [{ invitedEmail }, { user: { email: invitedEmail } }] },
         select: { id: true, userId: true, status: true, invitationExpiresAt: true },
         orderBy: { createdAt: "desc" },
       });

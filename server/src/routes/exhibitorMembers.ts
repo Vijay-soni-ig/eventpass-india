@@ -176,7 +176,8 @@ router.post("/:exhibitorBusinessId", exhibitorMemberMutationRateLimit, async (re
       }
       assertWithinCaller(currentCaller, { role: parsed.data.role, customPermissions });
       const existingMemberships = await tx.exhibitorMembership.findMany({
-        where: { exhibitorBusinessId: req.params.exhibitorBusinessId, invitedEmail, status: { in: ["active", "invited"] } },
+        // The owner, and anyone added without an invitation, has an account but no invited email.
+        where: { exhibitorBusinessId: req.params.exhibitorBusinessId, status: { in: ["active", "invited"] }, OR: [{ invitedEmail }, { user: { email: invitedEmail } }] },
         select: { id: true, userId: true, status: true, invitationExpiresAt: true },
         orderBy: { createdAt: "desc" },
       });

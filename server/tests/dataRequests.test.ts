@@ -66,6 +66,14 @@ after(async () => {
   await stop();
 });
 
+test("a waiting erasure request can be taken back, and only while it waits", async () => {
+  assert.equal((await call("/api/auth/data-requests", { method: "POST", auth: token, body: "{}" })).status, 201);
+  assert.equal((await call("/api/auth/data-requests/pending", { method: "DELETE", auth: token })).status, 200);
+  assert.equal(await prisma.dataRequest.count({ where: { userId } }), 0);
+  assert.equal(await prisma.auditLog.count({ where: { actorUserId: userId, action: "privacy.erasure_withdrawn" } }), 1);
+  assert.equal((await call("/api/auth/data-requests/pending", { method: "DELETE", auth: token })).status, 409);
+});
+
 test("a signed-in person can download their own data", async () => {
   assert.equal((await call("/api/auth/data-export")).status, 401);
   const r = await call("/api/auth/data-export", { auth: token });

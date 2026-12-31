@@ -248,7 +248,7 @@ export default function PublicProfile() {
             <div className="flex items-center gap-3">
               {organizer.coverImageUrl && <img src={organizer.coverImageUrl} alt={`${organizer.name} cover`} className="w-24 h-16 rounded-lg object-cover border border-border" />}
               <Button variant="outline" size="sm" onClick={() => coverInputRef.current?.click()} disabled={uploadCover.isPending}>
-                {uploadCover.isPending ? "Uploading..." : "Upload Cover"}
+                {uploadCover.isPending ? "Uploading..." : "Upload cover"}
               </Button>
               <input
                 id="cover-upload"

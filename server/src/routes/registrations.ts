@@ -3,6 +3,7 @@ import { eventHasEnded } from "../lib/eventLifecycle";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { optionalPhone } from "../lib/phone";
 import { requireAuth } from "../middleware/auth";
 import { profileMutationRateLimit, registrationCreationRateLimit } from "../middleware/rateLimit";
 import { logAudit } from "../lib/audit";
@@ -16,7 +17,7 @@ const createRegistrationSchema = z.object({
   eventId: z.string().uuid(),
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().toLowerCase().email().max(254),
-  phone: z.string().trim().max(30).optional(),
+  phone: optionalPhone,
   companyName: z.string().trim().max(160).optional(),
   consentAccepted: z.literal(true),
 });
@@ -272,14 +273,14 @@ router.get("/mine", requireAuth, async (req, res) => {
     take: 100,
     select: {
       id: true, status: true, registeredAt: true, confirmedAt: true, cancelledAt: true,
-      event: { select: { id: true, title: true, startDate: true, endDate: true, archivedAt: true, attendanceMode: true, onlineJoinUrl: true } },
+      event: { select: { id: true, title: true, startDate: true, endDate: true, venue: true, city: true, archivedAt: true, attendanceMode: true, onlineJoinUrl: true } },
     },
   });
   return res.json({ registrations: registrations.filter((row) => !row.event.archivedAt).map(({ event, ...row }) => ({
     ...row,
     // The join link is for a confirmed seat at an online or hybrid event; pending, waitlisted and cancelled ones do not get it.
     event: {
-      id: event.id, title: event.title, startDate: event.startDate, endDate: event.endDate,
+      id: event.id, title: event.title, startDate: event.startDate, endDate: event.endDate, venue: event.venue, city: event.city,
       onlineJoinUrl: row.status === "CONFIRMED" && event.attendanceMode !== "IN_PERSON" ? event.onlineJoinUrl : null,
     },
   })) });

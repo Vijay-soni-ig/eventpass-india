@@ -3,6 +3,7 @@ import { Prisma } from "@prisma/client";
 import type { EventRegistration } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { optionalPhone } from "../lib/phone";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { organizerIdsWithPermission } from "../lib/access";
 import { logAudit } from "../lib/audit";
@@ -454,7 +455,7 @@ const addAttendeeSchema = z.object({
   eventId: z.string().uuid(),
   fullName: z.string().trim().min(2).max(120),
   email: z.string().trim().toLowerCase().email().max(254),
-  phone: z.string().trim().max(30).optional(),
+  phone: optionalPhone,
   companyName: z.string().trim().max(160).optional(),
 });
 

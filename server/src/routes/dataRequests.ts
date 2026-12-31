@@ -91,6 +91,15 @@ dataRightsRouter.post("/data-requests", requireAuth, dataRequestRateLimit, async
   res.status(201).json({ request });
 });
 
+// Changed their mind while it waits. Only a pending request goes; the audit log keeps that it was asked and taken back.
+dataRightsRouter.delete("/data-requests/pending", requireAuth, dataRequestRateLimit, async (req, res) => {
+  const userId = req.user!.id;
+  const { count } = await prisma.dataRequest.deleteMany({ where: { userId, status: "PENDING" } });
+  if (count === 0) return res.status(409).json({ error: "This request is no longer waiting, so it can't be taken back." });
+  await logAudit({ actorUserId: userId, action: "privacy.erasure_withdrawn", entityType: "User", entityId: userId });
+  res.json({ withdrawn: true });
+});
+
 const adminListQuery = z.object({
   status: z.enum(["PENDING", "COMPLETED", "REJECTED"]).optional(),
   page: z.coerce.number().int().min(1).max(100000).default(1),

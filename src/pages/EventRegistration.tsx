@@ -14,6 +14,7 @@ import Footer from "@/components/layout/Footer";
 import { usePublicEvent } from "@/hooks/usePublicEvents";
 import { api, ApiError } from "@/lib/apiClient";
 import { useAuth } from "@/hooks/useAuth";
+import { useMyRegistrations } from "@/hooks/useMyRegistrations";
 import { downloadEventIcs, googleCalendarUrl } from "@/lib/calendar";
 
 type Registration = {
@@ -33,6 +34,7 @@ export default function EventRegistration() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const { user } = useAuth();
+  const already = useMyRegistrations(!!user).data?.registrations.find((row) => row.event.id === id && row.status !== "CANCELLED");
 
   // A signed-in visitor should not retype who they are; fill only what is still empty.
   useEffect(() => {
@@ -59,6 +61,10 @@ export default function EventRegistration() {
 
   if (!registrationEnabled) {
     return <div className="min-h-screen"><Header/><main className="container mx-auto px-4 py-20"><ErrorState centered title="Registration is unavailable" description="This event is not currently accepting registrations." onRetry={() => navigate(`/event/${event.id}`)}/></main><Footer/></div>;
+  }
+
+  if (already && !registration) {
+    return <div className="min-h-screen"><Header/><main className="container mx-auto px-4 py-20 text-center"><h1 className="text-2xl font-semibold">{already.status === "CONFIRMED" ? "You are already registered" : already.status === "WAITLISTED" ? "You are on the waitlist" : "Your registration is waiting for approval"}</h1><p className="mx-auto mt-2 max-w-md text-muted-foreground">{event.title}</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild><Link to="/my-tickets">See my registration</Link></Button><Button asChild variant="outline"><Link to={`/event/${event.id}`}>Back to event</Link></Button></div></main><Footer/></div>;
   }
 
   async function submit(eventForm: FormEvent) {

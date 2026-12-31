@@ -18,6 +18,8 @@ import { DashboardBreadcrumb } from "@/components/dashboard/DashboardBreadcrumb"
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatDateTime } from "@/lib/dateFormat";
 
+/** "NEW" -> "New", the way the lead list says it. */
+const label = (value: string) => value.charAt(0) + value.slice(1).toLowerCase().replace(/_/g, " ");
 const statuses: EventLeadStatus[] = ["NEW", "CONTACTED", "INTERESTED", "QUALIFIED", "NEGOTIATION", "CONVERTED", "LOST"];
 const priorities: EventLeadPriority[] = ["LOW", "MEDIUM", "HIGH"];
 
@@ -139,8 +141,8 @@ function EventLeadDetail({ leadId }: { leadId: string }) {
       <section className="rounded-xl border border-border bg-card p-6 space-y-4">
         <h2 className="font-semibold">Lead pipeline</h2>
         <div className="grid gap-4 sm:grid-cols-3">
-          <div className="space-y-2"><Label>Status</Label><Select value={lead.status} onValueChange={(value) => update.mutate({ id: lead.id, status: value as EventLeadStatus }, { onSuccess: () => toast.success("Status updated"), onError: (e) => toast.error(e.message) })} disabled={!canManage || lead.status === "ARCHIVED"}><SelectTrigger aria-label="Lead status"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, " ")}</SelectItem>)}</SelectContent></Select></div>
-          <div className="space-y-2"><Label>Priority</Label><Select value={lead.priority} onValueChange={(value) => update.mutate({ id: lead.id, priority: value as EventLeadPriority }, { onSuccess: () => toast.success("Priority updated"), onError: (e) => toast.error(e.message) })} disabled={!canManage || lead.status === "ARCHIVED"}><SelectTrigger aria-label="Lead priority"><SelectValue /></SelectTrigger><SelectContent>{priorities.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label>Status</Label><Select value={lead.status} onValueChange={(value) => update.mutate({ id: lead.id, status: value as EventLeadStatus }, { onSuccess: () => toast.success("Status updated"), onError: (e) => toast.error(e.message) })} disabled={!canManage || lead.status === "ARCHIVED"}><SelectTrigger aria-label="Lead status"><SelectValue /></SelectTrigger><SelectContent>{statuses.map((s) => <SelectItem key={s} value={s}>{label(s)}</SelectItem>)}</SelectContent></Select></div>
+          <div className="space-y-2"><Label>Priority</Label><Select value={lead.priority} onValueChange={(value) => update.mutate({ id: lead.id, priority: value as EventLeadPriority }, { onSuccess: () => toast.success("Priority updated"), onError: (e) => toast.error(e.message) })} disabled={!canManage || lead.status === "ARCHIVED"}><SelectTrigger aria-label="Lead priority"><SelectValue /></SelectTrigger><SelectContent>{priorities.map((p) => <SelectItem key={p} value={p}>{label(p)}</SelectItem>)}</SelectContent></Select></div>
           <div className="space-y-2"><Label>Assigned to</Label><Select value={lead.assignedToUserId ?? "unassigned"} onValueChange={(value) => update.mutate({ id: lead.id, assignedToUserId: value === "unassigned" ? null : value }, { onSuccess: () => toast.success("Assignment updated"), onError: (e) => toast.error(e.message) })} disabled={!canManage || lead.status === "ARCHIVED"}><SelectTrigger aria-label="Assigned to"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="unassigned">Unassigned</SelectItem>{members.filter((m) => m.userId).map((m) => <SelectItem key={m.id} value={m.userId!}>{m.invitedEmail ?? m.userId}</SelectItem>)}</SelectContent></Select></div>
         </div>
         <div className="space-y-2"><Label>CRM notes</Label><Textarea rows={4} value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!canManage || lead.status === "ARCHIVED"} placeholder="Record requirements and next steps..." /></div>

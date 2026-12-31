@@ -10,6 +10,10 @@ export function createInvitationToken(): string {
   return crypto.randomBytes(32).toString("base64url");
 }
 
+/** A reason we wrote for the invited person. Anything else that goes wrong is ours to log, not theirs to read. */
+export class InvitationError extends Error {}
+const ALREADY_IN_TEAM = "You are already in this team, so there is nothing to accept";
+
 export function hashInvitationToken(token: string): string {
   return crypto.createHash("sha256").update(token).digest("hex");
 }
@@ -31,19 +35,19 @@ export async function findInvitationByToken(token: string) {
 
 export async function acceptInvitation(token: string, userId: string, userEmail: string) {
   const found = await findInvitationByToken(token);
-  if (!found) throw new Error("Invitation is invalid or has expired");
+  if (!found) throw new InvitationError("Invitation is invalid or has expired");
   if (found.membership.status !== "invited" || !found.membership.invitedEmail) {
-    throw new Error("Invitation is no longer active");
+    throw new InvitationError("Invitation is no longer active");
   }
 
   const preflightNow = new Date();
   if (found.membership.invitationExpiresAt && found.membership.invitationExpiresAt.getTime() < preflightNow.getTime()) {
-    throw new Error("Invitation has expired");
+    throw new InvitationError("Invitation has expired");
   }
   const normalizedUserEmail = userEmail.trim().toLowerCase();
   const invitedEmail = found.membership.invitedEmail.trim().toLowerCase();
   if (invitedEmail !== normalizedUserEmail) {
-    throw new Error("This invitation was sent to a different email address");
+    throw new InvitationError("This invitation was sent to a different email address");
   }
 
   // A pending membership must not already be bound to a user. Parent-row locks
@@ -74,8 +78,11 @@ export async function acceptInvitation(token: string, userId: string, userEmail:
         currentInvitation.invitationTokenHash !== hashInvitationToken(token) ||
         (currentInvitation.invitationExpiresAt !== null && currentInvitation.invitationExpiresAt.getTime() < transactionNow.getTime())
       ) {
-        throw new Error("Invitation is invalid, expired, or already accepted");
+        throw new InvitationError("Invitation is invalid, expired, or already accepted");
       }
+
+      const member = await tx.organizerMembership.findFirst({ where: { organizerId: currentInvitation.organizerId, userId }, select: { id: true } });
+      if (member) throw new InvitationError(ALREADY_IN_TEAM);
 
       const consumed = await tx.organizerMembership.updateMany({
         where: {
@@ -95,7 +102,7 @@ export async function acceptInvitation(token: string, userId: string, userEmail:
           invitationAcceptedAt: transactionNow,
         },
       });
-      if (consumed.count !== 1) throw new Error("Invitation is invalid, expired, or already accepted");
+      if (consumed.count !== 1) throw new InvitationError("Invitation is invalid, expired, or already accepted");
       return tx.organizerMembership.findUniqueOrThrow({ where: { id: currentInvitation.id } });
     });
   }
@@ -130,8 +137,11 @@ export async function acceptInvitation(token: string, userId: string, userEmail:
       currentInvitation.invitationTokenHash !== hashInvitationToken(token) ||
       (currentInvitation.invitationExpiresAt !== null && currentInvitation.invitationExpiresAt.getTime() < transactionNow.getTime())
     ) {
-      throw new Error("Invitation is invalid, expired, or already accepted");
+      throw new InvitationError("Invitation is invalid, expired, or already accepted");
     }
+
+    const member = await tx.exhibitorMembership.findFirst({ where: { exhibitorBusinessId: currentInvitation.exhibitorBusinessId, userId }, select: { id: true } });
+    if (member) throw new InvitationError(ALREADY_IN_TEAM);
 
     const consumed = await tx.exhibitorMembership.updateMany({
       where: {
@@ -151,7 +161,7 @@ export async function acceptInvitation(token: string, userId: string, userEmail:
         invitationAcceptedAt: transactionNow,
       },
     });
-    if (consumed.count !== 1) throw new Error("Invitation is invalid, expired, or already accepted");
+    if (consumed.count !== 1) throw new InvitationError("Invitation is invalid, expired, or already accepted");
     return tx.exhibitorMembership.findUniqueOrThrow({ where: { id: currentInvitation.id } });
   });
 }

@@ -219,7 +219,7 @@ export default function Participants({ eventId: eventIdProp, canEdit: canEditPro
       )}
 
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex gap-2 overflow-x-auto border-b">
+        <div className="flex gap-2 overflow-x-auto border-b" role="group" aria-label="Participant types" tabIndex={0}>
           {PARTICIPANT_TYPES.map((item) => {
             const enabled = enabledModules.has(MODULE_FOR_TAB[item]);
             return (

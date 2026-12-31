@@ -74,6 +74,13 @@ async function updateBusinessForManager(
       }
     }
 
+    // "Verified" is about one account. Another holder, number or IFSC has not been checked by anyone.
+    const bank = ["bankAccountName", "bankAccountNumber", "bankIfsc"] as const;
+    if (bank.some((field) => data[field] !== undefined)) {
+      const before = await tx.exhibitorBusiness.findUniqueOrThrow({ where: { id: businessId }, select: { bankAccountName: true, bankAccountNumber: true, bankIfsc: true } });
+      if (bank.some((field) => data[field] !== undefined && (data[field] || null) !== (before[field] || null))) data = { ...data, bankVerified: false };
+    }
+
     return tx.exhibitorBusiness.update({ where: { id: businessId }, data });
   });
 }

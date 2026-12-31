@@ -3,6 +3,7 @@ import { siteOrigin } from "@/lib/nativeApp";
 import { EventCoverFallback } from "@/components/ui/event-cover-fallback";
 import { useState } from "react";
 import { ApiError } from "@/lib/apiClient";
+import { useAuth } from "@/hooks/useAuth";
 import { Link, Navigate, useParams, useSearchParams } from "react-router-dom";
 import { BadgeCheck, Building2, Calendar, CalendarPlus, MapPin, Monitor, Radio, Share2, Star, Ticket, Users } from "lucide-react";
 import type { ReactNode } from "react";
@@ -43,6 +44,7 @@ import { EventPeople } from "@/components/events/EventPeople";
 import { EventVenueCard } from "@/components/events/EventVenueCard";
 import { EventNow } from "@/components/events/EventNow";
 import { useWideScreen } from "@/hooks/useWideScreen";
+import { useMyRegistrations } from "@/hooks/useMyRegistrations";
 import { EventMoreLikeThis } from "@/components/events/EventMoreLikeThis";
 import { EventCountdown } from "@/components/events/EventCountdown";
 import { EventAside } from "@/components/events/EventAside";
@@ -116,6 +118,8 @@ export default function EventDetail() {
   const online = useOnline();
   // A signed-in visitor's own tickets for this event: the page greets a holder differently.
   const myTickets = useMyEventTickets(id);
+  const { user } = useAuth();
+  const registrations = useMyRegistrations(!!user).data?.registrations;
   // An exhibition's own content (highlights, schedule, gallery, floor plan,
   // exhibitors, FAQ) lives on the linked Exhibition. This is the page every
   // card links to, so show it here instead of hiding it behind another page.
@@ -215,7 +219,7 @@ export default function EventDetail() {
 
   if (error instanceof ApiError && error.body?.code === "EVENT_CANCELLED") return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20 text-center"><h1 className="text-2xl font-semibold">{String(error.body.title ?? "This event")} was cancelled</h1><p className="mx-auto mt-2 max-w-md text-muted-foreground">If you had a ticket, you can follow your refund in My tickets.</p><div className="mt-6 flex flex-wrap justify-center gap-3"><Button asChild variant="outline"><Link to="/my-tickets">My tickets</Link></Button><Button asChild><Link to="/events">Browse events</Link></Button></div></main><Footer /></div>;
 
-  if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} /></main><Footer /></div>;
+  if ((error && !unreachable) || !data) return <div className="min-h-screen"><Header /><main className="container mx-auto px-4 py-20"><ErrorState centered title="Event not found" description="This event may no longer be public." onRetry={() => refetch()} action={<Button asChild size="sm"><Link to="/events">Browse events</Link></Button>} /></main><Footer /></div>;
 
   if (wantsExhibit && data.linkedExhibitionId) return <Navigate to={`${getPublicEventPath(data.event.id)}/exhibit`} replace />;
   const { event } = data;
@@ -273,7 +277,10 @@ export default function EventDetail() {
   const eventTime = timeRange(event.startTime, event.endTime) ? `${timeRange(event.startTime, event.endTime)} ${event.timezone === "Asia/Kolkata" ? "IST" : event.timezone}` : "";
   const attendanceLabel = event.attendanceMode && event.attendanceMode !== "IN_PERSON" ? ATTENDANCE_OPTIONS.find((option) => option.value === event.attendanceMode)?.label : undefined;
   const heroMeta = [event.category?.name ?? eventTypeLabel(event.eventType), event.genre?.name, event.format?.name, attendanceLabel].filter((part): part is string => Boolean(part));
-  const registrationOpen = !ended && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
+  const myRegistration = registrations?.find((row) => row.event.id === event.id && row.status !== "CANCELLED");
+  // An event with tickets has one way in: the ticket. Registering beside it left people "confirmed" with nothing to show at the door.
+  const hasTickets = ticketingEnabled && (ticketsQuery.isLoading || catalog.length > 0);
+  const registrationOpen = !ended && !hasTickets && !myRegistration && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
   const ticketIcon = <Ticket className="h-4 w-4" aria-hidden="true" />;
 
   // The short facts a visitor checks before paying, said once, in "Good to know".
@@ -318,7 +325,7 @@ export default function EventDetail() {
     : minTicket === 0 && maxTicket ? `Free to ${ticketPrice(maxTicket, minTicketCurrency)}`
     : minTicket !== null ? <>{ticketPrice(minTicket, minTicketCurrency)}{minTicketCurrency === "INR" && <ApproxPrice inr={minTicket} />}</>
     : stage === "soldout" ? "Sold out" : salesOpen ? `Sales open ${salesOpen}` : "Not on sale yet";
-  const bookingCard = !ended && ((showEventTickets && !ticketsQuery.isError) || registrationOpen || myTickets.length > 0) ? (
+  const bookingCard = !ended && ((showEventTickets && !ticketsQuery.isError) || registrationOpen || myRegistration || myTickets.length > 0) ? (
     <Card className="shadow-lg" data-testid="event-booking-card">
       <h2 className="sr-only">Book</h2>
       <CardContent className="space-y-4 p-5">
@@ -343,12 +350,14 @@ export default function EventDetail() {
             {stage === "few" && <p className="text-xs font-medium text-warning-ink">Filling fast. Book soon.</p>}
             {stage === "soon" && <p className="text-xs text-muted-foreground">{lineOpen ? "Tickets go on sale soon. Everyone in the line before then gets a random place." : "One email, the moment tickets go on sale."}</p>}
           </div>)}
+        {myRegistration && <Button variant="outline" asChild className="w-full gap-2"><Link to="/my-tickets"><Users className="h-4 w-4" aria-hidden="true" />{myRegistration.status === "CONFIRMED" ? "You are registered" : "See my registration"}</Link></Button>}
         {registrationOpen && <Button variant={ticketingEnabled ? "outline" : "default"} asChild className="w-full gap-2"><Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Register</Link></Button>}
       </CardContent>
     </Card>
   ) : null;
   // Phones: the bar at the bottom, only when it has something to offer.
-  const mobileBar = (ticketingEnabled && !ticketsQuery.isError && !(nothingToSee && stage !== "soon")) || myTickets.length > 0;
+  const registerBar = !ended && !hasTickets && (registrationOpen || Boolean(myRegistration));
+  const mobileBar = registerBar || (ticketingEnabled && !ticketsQuery.isError && !(nothingToSee && stage !== "soon")) || myTickets.length > 0;
   const allStalls = publishedFloorPlans.length > 0 ? publishedFloorPlans.flatMap((plan) => plan.objects.map((object) => object.stall)) : exhibition?.stalls ?? [];
   const stallsAvailable = allStalls.filter((stall) => stall.status === "available").length;
 
@@ -619,6 +628,12 @@ export default function EventDetail() {
                 <Link to={myTicketsPath}><Ticket className="w-4 h-4" aria-hidden="true" />{holderCta}</Link>
               </Button>
             </div>
+          ) : registerBar ? (
+            <Button className="w-full gap-2" size="lg" variant={myRegistration ? "outline" : "default"} asChild>
+              {myRegistration
+                ? <Link to="/my-tickets"><Users className="h-4 w-4" aria-hidden="true" />{myRegistration.status === "CONFIRMED" ? "You are registered" : "See my registration"}</Link>
+                : <Link to={`/event/${event.id}/register`}><Users className="h-4 w-4" aria-hidden="true" />Register</Link>}
+            </Button>
           ) : order.quantity > 0 ? (
             <div className="flex items-center gap-3" role="region" aria-label="Your order">
               <div className="shrink-0 leading-tight" aria-live="polite">

@@ -192,7 +192,7 @@ export default function Team() {
                     Cancel
                   </Button>
                   <Button onClick={handleInvite} disabled={inviteMember.isPending}>
-                    {inviteMember.isPending ? "Sending..." : "Send Invite"}
+                    {inviteMember.isPending ? "Sending..." : "Send invite"}
                   </Button>
                 </div>
               </div>
@@ -258,7 +258,7 @@ export default function Team() {
                 {/* On a phone the role, status and actions drop below the email instead of being cut off. */}
                 <div className="flex min-w-0 flex-1 basis-56 items-center gap-4">
                   <div className="w-10 h-10 shrink-0 rounded-full bg-primary/20 flex items-center justify-center">
-                    <span className="text-primary font-medium">
+                    <span className="font-medium text-foreground">
                       {(member.user?.fullName || memberEmail(member) || "?").slice(0, 2).toUpperCase()}
                     </span>
                   </div>

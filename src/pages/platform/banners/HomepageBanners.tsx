@@ -54,6 +54,7 @@ function RateCard() {
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (draft.some((row) => row.perDayAllIndia.trim() === "" || row.perDayCity.trim() === "")) return toast.error("Enter a price in every box. Type 0 only if the spot is free.");
     const rates: SlotRate[] = draft.map((row) => ({ slot: row.slot, perDayAllIndia: Number(row.perDayAllIndia), perDayCity: Number(row.perDayCity) }));
     if (rates.some((r) => !Number.isFinite(r.perDayAllIndia) || !Number.isFinite(r.perDayCity) || r.perDayAllIndia < 0 || r.perDayCity < 0)) {
       return toast.error("Prices must be zero or more.");

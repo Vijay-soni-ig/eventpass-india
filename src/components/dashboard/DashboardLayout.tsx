@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Outlet, useLocation } from "react-router-dom";
 import { DEFAULT_TITLE } from "@/lib/seo";
 import { dashboardPageTitle } from "@/lib/dashboardTitle";
@@ -19,6 +19,8 @@ interface DashboardLayoutProps {
   settingsPath: string;
   /** Areas shown as one menu item, with their pages as tabs. */
   tabGroups?: TabGroup[];
+  /** Shown in place of the page when the person may not open it; the menu stays. */
+  blocked?: ReactNode;
 }
 
 /**
@@ -35,6 +37,7 @@ export function DashboardLayout({
   profilePath,
   settingsPath,
   tabGroups = [],
+  blocked,
 }: DashboardLayoutProps) {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -68,7 +71,7 @@ export function DashboardLayout({
         <main id="dashboard-main-content" tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto p-4 pb-20 md:p-6 md:pb-20 lg:pb-6">
           <PageTransition>
             {tabs && <NavTabs {...tabs} />}
-            <Outlet />
+            {blocked ?? <Outlet />}
           </PageTransition>
         </main>
       </div>
