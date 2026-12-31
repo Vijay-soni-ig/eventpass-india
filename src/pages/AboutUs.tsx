@@ -265,6 +265,17 @@ const AboutUs = () => {
         </div>
       </section>
 
+        <p className="container mx-auto pb-8 text-center text-xs text-muted-foreground">
+        Country, state and city names come from the{" "}
+        <a href="https://github.com/dr5hn/countries-states-cities-database" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+          Countries States Cities Database<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        , available under the{" "}
+        <a href="https://opendatacommons.org/licenses/odbl/1-0/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-foreground">
+          Open Database License<span className="sr-only"> (opens in a new tab)</span>
+        </a>
+        .
+      </p>
       </main>
       <Footer />
     </div>

@@ -199,7 +199,8 @@ async function main() {
     const checkoutEventId = "a9310000-0000-4000-8000-000000000001";
     const checkoutExhibitionId = "a9310000-0000-4000-8000-000000000002";
     const checkoutTicketTypeId = "a9310000-0000-4000-8000-000000000003";
-    const checkoutStartDate = new Date();
+    // Today in India: between midnight and 5:30 am there, the UTC day is yesterday.
+    const checkoutStartDate = new Date(Date.now() + 5.5 * 3_600_000);
     checkoutStartDate.setUTCHours(0, 0, 0, 0);
     // It starts today: the test also scans the ticket, and nobody gets in before the first day.
     const checkoutEndDate = new Date(checkoutStartDate);
@@ -429,7 +430,7 @@ async function seedUniversalLeadCapture() {
   const qrSecret = process.env.TICKET_QR_SECRET || process.env.JWT_SECRET || "ci-test-secret";
   const exhibition = await prisma.exhibition.findUniqueOrThrow({ where: { id: "seed-exhibition-1" } });
   // Its tickets are scanned, and nobody gets in before the first day, so it runs today and tomorrow.
-  const leadExpoStart = new Date();
+  const leadExpoStart = new Date(Date.now() + 5.5 * 3_600_000);
   leadExpoStart.setUTCHours(0, 0, 0, 0);
   const leadExpoEnd = new Date(leadExpoStart.getTime() + 24 * 60 * 60 * 1000);
   await prisma.event.upsert({

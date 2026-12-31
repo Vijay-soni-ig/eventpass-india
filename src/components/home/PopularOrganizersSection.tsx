@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { ArrowRight, CalendarDays, MapPin, Users } from "lucide-react";
+import { CalendarDays, MapPin, Users } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -13,7 +13,7 @@ export function PopularOrganizersSection() {
 
   if (isLoading) {
     return (
-      <section className="container mx-auto px-4 py-10" aria-busy="true" aria-label="Popular organizers">
+      <section className="container mx-auto px-4 py-5 sm:py-6" aria-busy="true" aria-label="Popular organizers">
         <Skeleton className="mb-5 h-7 w-56" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -27,16 +27,16 @@ export function PopularOrganizersSection() {
   if (organizers.length === 0) return null;
 
   return (
-    <Reveal as="section" className="container mx-auto px-4 py-10" aria-labelledby="popular-organizers-heading">
+    <Reveal as="section" className="container mx-auto px-4 py-5 sm:py-6" aria-labelledby="popular-organizers-heading">
       <div className="mb-5 flex items-end justify-between">
         <div>
-          <h2 id="popular-organizers-heading" className="font-display text-2xl font-semibold">
+          <h2 id="popular-organizers-heading" className="font-display text-xl font-semibold sm:text-2xl">
             Popular organizers
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">Follow organizers you like and book their events.</p>
         </div>
-        <Link to="/find-organizers" className="ml-4 flex shrink-0 items-center gap-1 text-sm text-primary hover:underline">
-          See all organizers <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        <Link to="/find-organizers" className="ml-4 inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">
+          See all<span className="sr-only"> organizers</span>
         </Link>
       </div>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">

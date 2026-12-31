@@ -4,7 +4,7 @@ import { test, expect, type Page } from "@playwright/test";
 const EVENT_ID = "eeeeeeee-eeee-4eee-8eee-eeeeeeee0001";
 const EXHIBITION_ID = "seed-exhibition-1";
 const DAY_MS = 24 * 60 * 60 * 1000;
-const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+const isoDay = (offsetDays: number) => new Date(Date.now() + 5.5 * 3_600_000 + offsetDays * DAY_MS).toISOString().slice(0, 10);
 const long = "A long text about the event that goes on for a while. ".repeat(20).trim();
 const PRODUCTS = ["Solar panels", "LED lighting", "Pumps"];
 

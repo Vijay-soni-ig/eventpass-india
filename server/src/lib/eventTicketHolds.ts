@@ -1,4 +1,5 @@
 import type { Prisma } from "@prisma/client";
+import { isAfterLastDay, localDay } from "./eventDays";
 import { eventHasEnded } from "./eventLifecycle";
 import { getTicketInventoryUsage } from "./ticketInventory";
 
@@ -22,7 +23,7 @@ export async function loadTicketTypeForHold(tx: Prisma.TransactionClient, ticket
   await tx.eventTicketReservation.updateMany({ where: { eventTicketTypeId: ticketTypeId, status: "ACTIVE", expiresAt: { lte: now } }, data: { status: "EXPIRED" } });
   return tx.eventTicketType.findFirst({
     where: { id: ticketTypeId, eventId },
-    include: { legacyTicketType: { select: { exhibitionId: true } }, event: { select: { id: true, eventType: true, status: true, visibility: true, archivedAt: true, startDate: true, endDate: true, exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } } },
+    include: { legacyTicketType: { select: { exhibitionId: true } }, event: { select: { id: true, eventType: true, status: true, visibility: true, archivedAt: true, startDate: true, endDate: true, timezone: true, exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } } },
   });
 }
 
@@ -54,8 +55,13 @@ export function assertTicketTypeSellable(ticket: TicketTypeForHold | null, reque
     if ((startDate && request.visitDate < startDate) || (endDate && request.visitDate > endDate)) {
       throw new Error("VISIT_DATE_OUT_OF_RANGE");
     }
+    // A day that is over where the event takes place: the door would never accept this ticket.
+    if (request.visitDate < localDay(now, ticket.event.timezone) && !isAfterLastDay(ticket.event.endDate, now, ticket.event.timezone)) {
+      throw new Error("VISIT_DATE_OUT_OF_RANGE");
+    }
   }
-  if (eventHasEnded(ticket.event, now)) throw new Error("EVENT_ENDED");
+  const lastDay = ticket.event.endDate ?? ticket.event.startDate;
+  if (eventHasEnded(ticket.event, now) || (lastDay && isAfterLastDay(lastDay, now, ticket.event.timezone))) throw new Error("EVENT_ENDED");
   if (!isWithinSaleWindow(ticket, now.getTime())) throw new Error("SALE_CLOSED");
   if (request.quantity > ticket.maxPerOrder) throw new Error("MAX_PER_ORDER");
 }

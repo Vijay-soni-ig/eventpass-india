@@ -56,6 +56,7 @@ export async function requestEmailLoginCode(email: string, purpose: "login" | "c
     to: email,
     content: {
       title: `${code} is your ExhibitTix code`,
+      code,
       body: purpose === "change_email"
         ? `Use ${code} to confirm this as the new email address for your ExhibitTix account. It expires in 10 minutes. If you didn't ask for this, you can ignore this email and nothing will change.`
         : `Use ${code} to confirm your email and finish getting your tickets. It expires in 10 minutes. If you didn't ask for this, you can ignore this email.`,

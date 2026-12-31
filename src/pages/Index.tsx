@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Calendar, Search, Ticket, QrCode, CalendarClock, Flame, Gift } from "lucide-react";
+import { Calendar, Search, Ticket, QrCode, CalendarClock, Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -11,22 +11,21 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import { Rail } from "@/components/home/Rail";
 import { EventsQueryRail } from "@/components/home/EventsQueryRail";
-import { HomeSearch } from "@/components/home/HomeSearch";
-import { eventCoverPhotoSources, pickEventCoverPhoto } from "@/lib/eventCoverPhoto";
+import { NextTicketCard } from "@/components/home/NextTicketCard";
+import { eventCoverPhotoSources } from "@/lib/eventCoverPhoto";
 import { EventPosterCard } from "@/components/home/EventPosterCard";
-import { usePublicExhibitions } from "@/hooks/usePublicExhibitions";
+import { mapPublicEventToExhibition, usePublicExhibitions } from "@/hooks/usePublicExhibitions";
+import { usePublicEvents } from "@/hooks/usePublicEvents";
 import { CityCard } from "@/components/CityCard";
 import { usePublicCities } from "@/hooks/usePublicCities";
 import { mergeCityTiles } from "@/lib/cityMatch";
-import { NearbyEventsSection } from "@/components/home/NearbyEventsSection";
 import { RecommendedEventsSection } from "@/components/home/RecommendedEventsSection";
 import { HeroBannerSlider, type HeroSlide } from "@/components/home/HeroBannerSlider";
 import { PopularOrganizersSection } from "@/components/home/PopularOrganizersSection";
 import { PerformersSection } from "@/components/home/PerformersSection";
 import { useHomeBanners } from "@/hooks/useHomepage";
-import { trackPersonalizationInteraction } from "@/hooks/usePersonalization";
 import { useCity } from "@/hooks/useCityContext";
-import { deriveExhibitionCities, deriveExhibitionCategories } from "@/lib/discovery";
+import { deriveExhibitionCities } from "@/lib/discovery";
 import { localDateString, presetRange } from "@/lib/eventDateFilters";
 
 type UpcomingFilter = "all" | "weekend" | "week" | "month";
@@ -47,6 +46,8 @@ const HOW_IT_WORKS = [
 ];
 
 const CARD_SKELETON_COUNT = 4;
+/** How many events the first row holds before "See all". */
+const UPCOMING_LIMIT = 12;
 
 function ExhibitionCardSkeleton() {
   return (
@@ -68,10 +69,8 @@ const Index = () => {
   const { city: visitorCity } = useCity();
   const { data: banners = [] } = useHomeBanners(visitorCity);
 
-  // Real per-city and per-category counts derived from the live/public exhibitions this page already fetched,
-  // shared with the header and listing pages via lib/discovery.ts.
+  // Real per-city counts derived from the live/public exhibitions this page already fetched.
   const cities = useMemo(() => deriveExhibitionCities(exhibitions), [exhibitions]);
-  const categories = useMemo(() => deriveExhibitionCategories(exhibitions), [exhibitions]);
 
   // Landmark photos come from the admin-managed city catalogue, never from event covers.
   const { data: catalog = [] } = usePublicCities();
@@ -89,14 +88,19 @@ const Index = () => {
     return [{ id: "brand", imageUrl: eventCoverPhotoSources("exhibition").src, alt: "A busy trade show hall. Browse all events", href: "/events" }];
   }, [banners, exhibitions]);
 
+  // The first row follows the city chosen in the header. A city with nothing on yet shows what is on elsewhere, and says so.
+  const inCity = usePublicEvents({ city: visitorCity ?? undefined, when: "upcoming", sort: "soonest", page: 1, limit: 50 }, !!visitorCity);
+  const cityEvents = useMemo(() => (visitorCity ? (inCity.data?.events ?? []).map(mapPublicEventToExhibition) : []), [visitorCity, inCity.data]);
+  const cityIsEmpty = !!visitorCity && inCity.isSuccess && cityEvents.length === 0;
   const upcomingAll = useMemo(() => {
     // An event that is on today belongs here until its last day is over.
     const today = localDateString(new Date());
-    return exhibitions
+    return (cityEvents.length > 0 ? cityEvents : exhibitions)
       .filter((ex) => ex.startDate && localDateString(new Date(ex.endDate ?? ex.startDate)) >= today)
       .slice()
       .sort((a, b) => new Date(a.startDate!).getTime() - new Date(b.startDate!).getTime());
-  }, [exhibitions]);
+  }, [cityEvents, exhibitions]);
+  const firstRowIds = useMemo(() => upcomingAll.slice(0, UPCOMING_LIMIT).map((ex) => ex.eventId ?? ex.id), [upcomingAll]);
 
   // Real date-bucket filtering on each event's actual startDate.
   const upcoming = useMemo(() => {
@@ -113,7 +117,7 @@ const Index = () => {
       if (upcomingFilter === "week") return start <= weekEnd;
       return start <= monthEnd;
     });
-    return filtered.slice(0, 6);
+    return filtered.slice(0, UPCOMING_LIMIT);
   }, [upcomingAll, upcomingFilter]);
 
   return (
@@ -125,11 +129,11 @@ const Index = () => {
       />
       <Header />
       <main>
-        {/* =================== SEARCH, THEN THE BANNER SLIDER =================== */}
-        {/* The search comes first: it is what most visitors came for. The banner is pictures only. Organizers request a spot from their dashboard and a platform admin approves it. */}
+        {/* The search is in the header, as on every page, so the banner comes first here. It is pictures only: organizers
+            request a spot from their dashboard and a platform admin approves it. */}
         <h1 className="sr-only">ExhibitTix: find your next event in India</h1>
-        <HomeSearch />
         <HeroBannerSlider slides={slides} />
+        <NextTicketCard />
 
         {/* =================== DATA-DRIVEN DISCOVERY SECTIONS =================== */}
         {/* One shared loading/error boundary: every section below reads from the same usePublicExhibitions() fetch. */}
@@ -168,10 +172,11 @@ const Index = () => {
                 title={
                   <span className="flex items-center gap-2">
                     <CalendarClock className="h-5 w-5 text-primary" aria-hidden="true" />
-                    Upcoming events
+                    {cityEvents.length > 0 ? `Events in ${visitorCity}` : "Upcoming events"}
                   </span>
                 }
-                seeAllTo="/events"
+                subtitle={cityIsEmpty ? `Nothing in ${visitorCity} yet. This is what is on in other cities.` : undefined}
+                seeAllTo={cityEvents.length > 0 ? `/events?city=${encodeURIComponent(visitorCity!)}` : "/events"}
                 actions={
                   <div className="flex gap-1.5" role="group" aria-label="Filter upcoming events by date">
                     {UPCOMING_FILTERS.map((f) => (
@@ -218,49 +223,12 @@ const Index = () => {
               subtitle="What people are saving and booking."
               params={{ sort: "popular" }}
               seeAllTo="/events?sort=popular"
+              alreadyShown={firstRowIds}
             />
 
-            {/* Free events: at least one free ticket type, the same filter as the "Free" link under the header. */}
-            <EventsQueryRail
-              id="home-free"
-              title={<span className="flex items-center gap-2"><Gift className="h-5 w-5 text-primary" aria-hidden="true" />Free events</span>}
-              params={{ price: "free" }}
-              seeAllTo="/events?price=free"
-              tag="Free"
-            />
-
-            {/* Browse by category: big tappable tiles. With one category there is nothing to choose between. */}
-            {categories.length > 1 && (
-              <Rail id="home-categories" title="Browse by category" seeAllTo="/events">
-                {categories.slice(0, 12).map((c) => {
-                  const { src, srcSet } = eventCoverPhotoSources(pickEventCoverPhoto(c.label, null));
-                  return (
-                    <li key={c.value} className="shrink-0 snap-start">
-                      <Link
-                        to={`/events?category=${encodeURIComponent(c.value)}`}
-                        onClick={() => {
-                          void trackPersonalizationInteraction({ type: "SEARCH", metadata: { categoryId: c.value, source: "homepage_category" } });
-                        }}
-                        className="group relative flex h-28 w-44 flex-col justify-end overflow-hidden rounded-xl bg-muted p-3 transition-[transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:h-32 sm:w-56"
-                      >
-                        <img src={src} srcSet={srcSet} sizes="224px" alt="" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover transition-transform duration-slow ease-standard group-hover:scale-105 motion-reduce:transform-none" />
-                        <span className="absolute inset-0 bg-gradient-to-t from-foreground/80 via-foreground/30 to-transparent" aria-hidden="true" />
-                        <span className="relative text-on-brand">
-                          <span className="line-clamp-1 block text-sm font-semibold">{c.label}</span>
-                          <span className="block text-xs opacity-90">
-                            {c.count} event{c.count === 1 ? "" : "s"}
-                          </span>
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </Rail>
-            )}
-
-            {/* Popular cities */}
-            {cities.length > 0 && (
-              <Rail id="home-cities" title="Popular event cities" seeAllTo="/events">
+            {/* Cities with events. One city is no choice, so it is left out then. Categories, "This weekend" and "Free" are in the header. */}
+            {cities.length > 1 && (
+              <Rail id="home-cities" title="Explore by city" seeAllTo="/events">
                 {cityTiles.map((c) => (
                   <li key={c.value} className="w-36 shrink-0 snap-start sm:w-44">
                     <CityCard city={c.label} slug={c.value} count={c.count} catalog={c.catalog} />
@@ -268,8 +236,6 @@ const Index = () => {
                 ))}
               </Rail>
             )}
-
-            <NearbyEventsSection />
           </>
         )}
 
@@ -278,11 +244,11 @@ const Index = () => {
         <PerformersSection />
 
         {/* =================== HOW IT WORKS =================== */}
-        <Reveal as="section" className="container mx-auto px-4 py-12">
-          <h2 className="font-display text-2xl font-semibold text-center mb-8">How it works</h2>
+        <Reveal as="section" className="container mx-auto px-4 py-8 sm:py-10">
+          <h2 className="font-display text-xl font-semibold text-center mb-5 sm:text-2xl">How it works</h2>
           <ol className="grid gap-4 md:grid-cols-3">
             {HOW_IT_WORKS.map((item, i) => (
-              <li key={item.title} className="relative rounded-2xl border border-border bg-card p-6">
+              <li key={item.title} className="relative rounded-2xl border border-border bg-card p-5">
                 <span className="font-display text-4xl font-semibold text-primary/20" aria-hidden="true">
                   {i + 1}
                 </span>
@@ -294,6 +260,10 @@ const Index = () => {
               </li>
             ))}
           </ol>
+          <p className="mt-6 text-center text-sm text-muted-foreground">
+            Payments go through Razorpay&apos;s secure checkout. Questions about a ticket or a refund?{" "}
+            <Link to="/help" className="font-medium text-primary underline-offset-4 hover:underline">Visit the help center</Link>
+          </p>
         </Reveal>
 
         {/* =================== ORGANIZER CTA =================== */}

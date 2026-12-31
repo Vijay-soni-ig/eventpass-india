@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { test, expect, type APIRequestContext } from "@playwright/test";
 
 /** Nobody gets in before the first day, so an event whose tickets are scanned starts today. */
-const firstDay = new Date().toISOString().slice(0, 10);
-const lastDay = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
+// Days are Indian calendar days, as on the site: between midnight and 5:30 am in India the UTC day is yesterday.
+const indianNow = Date.now() + 5.5 * 3_600_000;
+const firstDay = new Date(indianNow).toISOString().slice(0, 10);
+const lastDay = new Date(indianNow + 86_400_000).toISOString().slice(0, 10);
 
 const PASSWORD = "DevPassword123!";
 const ORGANIZER_EMAIL = "org1.owner@eventpass.test";

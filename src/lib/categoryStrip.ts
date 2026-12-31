@@ -2,7 +2,7 @@
 const TASK_PAGE = /^\/(auth|forgot-password|reset-password|account|my-tickets|notifications)(\/|$)|^\/event\/[^/]+\/(tickets|register)\/?$/;
 
 /** How many categories the strip shows before "More categories"; the rest are one tap away on the events list. */
-export const STRIP_CATEGORY_LIMIT = 10;
+export const STRIP_CATEGORY_LIMIT = 4;
 
 export function showsCategoryStrip(pathname: string): boolean {
   return !TASK_PAGE.test(pathname);

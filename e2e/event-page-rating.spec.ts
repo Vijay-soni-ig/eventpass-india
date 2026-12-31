@@ -4,7 +4,7 @@ import { signInAsVisitor } from "./helpers/visitorSession";
 // "How was it?" on the event page: someone who went rates the event there once it is over.
 const EVENT_ID = "e2e-public-event-001";
 const DAY_MS = 24 * 60 * 60 * 1000;
-const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+const isoDay = (offsetDays: number) => new Date(Date.now() + 5.5 * 3_600_000 + offsetDays * DAY_MS).toISOString().slice(0, 10);
 
 async function endedEvent(page: Page) {
   const response = await page.request.get(`/api/public/events/${EVENT_ID}`);

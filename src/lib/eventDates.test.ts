@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { daysToVisit, formatVisitDay, visitDateRange } from "./eventDates";
 
 describe("visitDateRange", () => {
@@ -28,4 +28,14 @@ describe("daysToVisit", () => {
     expect(daysToVisit("2027-02-01", "2027-02-10", "2026-12-04")).toHaveLength(10);
   });
   it("names the day", () => expect(formatVisitDay("2027-02-13")).toMatch(/^Sat, 13 Feb$/));
+});
+
+describe("the day in India", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("does not offer yesterday between midnight and 5:30 am in India", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-31T18:35:00Z")); // 1 Jan 2027, 12:05 am in India
+    expect(daysToVisit("2026-12-31", "2027-01-02")).toEqual(["2027-01-01", "2027-01-02"]);
+  });
 });

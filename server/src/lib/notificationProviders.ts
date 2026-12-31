@@ -2,6 +2,7 @@ import { prisma } from "./prisma";
 import type { NotificationType } from "@prisma/client";
 import webpush from "web-push";
 import { isUndeliverableEmail } from "./counterHolder";
+import { actionLabel, emailSupportAddress, renderEmailHtml, renderEmailText, type EmailContent, type EmailEvent } from "./emailLayout";
 
 export interface SendResult {
   success: boolean;
@@ -91,6 +92,9 @@ export async function sendEmail(params: {
   attachments?: Array<{ filename: string; content: Buffer }>;
   /** Present only for optional (reminder-style) mail: adds the unsubscribe header and footer link. */
   unsubscribe?: { oneClickUrl: string; pageUrl: string } | null;
+  /** What the notice is about: names the button and adds the event under the message. */
+  eventType?: string;
+  event?: EmailEvent | null;
 }): Promise<SendResult> {
   if (shouldSimulateFailure(params.attempts, params.forceFailUntilAttempt)) {
     return { success: false, error: "Simulated transient provider failure (test-only)" };
@@ -137,6 +141,14 @@ export async function sendEmail(params: {
     }
   }
 
+  const email: EmailContent = {
+    title: params.content.title,
+    body: params.content.body,
+    action: { label: actionLabel(params.content.actionUrl, params.eventType), url: absoluteLink(params.content.actionUrl) },
+    event: params.event,
+    unsubscribeUrl: params.unsubscribe?.pageUrl,
+    supportEmail: await emailSupportAddress(),
+  };
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -145,9 +157,8 @@ export async function sendEmail(params: {
         from,
         to: [user.email],
         subject: params.content.title,
-        text: `${params.content.body}\n\nView in ExhibitTix: ${absoluteLink(params.content.actionUrl)}${
-          params.unsubscribe ? `\n\nDon't want these emails? Unsubscribe: ${params.unsubscribe.pageUrl}` : ""
-        }`,
+        html: renderEmailHtml(email),
+        text: renderEmailText(email),
         ...(params.unsubscribe
           ? {
               headers: {
@@ -175,7 +186,7 @@ export async function sendEmail(params: {
  */
 export async function sendEmailToAddress(params: {
   to: string;
-  content: { title: string; body: string; actionUrl?: string };
+  content: { title: string; body: string; actionUrl?: string; /** A one-time code to show large. */ code?: string };
   /** Optional file attachments (sent base64-encoded). */
   attachments?: Array<{ filename: string; content: Buffer }>;
 }): Promise<SendResult> {
@@ -196,6 +207,15 @@ export async function sendEmailToAddress(params: {
       return { success: false, suppressed: true, error: "Recipient is not included in the staging email allowlist" };
     }
   }
+  const { title, body: message, actionUrl, code } = params.content;
+  const email: EmailContent = {
+    title,
+    body: message,
+    code,
+    action: actionUrl ? { label: actionLabel(actionUrl), url: absoluteLink(actionUrl) } : undefined,
+    reason: "You get this email because this address was used on ExhibitTix.",
+    supportEmail: await emailSupportAddress(),
+  };
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -204,7 +224,8 @@ export async function sendEmailToAddress(params: {
         from,
         to: [params.to],
         subject: params.content.title,
-        text: params.content.actionUrl ? `${params.content.body}\n\n${params.content.actionUrl}` : params.content.body,
+        html: renderEmailHtml(email),
+        text: renderEmailText(email),
         ...(params.attachments?.length
           ? { attachments: params.attachments.map((file) => ({ filename: file.filename, content: file.content.toString("base64") })) }
           : {}),
@@ -308,19 +329,6 @@ export async function sendPush(params: {
 }
 
 
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (character) => {
-    switch (character) {
-      case "&": return "&amp;";
-      case "<": return "&lt;";
-      case ">": return "&gt;";
-      case '"': return "&quot;";
-      case "'": return "&#39;";
-      default: return character;
-    }
-  });
-}
-
 export async function sendTeamInvitationEmail(params: {
   recipientEmail: string;
   organizationName: string;
@@ -343,6 +351,13 @@ export async function sendTeamInvitationEmail(params: {
     return { success: true, providerMessageId: `mock-team-invite-${Date.now()}` };
   }
 
+  const email: EmailContent = {
+    title: `You're invited to join ${params.organizationName}`,
+    body: `${params.organizationName} invited you to their team on ExhibitTix. Your role: ${params.role}.\n\nThe invitation is for this email address and expires in 7 days. If you don't know them, you can ignore this email.`,
+    action: { label: "Accept the invitation", url: params.invitationUrl },
+    reason: `You get this email because ${params.organizationName} invited this address.`,
+    supportEmail: await emailSupportAddress(),
+  };
   try {
     const response = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -351,7 +366,8 @@ export async function sendTeamInvitationEmail(params: {
         from,
         to: [params.recipientEmail],
         subject: `You're invited to join ${params.organizationName} on ExhibitTix`,
-        html: `<p>You have been invited to join <strong>${escapeHtml(params.organizationName)}</strong> as <strong>${escapeHtml(params.role)}</strong>.</p><p><a href="${escapeHtml(params.invitationUrl)}">Accept invitation</a></p><p>This invitation expires in 7 days.</p>`,
+        html: renderEmailHtml(email),
+        text: renderEmailText(email),
       }),
     });
     const body = (await response.json().catch(() => ({}))) as { message?: string; id?: string };

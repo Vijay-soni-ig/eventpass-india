@@ -26,7 +26,7 @@ async function remainingStock(ticket: { id: string; capacity: number; legacyTick
 export async function joinWaitlist(userId: string, eventTicketTypeId: string, now = new Date()) {
   const ticket = await prisma.eventTicketType.findUnique({
     where: { id: eventTicketTypeId },
-    include: { legacyTicketType: { select: { exhibitionId: true } }, event: { select: { id: true, eventType: true, status: true, visibility: true, archivedAt: true, startDate: true, endDate: true, exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } } },
+    include: { legacyTicketType: { select: { exhibitionId: true } }, event: { select: { id: true, eventType: true, status: true, visibility: true, archivedAt: true, startDate: true, endDate: true, timezone: true, exhibition: true, moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } } } } },
   });
   if (!ticket) throw new WaitlistError(404, "Ticket type not found");
   try {

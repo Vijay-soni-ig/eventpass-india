@@ -7,6 +7,7 @@ import { checkoutPaymentOptions } from "./directPayments";
 import { assertWithinEventAttendeeLimit } from "./entitlementService";
 import { eventHasEnded } from "./eventLifecycle";
 import { assertCompanionRule, DEFAULT_LAYOUT, freeSeatSql, seatLabel } from "./eventSeats";
+import { localDay } from "./eventDays";
 import { assertTicketTypeSellable, isWithinSaleWindow, loadTicketTypeForHold } from "./eventTicketHolds";
 import { enqueueNotificationIntent } from "./notificationOutboxService";
 import { canTakePaidOrders } from "./paymentAccounts";
@@ -74,7 +75,9 @@ export async function startSeatGroup(input: { eventId: string; userId: string; s
     for (const typeId of typeIds) {
       const ticket = await loadTicketTypeForHold(tx, typeId, input.eventId, now);
       // Everyone chooses their own day at the checkout, for an exhibition that asks for one.
-      assertTicketTypeSellable(ticket, { quantity: countOf.get(typeId)!, visitDate: ticket?.event.startDate?.toISOString().slice(0, 10) }, now);
+      const firstDay = ticket?.event.startDate?.toISOString().slice(0, 10);
+      const today = localDay(now, ticket?.event.timezone ?? "Asia/Kolkata");
+      assertTicketTypeSellable(ticket, { quantity: countOf.get(typeId)!, visitDate: firstDay && firstDay < today ? today : firstDay }, now);
       if (Number(ticket.price) > 0 && !paidOnSale) throw new Error("SALE_CLOSED");
       if (ticket.saleEndsAt) keepUntil = Math.min(keepUntil, ticket.saleEndsAt.getTime());
     }

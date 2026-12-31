@@ -19,11 +19,10 @@ test.describe("Header category strip", () => {
     await expect(page.getByRole("navigation", { name: "Browse events by category" })).toHaveCount(0);
   });
 
-  test("Pricing and For organizers live in the top bar, not the main header", async ({ page }) => {
+  test("Pricing and For organizers sit beside the categories on a wide screen", async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
     await page.goto("/");
-    await expect(page.locator("header").getByRole("link", { name: "Pricing", exact: true })).toHaveCount(0);
-    await expect(page.getByRole("link", { name: "Pricing", exact: true }).first()).toHaveAttribute("href", "/pricing");
-    await expect(page.getByRole("link", { name: "For organizers" }).first()).toHaveAttribute("href", "/organizers");
+    await expect(page.locator("header").getByRole("link", { name: "Pricing", exact: true })).toHaveAttribute("href", "/pricing");
+    await expect(page.locator("header").getByRole("link", { name: "For organizers" })).toHaveAttribute("href", "/organizers");
   });
 });

@@ -59,7 +59,6 @@ export default function EventDiscovery() {
   // Finished events stay reachable: "Past events" lists them, most recent first.
   const when: "upcoming" | "past" = params.get("when") === "past" ? "past" : "upcoming";
   const page = Math.max(1, Number(params.get("page")) || 1);
-  const [search, setSearch] = useState(q);
   // On a phone the filters fold behind one button, so the first events show without scrolling past seven dropdowns.
   const [filtersOpen, setFiltersOpen] = useState(false);
 
@@ -136,7 +135,7 @@ export default function EventDiscovery() {
   const languageName = languages.find((l) => l.id === languageId)?.name;
   const formatName = formats.find((f) => f.id === formatId)?.name;
   const chips = [
-    q && { key: "q", label: `"${q}"`, clear: () => { setSearch(""); update("q", ""); } },
+    q && { key: "q", label: `"${q}"`, clear: () => { update("q", ""); } },
     eventType && { key: "eventType", label: eventTypeLabel(eventType), clear: () => update("eventType", "") },
     categoryId && { key: "categoryId", label: categoryName ?? "Category", clear: () => setMany({ categoryId: "", genreId: "" }) },
     genreId && { key: "genreId", label: genreName ?? "Genre", clear: () => update("genreId", "") },
@@ -148,7 +147,7 @@ export default function EventDiscovery() {
     rated && { key: "rated", label: "Rated 4+", clear: () => update("rated", "") },
     (dateFrom || dateTo) && { key: "dates", label: dateFrom && dateTo ? `${dateFrom} to ${dateTo}` : dateFrom ? `From ${dateFrom}` : `Until ${dateTo}`, clear: () => setMany({ dateFrom: "", dateTo: "" }) },
   ].filter((chip): chip is { key: string; label: string; clear: () => void } => Boolean(chip));
-  const clearAll = () => { setSearch(""); setParams({}); };
+  const clearAll = () => { setParams({}); };
   const filterCount = [eventType, categoryId, genreId, attendance, formatId, languageId, city, dateFrom || dateTo, sort !== "soonest" ? sort : ""].filter(Boolean).length;
 
   return <div className="min-h-screen bg-background">
@@ -196,24 +195,8 @@ export default function EventDiscovery() {
         </div>
       </header>
 
-      {/* One search box and one row of filters; everything is in the address bar, so a filtered page can be shared. */}
-      <form
-        role="search"
-        className="mb-3 flex flex-col gap-3 sm:flex-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          update("q", search.trim());
-        }}
-      >
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input aria-label="Search events" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search events, venues or cities" className="h-12 pl-10 text-base" maxLength={200} />
-        </div>
-        <Button type="submit" size="lg" className="h-12 px-6">
-          Search
-        </Button>
-      </form>
-      <AssistantLink question={search.trim()} />
+      {/* The search box is the one in the header; everything chosen here is in the address bar, so a filtered page can be shared. */}
+      <AssistantLink question={q} />
 
       <Button
         type="button"
@@ -227,14 +210,14 @@ export default function EventDiscovery() {
         {filtersOpen ? "Hide filters" : filterCount > 0 ? `Filters (${filterCount})` : "Filters"}
       </Button>
 
-      <div id="event-filters" className={`mb-4 ${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center`} role="group" aria-label="Filters">
+      <div id="event-filters" className={`mb-4 ${filtersOpen ? "grid" : "hidden"} grid-cols-2 gap-2 sm:grid sm:grid-cols-[repeat(auto-fit,minmax(8.5rem,1fr))]`} role="group" aria-label="Filters">
         <Select value={eventType || "ALL"} onValueChange={(value) => update("eventType", value === "ALL" ? "" : value)}>
-          <SelectTrigger aria-label="Event type" className="min-h-10 sm:w-44"><SelectValue placeholder="All event types" /></SelectTrigger>
+          <SelectTrigger aria-label="Event type" className="min-h-10 min-w-0"><SelectValue placeholder="All event types" /></SelectTrigger>
           <SelectContent>{EVENT_TYPES.map((type) => <SelectItem key={type} value={type}>{type === "ALL" ? "All event types" : eventTypeLabel(type)}</SelectItem>)}</SelectContent>
         </Select>
         <SearchableSelect
           aria-label="Filter by category"
-          className="min-h-10 sm:w-48"
+          className="min-h-10 min-w-0"
           value={categoryId}
           onValueChange={(value) => setMany({ categoryId: value, genreId: value === categoryId ? genreId : "" })}
           options={categoryOptions}
@@ -246,29 +229,29 @@ export default function EventDiscovery() {
         />
         {genres.length > 0 && (
           <Select value={genreId || "ALL"} onValueChange={(value) => update("genreId", value === "ALL" ? "" : value)}>
-            <SelectTrigger aria-label="Genre" className="min-h-10 sm:w-44"><SelectValue placeholder="All genres" /></SelectTrigger>
+            <SelectTrigger aria-label="Genre" className="min-h-10 min-w-0"><SelectValue placeholder="All genres" /></SelectTrigger>
             <SelectContent><SelectItem value="ALL">All genres</SelectItem>{genres.map((genre) => <SelectItem key={genre.id} value={genre.id}>{genre.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
         <Select value={attendance || "ALL"} onValueChange={(value) => update("attendance", value === "ALL" ? "" : value)}>
-          <SelectTrigger aria-label="Where" className="min-h-10 sm:w-44"><SelectValue placeholder="In person or online" /></SelectTrigger>
-          <SelectContent><SelectItem value="ALL">In person or online</SelectItem>{ATTENDANCE_FILTERS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+          <SelectTrigger aria-label="Where" className="min-h-10 min-w-0"><SelectValue placeholder="Venue or online" /></SelectTrigger>
+          <SelectContent><SelectItem value="ALL">Venue or online</SelectItem>{ATTENDANCE_FILTERS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
         {formats.length > 0 && (
           <Select value={formatId || "ALL"} onValueChange={(value) => update("formatId", value === "ALL" ? "" : value)}>
-            <SelectTrigger aria-label="Format" className="min-h-10 sm:w-44"><SelectValue placeholder="All formats" /></SelectTrigger>
+            <SelectTrigger aria-label="Format" className="min-h-10 min-w-0"><SelectValue placeholder="All formats" /></SelectTrigger>
             <SelectContent><SelectItem value="ALL">All formats</SelectItem>{formats.map((format) => <SelectItem key={format.id} value={format.id}>{format.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
         {languages.length > 0 && (
           <Select value={languageId || "ALL"} onValueChange={(value) => update("languageId", value === "ALL" ? "" : value)}>
-            <SelectTrigger aria-label="Language" className="min-h-10 sm:w-44"><SelectValue placeholder="All languages" /></SelectTrigger>
+            <SelectTrigger aria-label="Language" className="min-h-10 min-w-0"><SelectValue placeholder="All languages" /></SelectTrigger>
             <SelectContent><SelectItem value="ALL">All languages</SelectItem>{languages.map((language) => <SelectItem key={language.id} value={language.id}>{language.name}</SelectItem>)}</SelectContent>
           </Select>
         )}
         <SearchableSelect
           aria-label="Filter by city"
-          className="min-h-10 sm:w-48"
+          className="min-h-10 min-w-0"
           value={city}
           onValueChange={(value) => update("city", value)}
           options={cityOptions}
@@ -280,7 +263,7 @@ export default function EventDiscovery() {
         />
         <DateFilter dateFrom={dateFrom} dateTo={dateTo} onChange={(range) => setMany(range)} />
         <Select value={sort} onValueChange={(value) => update("sort", value === "soonest" ? "" : value)}>
-          <SelectTrigger aria-label="Sort by" className="min-h-10 sm:ml-auto sm:w-44"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Sort by" className="min-h-10 min-w-0"><SelectValue /></SelectTrigger>
           <SelectContent>{SORT_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
       </div>
@@ -334,7 +317,7 @@ export default function EventDiscovery() {
             description={`Check the spelling, or try fewer or different words.${chips.length > 1 ? " Other filters are applied too." : ""}`}
             action={
               <div className="flex flex-wrap justify-center gap-2">
-                <Button variant="outline" onClick={() => { setSearch(""); update("q", ""); }}>Clear search</Button>
+                <Button variant="outline" onClick={() => { update("q", ""); }}>Clear search</Button>
                 {chips.length > 1 && <Button variant="ghost" onClick={clearAll}>Clear all filters</Button>}
               </div>
             }
