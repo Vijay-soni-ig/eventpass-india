@@ -169,14 +169,16 @@ async function resolveOrganizerWidget(
           where: { event: eventWhere, status: { in: ["PAID", "REFUNDED"] }, createdAt: { gte: filters.from, lte: filters.to } },
           _sum: { totalAmount: true },
         }),
+        // What the exhibitor paid in total (Payment.amount, including the gateway fee they bore), so stalls and tickets
+        // are counted the same way and match "Payments received". Falls back to the booking amount when no payment row exists.
         exhibitionIds.length
-          ? prisma.stallBooking.aggregate({
+          ? prisma.stallBooking.findMany({
               where: { exhibitionId: { in: exhibitionIds }, paymentStatus: { in: collectedStatuses }, createdAt: { gte: filters.from, lte: filters.to } },
-              _sum: { amountPaid: true },
+              select: { amountPaid: true, payment: { select: { amount: true } } },
             })
-          : Promise.resolve({ _sum: { amountPaid: null } }),
+          : Promise.resolve([]),
       ]);
-      const value = Number(ticket._sum.totalAmount ?? 0) + Number(stall._sum.amountPaid ?? 0);
+      const value = Number(ticket._sum.totalAmount ?? 0) + stall.reduce((sum, row) => sum + Number(row.payment?.amount ?? row.amountPaid ?? 0), 0);
       return { widgetId: definition.id, visualization: definition.visualization, status: value ? "READY" : "NO_DATA", metrics: { ORGANIZER_REVENUE_GROSS: metric(value, "CURRENCY") } };
     }
     case "ORGANIZER_ATTENDANCE_KPI": {

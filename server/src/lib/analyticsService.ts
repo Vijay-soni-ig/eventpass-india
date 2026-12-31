@@ -616,11 +616,11 @@ const PAID_REVENUE_BY_EXHIBITION_CTE = Prisma.sql`
     FROM payments p
     JOIN event_ticket_orders o ON o."paymentId" = p.id
     JOIN exhibitions e ON e."eventId" = o."eventId"
-    WHERE p.status = 'paid'
+    WHERE p.status IN ('paid', 'partially_refunded', 'refunded')
     UNION ALL
     SELECT sb."exhibitionId" AS exhibition_id, p.amount, p."createdAt"
     FROM payments p JOIN stall_bookings sb ON sb."paymentId" = p.id
-    WHERE p.status = 'paid'
+    WHERE p.status IN ('paid', 'partially_refunded', 'refunded')
   )
 `;
 
@@ -725,10 +725,10 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
     prisma.exhibition.count({ where: { createdAt: { gte: from, lte: to } } }),
     // Event money only (tickets and stalls). Plan purchases are ExhibitTix's
     // own revenue and are counted in platformEarnings, not GMV.
-    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } }, _sum: { amount: true } }),
-    prisma.payment.aggregate({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } }, _sum: { amount: true } }),
-    prisma.payment.count({ where: { status: "paid", createdAt: { gte: from, lte: to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } } }),
-    prisma.payment.count({ where: { status: "paid", createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } } }),
+    prisma.payment.aggregate({ where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } }, _sum: { amount: true } }),
+    prisma.payment.aggregate({ where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } }, _sum: { amount: true } }),
+    prisma.payment.count({ where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: from, lte: to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } } }),
+    prisma.payment.count({ where: { status: { in: ["paid", "partially_refunded", "refunded"] }, createdAt: { gte: prev.from, lte: prev.to }, planPurchase: { is: null }, addOnPurchase: { is: null }, homepageBanner: { is: null }, featuredListing: { is: null } } }),
     countBuyersInPeriod(from, to),
     countBuyersInPeriod(prev.from, prev.to),
     // Zero-filled via generate_series rather than a plain GROUP BY — a
@@ -750,7 +750,7 @@ export async function getPlatformDashboard(opts: PlatformDashboardOptions): Prom
         COUNT(p.id)::int AS transactions
       FROM buckets b
       LEFT JOIN payments p
-        ON p.status = 'paid'
+        ON p.status IN ('paid', 'partially_refunded', 'refunded')
         AND p."createdAt" BETWEEN ${from} AND ${to}
         AND NOT EXISTS (SELECT 1 FROM plan_purchases pp WHERE pp."paymentId" = p.id)
         AND date_trunc(${granularity}, p."createdAt") = b.bucket

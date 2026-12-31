@@ -269,10 +269,15 @@ router.get("/overview", async (req, res) => {
 });
 
 const ticketInput = z.object({
-  name: z.string().min(1),
-  price: z.number().nonnegative(),
-  quantity: z.number().int().nonnegative(),
-  taxPercent: z.number().nonnegative().default(0),
+  name: z.string().trim().min(1).max(160),
+  price: z
+    .number()
+    .finite()
+    .min(0)
+    .max(99999999.99)
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Price can have at most 2 decimal places"),
+  quantity: z.number().int().min(0).max(100000000),
+  taxPercent: z.number().finite().min(0).max(100).default(0),
   visible: z.boolean().default(true),
   description: z.string().trim().max(2000).nullable().optional(),
   saleStartsAt: z.string().datetime().nullable().optional(),

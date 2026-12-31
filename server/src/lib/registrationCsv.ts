@@ -1,10 +1,10 @@
 import type { Prisma } from "@prisma/client";
 import { prisma } from "./prisma";
-import { escapeCsvCell } from "./csv";
+import { escapeCsvCell, formatIstDateTime } from "./csv";
 
 export const MAX_EXPORT_ROWS = 10000;
 
-const HEADER = ["Name", "Email", "Phone", "Company", "Status", "Source", "Registered At", "Confirmed At", "Cancelled At", "Cancellation Reason", "Organizer Note"];
+const HEADER = ["Name", "Email", "Phone", "Company", "Status", "Source", "Registered At (IST)", "Confirmed At (IST)", "Cancelled At (IST)", "Cancellation Reason", "Organizer Note"];
 const UTF8_BOM = String.fromCharCode(0xfeff);
 
 /** Registrations matching `where` as an Excel-friendly UTF-8 CSV (BOM, formula-injection-safe cells). */
@@ -21,7 +21,7 @@ export async function buildRegistrationsCsv(where: Prisma.EventRegistrationWhere
   });
   const rows = registrations.map((r) => [
     r.fullName, r.email, r.phone ?? "", r.companyName ?? "", r.status, r.source,
-    r.registeredAt.toISOString(), r.confirmedAt?.toISOString() ?? "", r.cancelledAt?.toISOString() ?? "", r.cancellationReason ?? "", r.organizerNote?.note ?? "",
+    formatIstDateTime(r.registeredAt), formatIstDateTime(r.confirmedAt), formatIstDateTime(r.cancelledAt), r.cancellationReason ?? "", r.organizerNote?.note ?? "",
   ].map(escapeCsvCell).join(","));
   return { csv: UTF8_BOM + [HEADER.map(escapeCsvCell).join(","), ...rows].join("\n"), count: registrations.length };
 }
