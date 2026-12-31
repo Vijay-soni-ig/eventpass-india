@@ -59,7 +59,7 @@ test.describe("Exhibitor lead management actions", () => {
     await expect(page.getByRole("heading", { name: `E2E Lead ${suffix}` })).toBeVisible();
 
     await page.getByRole("combobox", { name: "Lead status" }).click();
-    await page.getByRole("option", { name: "CONTACTED", exact: true }).click();
+    await page.getByRole("option", { name: "Contacted", exact: true }).click();
     await expect(page.getByText("Status updated")).toBeVisible();
     await page.waitForLoadState("networkidle");
 
@@ -90,7 +90,7 @@ test.describe("Exhibitor lead management actions", () => {
     const notesInput = page.getByPlaceholder("Record requirements and next steps...");
     try {
       await page.getByRole("combobox", { name: "Lead priority" }).click();
-      await page.getByRole("option", { name: "HIGH", exact: true }).click();
+      await page.getByRole("option", { name: "High", exact: true }).click();
       await expect(page.getByText("Priority updated")).toBeVisible();
       await detailRefetchStarted;
 

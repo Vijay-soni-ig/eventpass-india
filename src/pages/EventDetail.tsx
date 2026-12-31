@@ -278,8 +278,8 @@ export default function EventDetail() {
   const attendanceLabel = event.attendanceMode && event.attendanceMode !== "IN_PERSON" ? ATTENDANCE_OPTIONS.find((option) => option.value === event.attendanceMode)?.label : undefined;
   const heroMeta = [event.category?.name ?? eventTypeLabel(event.eventType), event.genre?.name, event.format?.name, attendanceLabel].filter((part): part is string => Boolean(part));
   const myRegistration = registrations?.find((row) => row.event.id === event.id && row.status !== "CANCELLED");
-  // An event with tickets has one way in: the ticket. Registering beside it left people "confirmed" with nothing to show at the door.
-  const hasTickets = ticketingEnabled && (ticketsQuery.isLoading || catalog.length > 0);
+  // An event with tickets, on sale now or later, has one way in: the ticket. Registering beside it left people "confirmed" with nothing to show at the door.
+  const hasTickets = ticketingEnabled && (ticketsQuery.isLoading || catalog.length > 0 || Boolean(ticketsQuery.data?.nextSaleStartsAt));
   const registrationOpen = !ended && !hasTickets && !myRegistration && event.moduleEnablements.some(m => m.moduleType === "REGISTRATION");
   const ticketIcon = <Ticket className="h-4 w-4" aria-hidden="true" />;
 
