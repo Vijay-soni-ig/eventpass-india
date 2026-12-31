@@ -204,7 +204,8 @@ test("the daily summary adds up, goes out once after 09:00, and skips a quiet da
   const window = summaryWindow(new Date("2026-12-29T03:30:00Z"))!;
   assert.deepEqual([window.day, window.from.toISOString(), window.to.toISOString()], ["2026-12-28", "2026-12-27T18:30:00.000Z", "2026-12-28T18:30:00.000Z"]);
 
-  const tomorrowNoon = new Date(Date.now() + 24 * 60 * 60_000);
+  // Noon tomorrow in India, whose day has already turned when the UTC day has 5.5 hours left.
+  const tomorrowNoon = new Date(Date.now() + (24 + 5.5) * 60 * 60_000);
   tomorrowNoon.setUTCHours(6, 30, 0, 0);
   const now = new Date(Math.max(tomorrowNoon.getTime(), ts + 12 * 60 * 60_000));
   await runOrganizerDailySummaryTick(now, { force: true });

@@ -220,7 +220,7 @@ test.describe("Universal public Event", () => {
   test("searches and filters the public discovery list", async ({ page, request }) => {
     await page.goto("/events");
     await page.getByRole("textbox", { name: "Search events" }).fill(EVENT_TITLE);
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    await page.getByRole("button", { name: "Search events", exact: true }).click();
 
     await expect(page).toHaveURL(/q=E2E/);
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();

@@ -1,6 +1,7 @@
 // Event and Exhibition dates are date-only (@db.Date): "2026-12-12T00:00:00.000Z" means the
 // calendar day 12 Dec 2026, whatever the viewer's time zone. Format in UTC so the day never
 // shifts, and in en-IN order (12 Dec 2026), never US mm/dd.
+import { todayInIndia } from "@/lib/myTickets";
 
 const weekday = new Intl.DateTimeFormat("en-IN", { weekday: "short", timeZone: "UTC" });
 const dayMonth = new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
@@ -31,7 +32,7 @@ export function mapsSearchUrl(location: string): string {
 export function visitDateRange(
   start: string | null | undefined,
   end: string | null | undefined,
-  today: string = new Date().toISOString().slice(0, 10),
+  today: string = todayInIndia(),
 ): { min: string; max: string | undefined } {
   const first = start ? start.slice(0, 10) : today;
   return { min: first > today ? first : today, max: end ? end.slice(0, 10) : undefined };
@@ -41,7 +42,7 @@ export function visitDateRange(
 const MAX_DAY_BUTTONS = 10;
 
 /** The days still open to visit, as YYYY-MM-DD, or none when the event is undated, long or over. */
-export function daysToVisit(start: string | null | undefined, end: string | null | undefined, today: string = new Date().toISOString().slice(0, 10)): string[] {
+export function daysToVisit(start: string | null | undefined, end: string | null | undefined, today: string = todayInIndia()): string[] {
   if (!start) return [];
   const { min, max } = visitDateRange(start, end ?? start, today);
   const days: string[] = [];

@@ -2,7 +2,7 @@ import { test, expect, type Page } from "@playwright/test";
 
 const EVENT_ID = "e2e-public-event-001";
 const DAY_MS = 24 * 60 * 60 * 1000;
-const isoDay = (offsetDays: number) => new Date(Date.now() + offsetDays * DAY_MS).toISOString().slice(0, 10);
+const isoDay = (offsetDays: number) => new Date(Date.now() + 5.5 * 3_600_000 + offsetDays * DAY_MS).toISOString().slice(0, 10);
 
 // Re-dates the seeded public event in the browser so each phase can be checked on any day.
 async function openEventWithDates(page: Page, dates: { startDate: string; endDate: string; ended?: boolean }) {

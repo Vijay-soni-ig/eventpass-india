@@ -34,6 +34,8 @@ test.describe("Homepage positioning", () => {
   });
 
   test("a chosen city shows its own events first, and says so when it has none", async ({ page }) => {
+    const event = { id: "00000000-0000-4000-8000-000000000031", title: "Mumbai home event", description: null, eventType: "CONFERENCE", category: null, startDate: "2099-01-10", endDate: "2099-01-10", venue: "Hall", city: "Mumbai", coverImageUrl: null, organizer: { id: "o1", name: "Org", slug: "org", logoUrl: null }, exhibition: null };
+    await page.route(/\/api\/public\/events\?.*city=Mumbai/, (route) => route.fulfill({ json: { events: [event], total: 1, page: 1, pageSize: 50 } }));
     await page.goto("/");
     await page.getByRole("button", { name: /Change location/ }).click();
     await page.getByRole("menuitem", { name: "Mumbai" }).click();
@@ -59,7 +61,7 @@ test.describe("Homepage positioning", () => {
     expect(gap).toBeLessThan(4);
 
     await search.fill("expo");
-    await page.locator("header").getByRole("button", { name: "Search", exact: true }).click();
+    await page.locator("header").getByRole("button", { name: "Search events", exact: true }).click();
     await expect(page).toHaveURL(/\/events\?q=expo$/);
     await expect(page.getByRole("textbox", { name: "Search events" })).toHaveValue("expo");
   });

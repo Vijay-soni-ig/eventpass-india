@@ -90,6 +90,8 @@ function EventSearch({ value, onChange, onSubmit, className }: { value: string; 
       <Button type="submit" size="sm" className="absolute right-1 top-1 h-9 w-9 p-0 md:w-auto md:px-4">
         <Search className="h-4 w-4 md:hidden" aria-hidden="true" />
         <span className="sr-only md:not-sr-only">Search</span>
+        {/* Pages with their own Search button need this one to say what it searches. */}
+        <span className="sr-only"> events</span>
       </Button>
     </form>
   );
