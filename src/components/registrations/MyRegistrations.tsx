@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { CalendarCheck, Video } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -8,13 +8,9 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { api, ApiError } from "@/lib/apiClient";
 import { formatDateTime } from "@/lib/dateFormat";
-
-type MyRegistration = {
-  id: string;
-  status: "PENDING" | "CONFIRMED" | "CANCELLED" | "WAITLISTED";
-  registeredAt: string;
-  event: { id: string; title: string; startDate: string | null; endDate: string | null; onlineJoinUrl?: string | null };
-};
+import { formatEventRange } from "@/lib/eventKpis";
+import { formatPlace } from "@/lib/place";
+import { useMyRegistrations, type MyRegistration } from "@/hooks/useMyRegistrations";
 
 const BADGE = {
   PENDING: { status: "pending", label: "Awaiting approval" },
@@ -36,10 +32,7 @@ function eventHasEnded(event: MyRegistration["event"]) {
 export function MyRegistrations() {
   const queryClient = useQueryClient();
   const confirm = useConfirm();
-  const query = useQuery({
-    queryKey: ["my-registrations"],
-    queryFn: () => api.get<{ registrations: MyRegistration[] }>("/api/registrations/mine"),
-  });
+  const query = useMyRegistrations();
   const cancel = useMutation({
     mutationFn: (id: string) => api.post(`/api/registrations/${id}/cancel`),
     onSuccess: () => {
@@ -73,6 +66,8 @@ export function MyRegistrations() {
               <div className="min-w-0">
                 <StatusBadge status={BADGE[row.status].status} label={BADGE[row.status].label} className="mb-2" />
                 <p className="truncate font-medium"><Link className="hover:underline" to={`/event/${row.event.id}`}>{row.event.title}</Link></p>
+                {row.event.startDate && <p className="text-sm">{formatEventRange(row.event.startDate, row.event.endDate)}</p>}
+                {(row.event.venue || row.event.city) && <p className="text-sm">{formatPlace(row.event.venue, row.event.city)}</p>}
                 <p className="text-sm text-muted-foreground">Registered {formatDateTime(row.registeredAt)}</p>
               </div>
               <div className="flex flex-wrap gap-2">

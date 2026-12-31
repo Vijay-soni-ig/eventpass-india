@@ -103,8 +103,8 @@ export default function ShareEventLinks({ eventId, exhibitionId, exhibitorsEnabl
             {onWebsite
               ? `Visitors buy tickets${exhibitionId ? " and businesses choose a stall" : ""} from your own site.`
               : justPublished
-              ? "Visitors can find and book it now. Share the links so people hear about it: the visitor link for attendees, the exhibitor link for businesses booking a stall."
-              : "Use the visitor link for attendees and the exhibitor link for businesses applying for a stall."}
+              ? `Visitors can find and book it now. Share the ${exhibitionId ? "links so people hear about it: the visitor link for attendees, the exhibitor link for businesses booking a stall" : "link so people hear about it"}.`
+              : exhibitionId ? "Use the visitor link for attendees and the exhibitor link for businesses applying for a stall." : "Send this link to the people you want to come."}
           </DialogDescription>
         </DialogHeader>
         {onWebsite ? (

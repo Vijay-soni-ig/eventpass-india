@@ -45,9 +45,9 @@ function buildContactInfo(contact: SiteContact) {
 
 const FAQS = [
   { q: "How do I book tickets?", a: "Simply find your exhibition, select tickets, and pay securely online. You'll receive instant confirmation." },
-  { q: "Can I cancel my booking?", a: "Yes, you can cancel up to 24 hours before the event for a full refund. Visit your dashboard to manage bookings." },
-  { q: "How do I list my exhibition?", a: "Create an exhibitor account, add your exhibition details, set up tickets and pricing, and you're live!" },
-  { q: "Is my payment secure?", a: "Absolutely. We use 256-bit SSL encryption and partner with trusted payment gateways like Razorpay." },
+  { q: "Can I cancel my booking?", a: "That depends on the event. Its page shows the organizer's refund policy, and you can ask for a refund from your ticket in My tickets." },
+  { q: "How do I list my exhibition?", a: "Create an organizer account, add your exhibition details and tickets, then publish it." },
+  { q: "Is my payment secure?", a: "Yes. You pay on Razorpay's secure checkout, and we never see or keep your card details." },
   { q: "How do I contact support?", a: "You can email us or fill out this contact form. We respond within 24 hours." },
 ];
 
@@ -231,8 +231,7 @@ const ContactUs = () => {
             <div>
               <h2 className="section-title text-left mb-3">Send us a message</h2>
               <p className="text-muted-foreground mb-6">
-                Fill out the form below and our team will get back to you within 24 hours.
-                For urgent queries, please call us directly.
+                Fill out the form below and our team will get back to you within 24 hours.{contact.supportPhone ? " For urgent queries, please call us directly." : ""}
               </p>
 
               <Card className="border-0 shadow-lg">

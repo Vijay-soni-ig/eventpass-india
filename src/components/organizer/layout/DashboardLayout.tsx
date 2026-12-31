@@ -23,14 +23,16 @@ import {
   LifeBuoy,
   Menu,
 } from "lucide-react";
-import { useLocation } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { Button } from "@/components/ui/button";
+import { ErrorState } from "@/components/ui/error-state";
 import { DashboardLayout as Shell } from "@/components/dashboard/DashboardLayout";
 import type { NavItem } from "@/components/dashboard/DashboardSidebar";
 import { MENU_PATH } from "@/components/dashboard/MobileNavigation";
 import { useAuth } from "@/hooks/useAuth";
 import { useEvents } from "@/hooks/useEvents";
 import { filterNavForEventKinds, mergeNavGroups } from "@/lib/organizerNav";
-import { filterNavByPermission, hasOrganizerPermission } from "@/lib/permissions";
+import { filterNavByPermission, hasOrganizerPermission, type Permission } from "@/lib/permissions";
 
 const HOME_PATH = "/organizer";
 
@@ -69,6 +71,9 @@ const allMobileNavItems: NavItem[] = [
   { label: "More", icon: Menu, path: MENU_PATH },
 ];
 
+/** Pages a menu item doesn't open directly, with what they need. */
+const CREATE_PAGES: Record<string, Permission> = { "/organizer/events/new": "event:create", "/organizer/exhibitions/new": "exhibition:create" };
+
 export function DashboardLayout() {
   const { user } = useAuth();
   const workspaceName = user?.roles?.organizer[0]?.name || user?.fullName || "Organizer";
@@ -86,8 +91,15 @@ export function DashboardLayout() {
   const thirdChoice = hasExhibition !== false && permitted.some((item) => item.label === "Exhibitors") ? "Tickets" : "Exhibitors";
   const mobileNavItems = permitted.filter((item) => item.label !== thirdChoice);
 
+  // By the same rule that shows or hides the page in the menu, so an old link ends in a clear answer.
+  const needed = CREATE_PAGES[pathname] ?? organizerNavItems.find((item) => item.path === pathname)?.permission;
+  const blocked = needed && !hasPermission(needed)
+    ? <ErrorState centered title="You don't have access to this page" description="Ask an owner or admin of your team to give you access." action={<Button asChild size="sm"><Link to={HOME_PATH}>Go to the dashboard</Link></Button>} />
+    : undefined;
+
   return (<>
     <Shell
+      blocked={blocked}
       navItems={navItems}
       mobileNavItems={mobileNavItems}
       homePath={HOME_PATH}

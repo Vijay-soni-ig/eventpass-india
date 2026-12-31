@@ -137,7 +137,7 @@ function AddStallDialog({ record, onClose }: { record: ExpoRecord; onClose: () =
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input value={search} onChange={(event) => setSearch(event.target.value)} aria-label="Search by name or stall number" placeholder="Name or stall number" className="pl-9" />
           </div>
-          {found.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">{record.others.length === 0 ? "There are no more stalls to add." : "No stall with that name or number."}</p> : (
+          {found.length === 0 ? <p className="py-6 text-center text-sm text-muted-foreground">{record.others.length === 0 ? (record.stalls?.length ? "There are no more stalls to add." : "This event has no stalls to add yet.") : "No stall with that name or number."}</p> : (
             <ul className="max-h-[50dvh] divide-y divide-border overflow-y-auto">
               {found.slice(0, 50).map((other) => (
                 <li key={other.businessId}>

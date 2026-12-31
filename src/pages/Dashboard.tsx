@@ -80,7 +80,7 @@ function SavedEventCard({ entry }: { entry: SavedExhibitionEntry }) {
           </div>
           <div className="flex items-center gap-3">
             <Button asChild size="sm">
-              <Link to={getPublicDetailPath({ id: exhibition.id, eventId: exhibition.eventId })}>Open Event</Link>
+              <Link to={getPublicDetailPath({ id: exhibition.id, eventId: exhibition.eventId })}>Open event</Link>
             </Button>
             <Button
               variant="ghost"
@@ -113,7 +113,7 @@ const Dashboard = () => {
         <EmptyState
           icon={Bookmark}
           title="No saved events yet"
-          description="Tap the bookmark icon on any event to save it here for later."
+          description="Use the bookmark on the events picked for you to save them here. On an event's own page, choose I'm interested."
           action={<Button asChild><Link to="/events">Explore events</Link></Button>}
         />
       ) : (

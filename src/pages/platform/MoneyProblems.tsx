@@ -153,7 +153,7 @@ export default function PlatformMoneyProblems() {
             {groupFindings(data.reconciliation.findings).map(({ first: f, count, paymentIds }) => (
               <li key={`${f.code}-${f.message}`} className="p-4 text-sm space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className={f.severity === "CRITICAL" ? "text-xs rounded-full bg-destructive/10 text-destructive px-2 py-0.5" : "text-xs rounded-full bg-warning/15 text-warning-ink px-2 py-0.5"}>{f.severity === "CRITICAL" ? "Critical" : "Warning"}</span>
+                  <span className={f.severity === "CRITICAL" ? "text-xs rounded-full bg-destructive/10 text-destructive-ink px-2 py-0.5" : "text-xs rounded-full bg-warning/15 text-warning-ink px-2 py-0.5"}>{f.severity === "CRITICAL" ? "Critical" : "Warning"}</span>
                   <p>{f.message}{count > 1 && <span className="text-muted-foreground"> · {count} payments</span>}</p>
                 </div>
                 <details className="text-xs text-muted-foreground">

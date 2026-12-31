@@ -901,8 +901,10 @@ router.post("/forgot-password", accountRequestRateLimit, async (req, res) => {
   res.json({ message: "If an account exists for that email, a password reset link is on its way." });
 });
 
+const BAD_RESET_LINK = "This reset link is not complete. Open it again from the email, or ask for a new one";
+
 const resetPasswordSchema = z.object({
-  token: z.string().min(32).max(256),
+  token: z.string().min(32, BAD_RESET_LINK).max(256, BAD_RESET_LINK),
   password: passwordSchema,
 });
 

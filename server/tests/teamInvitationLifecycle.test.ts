@@ -701,3 +701,24 @@ test("invitation acceptance rejects pending memberships already assigned to anot
   assert.equal(exhibitorAfter.userId, exhibitorAssignedUser.user.id);
   assert.equal(exhibitorAfter.invitationTokenHash, hashInvitationToken(exhibitorToken));
 });
+
+test("a person already in the team is not invited again, and an old link says so in plain words", async () => {
+  const owner = await bootstrapOrganizer(baseUrl, "already-in-team", ts + 7);
+  organizerIds.push(owner.organizerId);
+  const { user } = await prisma.organizerMembership.findFirstOrThrow({ where: { organizerId: owner.organizerId, role: "owner" }, select: { user: { select: { id: true, email: true } } } });
+  // The owner has an account in the team, but was never invited by email.
+  await prisma.organizerMembership.updateMany({ where: { organizerId: owner.organizerId, role: "owner" }, data: { invitedEmail: null } });
+
+  const invite = await fetch(`${baseUrl}/api/organizer-members/${owner.organizerId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${owner.token}` },
+    body: JSON.stringify({ invitedEmail: user!.email, role: "scanner" }),
+  });
+  assert.equal(invite.status, 409);
+
+  const { token } = await createPendingInvitation(owner.organizerId, user!.email);
+  const response = await accept(token, owner.token);
+  assert.equal(response.status, 400);
+  assert.deepEqual(await response.json(), { error: "You are already in this team, so there is nothing to accept" });
+  assert.equal((await prisma.organizerMembership.findFirstOrThrow({ where: { organizerId: owner.organizerId, userId: user!.id } })).role, "owner");
+});

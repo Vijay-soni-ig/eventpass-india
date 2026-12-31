@@ -45,6 +45,10 @@ export default function BankTax() {
   }, [business, isDirty]);
 
   const handleSave = () => {
+    if (!formData.bankAccountName.trim() || !formData.bankAccountNumber.trim() || !formData.bankIfsc.trim()) {
+      toast.error("Enter the account holder name, account number and IFSC code");
+      return;
+    }
     updateBusiness.mutate(formData, {
       onSuccess: () => {
         setIsDirty(false);

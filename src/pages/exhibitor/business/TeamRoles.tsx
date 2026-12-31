@@ -189,7 +189,7 @@ export default function TeamRoles() {
                     Cancel
                   </Button>
                   <Button onClick={handleInvite} disabled={inviteMember.isPending}>
-                    {inviteMember.isPending ? "Sending..." : "Send Invite"}
+                    {inviteMember.isPending ? "Sending..." : "Send invite"}
                   </Button>
                 </div>
               </div>
@@ -241,7 +241,7 @@ export default function TeamRoles() {
               <div key={member.id} className="p-4 flex items-center justify-between gap-3 hover:bg-secondary/30 transition-colors">
                 <div className="flex items-center gap-4">
                   <div className="w-10 h-10 rounded-full bg-primary/20 flex items-center justify-center">
-                    <span className="text-primary font-medium">
+                    <span className="font-medium text-foreground">
                       {(member.user?.fullName || memberEmail(member) || "?").slice(0, 2).toUpperCase()}
                     </span>
                   </div>

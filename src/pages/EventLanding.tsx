@@ -166,7 +166,7 @@ export default function EventLanding() {
             )}
             <p className="mt-3 text-on-brand/85">{copy.intro[0]}</p>
             <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild variant="secondary"><Link to={`/events?${allParams.toString()}`}>Filter all {page.total} events</Link></Button>
+              <Button asChild variant="secondary"><Link to={`/events?${allParams.toString()}`}>{page.total === 1 ? "See the event" : `Filter all ${page.total} events`}</Link></Button>
               <Button asChild variant="secondary"><Link to={`/events?${new URLSearchParams([...allParams, ["price", "free"]]).toString()}`}>Free events only</Link></Button>
             </div>
           </div>

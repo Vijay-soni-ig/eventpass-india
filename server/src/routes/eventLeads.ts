@@ -4,6 +4,7 @@ import type { User } from "@prisma/client";
 import { z } from "zod";
 import { addStamp, visitorAtStall } from "../lib/expoPass";
 import { prisma } from "../lib/prisma";
+import { optionalPhone } from "../lib/phone";
 import { requireAuth } from "../middleware/auth";
 import { exhibitorBusinessIdsWithPermission, organizerIdsWithPermission, isPlatformAdmin } from "../lib/access";
 import { can, organizerCan, exhibitorCan } from "../lib/permissions";
@@ -564,7 +565,7 @@ const createSchema = z.object({
   ticketId: z.string().optional(),
   visitorName: z.string().trim().min(1).max(200),
   visitorEmail: z.string().email().optional(),
-  visitorPhone: z.string().trim().max(40).optional(),
+  visitorPhone: optionalPhone,
   companyName: z.string().trim().max(200).optional(),
   source: z.enum(["QR_SCAN","MANUAL","REGISTRATION","IMPORT"]).default("MANUAL"),
   priority: z.enum(["LOW","MEDIUM","HIGH"]).default("MEDIUM"),

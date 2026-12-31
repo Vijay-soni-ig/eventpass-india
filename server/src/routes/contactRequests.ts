@@ -1,12 +1,12 @@
 import { Router } from "express";
 import { z } from "zod";
 import { prisma } from "../lib/prisma";
+import { optionalPhone } from "../lib/phone";
 import { logAudit } from "../lib/audit";
 import { contactRequestRateLimit } from "../middleware/rateLimit";
 
 const router = Router();
 
-const PHONE_PATTERN = /^[+()\d][\d\s\-()]{6,19}$/;
 const optionalText = (max: number) => z.string().trim().max(max).optional().or(z.literal(""));
 
 const contactRequestSchema = z.object({
@@ -15,7 +15,7 @@ const contactRequestSchema = z.object({
   source: z.enum(["contact_page", "integrations_page"]).default("contact_page"),
   name: z.string().trim().min(2).max(100),
   email: z.string().trim().email().max(254),
-  phone: z.string().trim().regex(PHONE_PATTERN, "Enter a valid phone number").optional().or(z.literal("")),
+  phone: optionalPhone,
   subject: z.string().trim().min(3).max(150),
   message: z.string().trim().min(10).max(2000),
   utmSource: optionalText(100),

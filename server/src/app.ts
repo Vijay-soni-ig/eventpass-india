@@ -1,3 +1,4 @@
+import "./lib/plainValidation";
 import { normalizePathForAlert, sendOpsAlert } from "./lib/opsAlert";
 import "./lib/asyncErrors";
 import { earlyAccessPublicRouter, earlyAccessAdminRouter } from "./routes/earlyAccess";

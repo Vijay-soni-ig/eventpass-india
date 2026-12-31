@@ -2,7 +2,7 @@ import { Router } from "express";
 import { z } from "zod";
 import { requireAuth } from "../middleware/auth";
 import { profileMutationRateLimit } from "../middleware/rateLimit";
-import { acceptInvitation, findInvitationByToken } from "../lib/teamInvitations";
+import { acceptInvitation, findInvitationByToken, InvitationError } from "../lib/teamInvitations";
 import { logAudit } from "../lib/audit";
 
 const router = Router();
@@ -56,7 +56,8 @@ router.post("/accept", requireAuth, profileMutationRateLimit, async (req, res) =
     }
     res.json({ membership });
   } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Unable to accept invitation" });
+    if (!(err instanceof InvitationError)) throw err;
+    res.status(400).json({ error: err.message });
   }
 });
 
