@@ -88,7 +88,9 @@ export function EventSectionNav({ sections, beside = false }: { sections: EventS
     else if (box.right > view.right) row.scrollLeft += box.right - view.right;
   }, [active]);
 
-  if (shown.length < 2) return null;
+  // The tabs are measured after the page paints. Until then an empty bar of the same height holds their place, so
+  // the content below does not jump down when they appear (it was most of the page's layout shift on a phone).
+  if (shown.length < 2) return sections.length >= 2 ? <div aria-hidden="true" className="h-[3.8125rem] border-b border-border" data-testid="event-section-nav-space" /> : null;
 
   const jump = (event: React.MouseEvent<HTMLAnchorElement>, id: string) => {
     const target = document.getElementById(id);

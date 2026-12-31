@@ -18,6 +18,12 @@ const withoutAnalytics = {
   transformIndexHtml: (html: string) => html.replace(/\s*<!-- Google tag[\s\S]*?-->\s*<script src="\/analytics\.js"><\/script>/, ""),
 };
 
+/** The API address, written into the page so public/early-event.js can start the event request before the app has loaded. */
+const apiBase = {
+  name: "api-base",
+  transformIndexHtml: (html: string) => html.replace("__API_BASE__", /^https?:\/\/[^/]+$/.test(process.env.VITE_API_URL ?? "") ? (process.env.VITE_API_URL as string) : ""),
+};
+
 // https://vitejs.dev/config/
 export default defineConfig(() => ({
   server: {
@@ -40,7 +46,7 @@ export default defineConfig(() => ({
       },
     },
   },
-  plugins: [react(), ...(appBuild ? [withoutAnalytics] : [])],
+  plugins: [react(), apiBase, ...(appBuild ? [withoutAnalytics] : [])],
   build: {
     ...(appBuild ? { outDir: "mobile/www", emptyOutDir: true } : {}),
     // terser output is a few percent smaller than the default minifier; the total JS budget is tight.
