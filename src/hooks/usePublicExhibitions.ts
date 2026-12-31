@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { api, ApiError, isUnreachable } from "@/lib/apiClient";
 import { getOrSaved, mapAnswers, savedCopyOptions } from "@/lib/offlineMap";
+import type { PublicEventRating, TicketSummary } from "@/types/event";
 import type { Exhibition, KycStatus, StallStatus, StallType } from "@/types/exhibitor";
 
 export interface PublicExhibitor {
@@ -53,6 +54,10 @@ export interface PublicEventListItem {
   coverImageUrl: string | null;
   organizer: { id: string; name: string; slug: string | null; logoUrl: string | null };
   exhibition: { id: string } | null;
+  ticketSummary?: TicketSummary | null;
+  interestedCount?: number;
+  rating?: PublicEventRating | null;
+  organizerRating?: (PublicEventRating & { events: number }) | null;
 }
 
 /**
@@ -74,6 +79,11 @@ export function mapPublicEventToExhibition(event: PublicEventListItem): Exhibiti
     endDate: event.endDate,
     coverImageUrl: event.coverImageUrl,
     floorPlanUrl: null,
+    card: {
+      tickets: event.ticketSummary ?? null,
+      interested: event.interestedCount ?? 0,
+      rating: event.rating ? { average: event.rating.average, count: event.rating.count, of: "event" } : event.organizerRating ? { average: event.organizerRating.average, count: event.organizerRating.count, of: "organizer" } : null,
+    },
     status: "live",
     visibility: "public",
     refundPolicy: null,

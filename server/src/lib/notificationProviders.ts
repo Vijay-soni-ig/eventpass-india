@@ -186,7 +186,9 @@ export async function sendEmail(params: {
  */
 export async function sendEmailToAddress(params: {
   to: string;
-  content: { title: string; body: string; actionUrl?: string; /** A one-time code to show large. */ code?: string };
+  content: { title: string; body: string; actionUrl?: string; /** A one-time code to show large. */ code?: string; events?: EmailContent["events"]; reason?: string };
+  /** For a mailing people signed up to: adds the unsubscribe header and footer link. */
+  unsubscribe?: { oneClickUrl: string; pageUrl: string };
   /** Optional file attachments (sent base64-encoded). */
   attachments?: Array<{ filename: string; content: Buffer }>;
 }): Promise<SendResult> {
@@ -213,7 +215,9 @@ export async function sendEmailToAddress(params: {
     body: message,
     code,
     action: actionUrl ? { label: actionLabel(actionUrl), url: absoluteLink(actionUrl) } : undefined,
-    reason: "You get this email because this address was used on ExhibitTix.",
+    events: params.content.events,
+    reason: params.content.reason ?? "You get this email because this address was used on ExhibitTix.",
+    unsubscribeUrl: params.unsubscribe?.pageUrl,
     supportEmail: await emailSupportAddress(),
   };
   try {
@@ -226,6 +230,9 @@ export async function sendEmailToAddress(params: {
         subject: params.content.title,
         html: renderEmailHtml(email),
         text: renderEmailText(email),
+        ...(params.unsubscribe
+          ? { headers: { "List-Unsubscribe": `<${params.unsubscribe.oneClickUrl}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } }
+          : {}),
         ...(params.attachments?.length
           ? { attachments: params.attachments.map((file) => ({ filename: file.filename, content: file.content.toString("base64") })) }
           : {}),

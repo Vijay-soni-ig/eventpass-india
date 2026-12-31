@@ -49,15 +49,19 @@ describe("HeroBannerSlider", () => {
     expect(container.innerHTML).toBe("");
   });
 
-  it("is pictures only: every slide is an image that links to its event, with no text on the banner", () => {
-    mount();
-    const images = container.querySelectorAll("img");
-    expect(images).toHaveLength(3);
-    expect(Array.from(images).map((i) => i.getAttribute("alt"))).toEqual(["First event", "Second event", "Third event"]);
+  it("sells the event: name, day, place, price and one button, all read from the event", () => {
+    mount({}, [{ ...slides[0], tag: "Featured this week", event: { title: "First event", startDate: "2027-01-09T00:00:00.000Z", venue: "Riverfront", city: "Ahmedabad", price: "From ₹199" } }, slides[2]]);
+    const text = visibleSlide()?.textContent ?? "";
+    for (const part of ["Featured this week", "First event", "9 Jan 2027", "Riverfront, Ahmedabad", "From ₹199", "Book now"]) expect(text).toContain(part);
     const hrefs = Array.from(container.querySelectorAll("a")).map((a) => a.getAttribute("href"));
-    expect(hrefs).toEqual(["/event/evt-1", "/event/evt-2", "/events"]);
+    expect(hrefs).toEqual(["/event/evt-1", "/events"]);
     expect(container.querySelector("input")).toBeNull();
-    expect(container.querySelector("h1, h2, h3")).toBeNull();
+  });
+
+  it("does not offer to book what cannot be booked", () => {
+    mount({}, [{ ...slides[0], event: { title: "Full", startDate: null, venue: null, city: null, price: "Sold out" } }]);
+    expect(visibleSlide()?.textContent).toContain("See the event");
+    expect(visibleSlide()?.textContent).not.toContain("Book now");
   });
 
   it("labels a paid placement as sponsored and no other", () => {

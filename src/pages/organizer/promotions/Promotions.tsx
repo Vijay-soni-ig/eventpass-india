@@ -289,7 +289,7 @@ function RequestDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o
             <Label htmlFor="promo-image">Banner picture</Label>
             <Input id="promo-image" type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => void pick(e.target.files?.[0] ?? null)} />
             <p className="text-xs text-muted-foreground">
-              A wide picture, {BANNER_RECOMMENDED.width} x {BANNER_RECOMMENDED.height} px is ideal (8 : 3). JPG, PNG or WebP, under {BANNER_MAX_BYTES / (1024 * 1024)} MB. Keep the important part in the middle: phones show it taller and crop the sides.
+              A wide picture, {BANNER_RECOMMENDED.width} x {BANNER_RECOMMENDED.height} px is ideal (8 : 3). JPG, PNG or WebP, under {BANNER_MAX_BYTES / (1024 * 1024)} MB. Use a photo without words on it: we write the event's name, date, place and price beside it, and the edges are cut to a curve.
             </p>
             {imageProblem && (
               <p role="alert" className="text-sm text-destructive">

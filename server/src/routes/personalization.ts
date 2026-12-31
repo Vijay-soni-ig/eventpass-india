@@ -1,3 +1,4 @@
+import { getPublicTicketSummaries } from "./public";
 import { Router } from "express";
 import { z } from "zod";
 import { Prisma } from "@prisma/client";
@@ -367,6 +368,10 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
     return null;
   };
 
+  // The same price the event lists show, for events that sell tickets.
+  const selling = new Set((await prisma.eventModuleEnablement.findMany({ where: { eventId: { in: selected.map(({ event }) => event.id) }, moduleType: "TICKETING", enabled: true }, select: { eventId: true } })).map((row) => row.eventId));
+  const prices = await getPublicTicketSummaries(selected.filter(({ event }) => selling.has(event.id)).map(({ event }) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })));
+
   const items = selected.map(({ event, reasonCodes }) => ({
     ...event.exhibition!,
     category: event.category,
@@ -379,6 +384,7 @@ router.get("/recommendations", optionalAuth, publicSearchRateLimit, async (req, 
     coverImageUrl: event.coverImageUrl,
     organizer: event.organizer,
     eventId: event.id,
+    card: { tickets: prices.get(event.id) ?? null, interested: 0, rating: null },
     recommendationReasonCodes: reasonCodes,
     recommendationReason: reasonText(reasonCodes, event),
   }));

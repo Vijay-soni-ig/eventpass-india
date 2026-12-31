@@ -88,6 +88,20 @@ export default {
           5: "hsl(var(--tier-5) / <alpha-value>)",
           6: "hsl(var(--tier-6) / <alpha-value>)",
         },
+        tile: {
+          1: "hsl(var(--tile-1) / <alpha-value>)",
+          2: "hsl(var(--tile-2) / <alpha-value>)",
+          3: "hsl(var(--tile-3) / <alpha-value>)",
+          4: "hsl(var(--tile-4) / <alpha-value>)",
+          5: "hsl(var(--tile-5) / <alpha-value>)",
+          6: "hsl(var(--tile-6) / <alpha-value>)",
+        },
+        sun: {
+          DEFAULT: "hsl(var(--sun) / <alpha-value>)",
+          shade: "hsl(var(--sun-shade))",
+          soft: "hsl(var(--sun-soft))",
+          foreground: "hsl(var(--on-sun))",
+        },
         popover: {
           DEFAULT: "hsl(var(--popover))",
           foreground: "hsl(var(--popover-foreground))",

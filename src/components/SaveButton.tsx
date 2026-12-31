@@ -76,9 +76,9 @@ export function SaveButton({ exhibitionId, returnTo, quiet = false, iconOnly = f
         disabled={pending}
         aria-label={label}
         aria-pressed={saved}
-        className="absolute top-3 right-3 w-8 h-8 rounded-full before:absolute before:-inset-1.5 before:content-[''] bg-card/80 backdrop-blur-sm flex items-center justify-center hover:bg-card transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        className={`absolute top-3 right-3 w-8 h-8 rounded-full before:absolute before:-inset-1.5 before:content-[''] flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${saved ? "bg-tile-2 text-on-brand" : "bg-card/90 text-foreground hover:bg-card"}`}
       >
-        <Bookmark className={`w-4 h-4 ${saved ? "fill-primary text-primary" : "text-foreground"}`} />
+        <Bookmark className={`w-4 h-4 ${saved ? "fill-current" : ""}`} />
       </button>
     );
   }

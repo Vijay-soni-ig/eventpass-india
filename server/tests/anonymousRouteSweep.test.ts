@@ -96,7 +96,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
   { reason: "Public object storage for published media", routes: ["GET /api/storage/public/:key(*)"] },
   {
     reason: "Public forms and quotes visitors use before they have an account",
-    routes: ["POST /api/public/demo-requests", "POST /api/public/contact-requests", "POST /api/public/expo-calendar/:slug/claim", "POST /api/public/early-access", "POST /api/public/newsletter", "POST /api/public/newsletter/unsubscribe", "GET /api/pricing/quote", "GET /api/pricing/plans"],
+    routes: ["POST /api/public/demo-requests", "POST /api/public/contact-requests", "POST /api/public/expo-calendar/:slug/claim", "POST /api/public/early-access", "POST /api/public/newsletter", "POST /api/public/newsletter/unsubscribe", "POST /api/public/weekend-plan", "POST /api/public/weekend-plan/confirm", "POST /api/public/weekend-plan/stop", "GET /api/pricing/quote", "GET /api/pricing/plans"],
   },
   {
     reason: "Homepage banner clicks are counted for anonymous visitors (rate-limited, once per visitor per half hour)",
@@ -127,6 +127,7 @@ const publicRouteGroups: Array<{ reason: string; routes: string[] }> = [
       "GET /api/public/event-filters",
       "GET /api/public/home/banners",
       "GET /api/public/home/spotlight",
+      "GET /api/public/home/sections",
       "GET /api/public/exhibitor-directory",
       "GET /api/public/expo-calendar",
       "GET /api/public/expo-calendar/:slug",

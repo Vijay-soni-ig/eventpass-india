@@ -191,5 +191,5 @@ Every screen is for someone in a hurry. Check a new or changed screen against th
 10. A choice of a few things (a visit day, a number of seats) is a row of buttons, not a field to fill in.
 11. "Log in", "Sign up" and "Log out", never "Sign in" or "Login" for the same thing.
 12. Every page has the same header, with the one event search in it (on a phone, in a row under the logo). A page never adds a second search box for events.
-13. The home page never says the same thing twice: a row whose events another row already shows is left out, and what the header offers (categories, "This weekend", "Free") is not repeated below.
+13. The home page is the playful one: colour blocks (`tile-1` to `tile-6`, in order), the warm yellow (`sun`) for one or two things that should pop, friendly headings. These colours stay on the public home page. Every number, price, rating and quote on it is read from the database; a section without enough real content is not shown, and nothing is ever made up to fill a gap. Header links are "All events", "This weekend" and "Free"; categories are the tiles below the banner.
 14. Every email uses `server/src/lib/emailLayout.ts`: heading, message, the event it is about, one button that says where it leads.

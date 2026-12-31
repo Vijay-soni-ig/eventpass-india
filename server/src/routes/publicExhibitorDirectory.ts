@@ -6,6 +6,7 @@ import { publicSearchRateLimit } from "../middleware/rateLimit";
 import { liveFeaturedExhibitorWhere } from "../lib/featuredSettlement";
 import { PUBLIC_EVENT_STATUSES } from "../lib/eventLifecycle";
 import { localDay } from "../lib/eventDays";
+import { listedBusinessWhere } from "../lib/listedBusiness";
 import { MAX_FEATURED_FIRST, featuredTurn } from "../lib/featuredPacks";
 
 // The public exhibitor directory. A business appears only when its owner switched it on, its KYC is verified, it is not
@@ -26,13 +27,7 @@ const PUBLIC_SELECT = {
   brochureUrl: true,
 } as const;
 
-/** Prisma filter for businesses that may be shown. */
-export const listedBusinessWhere: Prisma.ExhibitorBusinessWhereInput = {
-  directoryListed: true,
-  suspended: false,
-  kycWorkflowStatus: "verified",
-  companyName: { not: null },
-};
+export { listedBusinessWhere };
 
 const listQuery = z.object({
   q: z.string().trim().max(80).optional(),

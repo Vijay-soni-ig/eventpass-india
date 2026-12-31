@@ -54,14 +54,14 @@ test.describe("ExhibitTix design system visual contract", () => {
     expect(tokens.border).toBe("215 55% 26%");
   });
 
-  test("organizer CTA uses the intentional secondary button token", async ({ page }) => {
+  test("organizer call to action is a white button on the navy band, like the one on the banner", async ({ page }) => {
     await page.goto("/");
 
-    const cta = page.getByRole("link", { name: "Explore for Organizers" });
+    const cta = page.getByRole("link", { name: "Explore for organizers" });
     await expect(cta).toBeVisible();
 
     const backgroundColor = await cta.evaluate((element) => getComputedStyle(element).backgroundColor);
-    expect(backgroundColor).toBe("rgb(220, 229, 239)");
+    expect(backgroundColor).toBe("rgb(255, 255, 255)");
   });
 
   for (const path of ["/how-exhibitions-work"]) {
@@ -88,7 +88,7 @@ test.describe("ExhibitTix design system visual contract", () => {
     });
     await page.goto("/");
     await expect(page.locator("html")).toHaveClass(/dark/);
-    const heading = page.getByRole("heading", { name: "Run an event?" });
+    const heading = page.getByRole("heading", { name: "Got an event? Fill the hall." });
     await heading.scrollIntoViewIfNeeded();
     await expect(heading).toBeVisible();
     await expect(heading).toHaveCSS("color", "rgb(255, 255, 255)");

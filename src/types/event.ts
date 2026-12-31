@@ -21,12 +21,15 @@ export interface UniversalEventListItem {
   ticketSummary?: TicketSummary | null;
   /** Discovery list only: a paid Featured listing is running for this event. */
   featured?: boolean;
+  /** Discovery list only: how many people said they are interested or going. */
+  interestedCount?: number;
+  rating?: PublicEventRating | null;
   /** Discovery list only: how many people saved this event. */
   savedCount?: number;
   /** Discovery list only: when the event has no public rating of its own (every upcoming one), its organizer's. */
   organizerRating?: (PublicEventRating & { events: number }) | null;
 }
-export interface TicketSummary { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR" }
+export interface TicketSummary { minPrice: number; maxPrice: number; soldOut: boolean; currency: "INR"; /** Tickets left, only once the organizer's "Filling fast" rule applies. */ fewLeft?: number }
 /** Stall inventory at a glance: cheapest price, free stalls and total stalls. */
 export interface StallSummary { startingPrice: number | null; available: number; total: number }
 export interface UniversalEventListResponse { events: UniversalEventListItem[]; total: number; page: number; pageSize: number; }

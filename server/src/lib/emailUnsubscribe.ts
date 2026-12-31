@@ -65,11 +65,11 @@ export function readUnsubscribeToken(token: string): { userId: string; eventType
   }
 }
 
-function appBase(): string {
+export function appBase(): string {
   return (process.env.APP_BASE_URL ?? "http://localhost:5173").replace(/\/$/, "");
 }
 
-function apiBase(): string {
+export function apiBase(): string {
   return (process.env.PUBLIC_API_BASE_URL?.trim() || appBase()).replace(/\/$/, "");
 }
 

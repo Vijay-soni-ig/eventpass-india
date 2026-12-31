@@ -3,7 +3,8 @@ import { CalendarDays, MapPin, Users } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Reveal } from "@/components/ui/reveal";
 import { Skeleton } from "@/components/ui/skeleton";
-import { resolveAssetUrl } from "@/lib/utils";
+import { cn, resolveAssetUrl } from "@/lib/utils";
+import { tileColour } from "@/lib/homePage";
 import { useHomeSpotlight } from "@/hooks/useHomepage";
 
 /** Organizers with events on sale right now, most followed first. Each card opens their page, where their events can be booked. */
@@ -13,7 +14,7 @@ export function PopularOrganizersSection() {
 
   if (isLoading) {
     return (
-      <section className="container mx-auto px-4 py-5 sm:py-6" aria-busy="true" aria-label="Popular organizers">
+      <section className="container mx-auto px-4 pt-9 sm:pt-12" aria-busy="true" aria-label="People who make great events">
         <Skeleton className="mb-5 h-7 w-56" />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -27,11 +28,11 @@ export function PopularOrganizersSection() {
   if (organizers.length === 0) return null;
 
   return (
-    <Reveal as="section" className="container mx-auto px-4 py-5 sm:py-6" aria-labelledby="popular-organizers-heading">
+    <Reveal as="section" className="container mx-auto px-4 pt-9 sm:pt-12" aria-labelledby="popular-organizers-heading">
       <div className="mb-5 flex items-end justify-between">
         <div>
           <h2 id="popular-organizers-heading" className="font-display text-xl font-semibold sm:text-2xl">
-            Popular organizers
+            People who make great events
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">Follow organizers you like and book their events.</p>
         </div>
@@ -40,15 +41,15 @@ export function PopularOrganizersSection() {
         </Link>
       </div>
       <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {organizers.map((o) => (
+        {organizers.map((o, i) => (
           <li key={o.id}>
             <Link
               to={`/organizers/${encodeURIComponent(o.slug)}`}
-              className="flex h-full items-center gap-3 rounded-xl border border-border bg-card p-4 transition-[colors,transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:border-primary hover:shadow-md motion-reduce:transform-none"
+              className="flex h-full items-center gap-3 rounded-2xl border border-border bg-card p-4 transition-[colors,transform,box-shadow] duration-fast ease-standard hover:-translate-y-0.5 hover:border-primary hover:shadow-md motion-reduce:transform-none"
             >
               <Avatar className="h-14 w-14 shrink-0 border border-border">
                 <AvatarImage src={o.logoUrl ? resolveAssetUrl(o.logoUrl) : undefined} alt="" />
-                <AvatarFallback className="text-lg font-semibold">{o.name.trim().charAt(0).toUpperCase() || "?"}</AvatarFallback>
+                <AvatarFallback className={cn("font-display text-lg font-semibold text-on-brand", tileColour(i + 3))}>{o.name.trim().charAt(0).toUpperCase() || "?"}</AvatarFallback>
               </Avatar>
               <div className="min-w-0 flex-1">
                 <p className="truncate font-semibold">{o.name}</p>

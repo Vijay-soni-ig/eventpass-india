@@ -47,6 +47,17 @@
     --tier-4: 39 100% 38%;
     --tier-5: 330 67% 43%;
     --tier-6: 130 100% 27%;
+    /* Home page colour blocks. White text on a tile and navy text on sun both meet AA, so they stay the same in dark mode. */
+    --tile-1: 18 79% 40%;
+    --tile-2: 330 67% 43%;
+    --tile-3: 212 98% 38%;
+    --tile-4: 252 60% 55%;
+    --tile-5: 170 100% 24%;
+    --tile-6: 215 79% 22%;
+    --sun: 40 94% 62%;
+    --sun-shade: 35 90% 45%;
+    --sun-soft: 40 94% 93%;
+    --on-sun: 215 79% 16%;
     --emerald: 147 72% 40%;
     --emerald-foreground: 0 0% 100%;
 
