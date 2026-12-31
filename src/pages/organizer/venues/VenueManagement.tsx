@@ -195,7 +195,7 @@ export default function VenueManagement() {
         <div className="space-y-4">
           {shown.map((venue) => (
             <section key={venue.id} className="rounded-xl border bg-card p-5" aria-label={venue.name}>
-              <div className="flex items-start justify-between gap-4">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h2 className="text-lg font-semibold">{venue.name}{venue.code ? <span className="ml-2 text-sm font-normal text-muted-foreground">{venue.code}</span> : null}</h2>
@@ -226,7 +226,7 @@ export default function VenueManagement() {
                     </p>
                   )}
                 </div>
-                <div className="flex items-center gap-1">
+                <div className="flex shrink-0 items-center gap-1">
                   {tab === "active" && (
                     <Button variant="outline" size="sm" aria-expanded={openId === venue.id} onClick={() => setOpenId(openId === venue.id ? null : venue.id)}>
                       {openId === venue.id ? <ChevronUp className="mr-1.5 h-4 w-4" /> : <ChevronDown className="mr-1.5 h-4 w-4" />}Manage spaces
