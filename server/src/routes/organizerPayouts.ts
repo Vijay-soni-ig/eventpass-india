@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { escapeCsvCell, formatIstDateTime } from "../lib/csv";
 import { prisma } from "../lib/prisma";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { financialMutationRateLimit } from "../middleware/rateLimit";
@@ -198,24 +199,17 @@ router.post("/:organizerId/:payoutId/cancel", financialMutationRateLimit, async 
   }
 });
 
-function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : value instanceof Date ? value.toISOString() : String(value);
-  // A leading = + - @ would be read as a formula by a spreadsheet.
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
 /** The organizer's statement: every ledger row, newest first. */
 router.get("/:organizerId/statement.csv", async (req, res) => {
   const organizerId = req.params.organizerId;
   const viewIds = await organizerIdsWithPermission(req.user!, "payment:view");
   if (!viewIds.includes(organizerId)) return res.status(403).json({ error: "You do not have permission to view payments" });
   const entries = await prisma.organizerLedgerEntry.findMany({ where: { organizerId }, orderBy: { createdAt: "desc" }, take: 5000 });
-  const header = ["Date", "Type", "Amount (INR)", "Available from", "Payment", "Refund", "Payout", "Note"];
-  const lines = entries.map((e) => [e.createdAt, e.type, Number(e.amount).toFixed(2), e.availableAt, e.paymentId, e.refundId, e.payoutId, e.note].map(csvCell).join(","));
+  const header = ["Date (IST)", "Type", "Amount (INR)", "Available from (IST)", "Payment", "Refund", "Payout", "Note"];
+  const lines = entries.map((e) => [formatIstDateTime(e.createdAt), e.type, Number(e.amount).toFixed(2), formatIstDateTime(e.availableAt), e.paymentId, e.refundId, e.payoutId, e.note].map(escapeCsvCell).join(","));
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="payout-statement.csv"');
-  res.send([header.map(csvCell).join(","), ...lines].join("\r\n"));
+  res.send([header.map(escapeCsvCell).join(","), ...lines].join("\r\n"));
 });
 
 export default router;

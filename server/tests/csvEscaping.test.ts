@@ -25,3 +25,9 @@ test("CSV cells preserve ordinary values and empty values", () => {
   assert.equal(escapeCsvCell("visitor@example.com"), '"visitor@example.com"');
   assert.equal(escapeCsvCell(null), '""');
 });
+
+test("a plain negative number stays a number, so a money column adds up in a spreadsheet", () => {
+  assert.equal(escapeCsvCell("-23.60"), '"-23.60"');
+  assert.equal(escapeCsvCell(-1000), '"-1000"');
+  assert.equal(escapeCsvCell("-2+3"), `"'-2+3"`);
+});

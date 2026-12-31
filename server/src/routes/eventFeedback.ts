@@ -3,7 +3,7 @@ import { z } from "zod";
 import { requireAuth, requireOrganizerAccess } from "../middleware/auth";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
 import { logAudit } from "../lib/audit";
-import { escapeCsvCell } from "../lib/csv";
+import { escapeCsvCell, formatIstDateTime } from "../lib/csv";
 import { eventMutationRateLimit } from "../middleware/rateLimit";
 import { FEATURED_MAX, FEEDBACK_REMINDER_RUN_KIND, FEEDBACK_RUN_KIND, PUBLIC_RATING_MIN, REPLY_MAX, feedbackDueAt, feedbackReminderDueAt, summarizeRatings, feedbackTrend, notifyFeedbackReply } from "../lib/eventFeedback";
 import { prisma } from "../lib/prisma";
@@ -93,7 +93,7 @@ router.get("/export.csv", async (req, res) => {
   if (!rows) return res.status(404).json({ error: "Event not found" });
   const lines = [["Name", "Email", "Rating", "Comment", "Answered on", "Last changed"].map(escapeCsvCell).join(",")];
   for (const row of rows) {
-    lines.push([row.user.fullName ?? "", row.user.email, row.rating, row.comment ?? "", row.createdAt.toISOString().slice(0, 10), row.updatedAt.toISOString().slice(0, 10)].map(escapeCsvCell).join(","));
+    lines.push([row.user.fullName ?? "", row.user.email, row.rating, row.comment ?? "", formatIstDateTime(row.createdAt).slice(0, 10), formatIstDateTime(row.updatedAt).slice(0, 10)].map(escapeCsvCell).join(","));
   }
   await logAudit({ actorUserId: req.user!.id, action: "eventFeedback.exported", entityType: "Event", entityId: eventId.data, metadata: { rows: rows.length } });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");

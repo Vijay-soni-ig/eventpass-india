@@ -278,3 +278,19 @@ test("nobody gets in before the event's first day, and the ticket stays unused",
   await prisma.event.update({ where: { id: eventId }, data: { startDate: dateOnly(0) } });
   assert.equal((await scan(ticket.qrPayload)).status, 200);
 });
+
+test("an event people still hold tickets for can't be archived, only cancelled or left to end", async () => {
+  await issueFreeTicket("archive-guard");
+  const archive = () => fetch(`${baseUrl}/api/events/${eventId}`, { method: "DELETE", headers: auth(organizerToken) });
+
+  const refused = await archive();
+  assert.equal(refused.status, 409);
+  const body = await refused.json() as { error: string; code: string };
+  assert.equal(body.code, "EVENT_HAS_HOLDERS");
+  assert.match(body.error, /still has \d+ tickets?/);
+  assert.equal((await prisma.event.findUniqueOrThrow({ where: { id: eventId } })).archivedAt, null);
+
+  // Once the event is cancelled (everyone told and refunded) it can be put away.
+  await prisma.event.update({ where: { id: eventId }, data: { status: "CANCELLED" } });
+  assert.equal((await archive()).status, 204);
+});

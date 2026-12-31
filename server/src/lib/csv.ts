@@ -3,6 +3,7 @@
  *
  * Prefixing formula-like values with an apostrophe makes visitor-controlled
  * text inert when an exported CSV is opened in common spreadsheet software.
+ * A plain negative number ("-23.60") is no formula and stays a number, so a column of money still adds up.
  */
 export function escapeCsvCell(value: unknown): string {
   const raw = String(value ?? "");
@@ -19,10 +20,11 @@ export function escapeCsvCell(value: unknown): string {
 
   const firstMeaningfulCharacter = raw[firstMeaningfulIndex];
   const isFormula =
-    firstMeaningfulCharacter === "=" ||
-    firstMeaningfulCharacter === "+" ||
-    firstMeaningfulCharacter === "-" ||
-    firstMeaningfulCharacter === "@";
+    (firstMeaningfulCharacter === "=" ||
+      firstMeaningfulCharacter === "+" ||
+      firstMeaningfulCharacter === "-" ||
+      firstMeaningfulCharacter === "@") &&
+    !/^-\d+(\.\d+)?$/.test(raw);
   const safe = isFormula ? "'" + raw : raw;
 
   return "\"" + safe.replace(/"/g, '""') + "\"";

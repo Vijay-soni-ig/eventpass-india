@@ -57,6 +57,7 @@ import {
   logTrialConsumed,
   logEntitlementBlocked,
 } from "../lib/entitlementService";
+import { archiveBlocker } from "../lib/archiveGuard";
 import { generateFollowerNotifications } from "../lib/notificationService";
 import { linkNewEventToExhibition, syncLinkedEventFields, syncLegacyTicketTypeToEventTicketType } from "../lib/eventMapping";
 import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib/venueScheduleConflicts";
@@ -952,10 +953,11 @@ router.delete("/:id", exhibitionMutationRateLimit, async (req, res) => {
   // kept: the exhibition is archived instead.
   const blockers = await exhibitionDeleteBlockers(existing.id, existing.eventId);
   if (blockers.length > 0) {
+    const archiveBlocked = existing.eventId ? await archiveBlocker(existing.eventId) : null;
     return res.status(409).json({
-      error: `This exhibition has ${blockers.join(", ")}, so it can't be deleted. Archive it instead: everything is kept and you can restore it later.`,
+      error: archiveBlocked ?? `This exhibition has ${blockers.join(", ")}, so it can't be deleted. Archive it instead: everything is kept and you can restore it later.`,
       blockers,
-      canArchive: Boolean(existing.eventId),
+      canArchive: Boolean(existing.eventId) && !archiveBlocked,
     });
   }
 
@@ -980,6 +982,8 @@ router.post("/:id/archive", exhibitionMutationRateLimit, async (req, res) => {
   const existing = await loadWithPermission(req.params.id, req.user, "exhibition:delete");
   if (!existing) return res.status(404).json({ error: "Exhibition not found" });
   if (!existing.eventId) return res.status(409).json({ error: "This exhibition can't be archived yet. Try again in a few minutes." });
+  const blocked = await archiveBlocker(existing.eventId);
+  if (blocked) return res.status(409).json({ error: blocked, code: "EVENT_HAS_HOLDERS" });
 
   await prisma.event.update({ where: { id: existing.eventId }, data: { archivedAt: new Date() } });
   await logAudit({

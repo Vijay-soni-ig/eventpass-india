@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
+import { escapeCsvCell, formatIstDateTime } from "../lib/csv";
 import { prisma } from "../lib/prisma";
 import { logAudit } from "../lib/audit";
 import { platformAdminMutationRateLimit } from "../middleware/rateLimit";
@@ -98,12 +99,6 @@ router.put("/settings", platformAdminMutationRateLimit, async (req, res) => {
   res.json({ settings: after });
 });
 
-function csvCell(value: unknown): string {
-  const text = value === null || value === undefined ? "" : String(value);
-  const safe = /^[=+\-@\t\r]/.test(text) ? `'${text}` : text;
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
 /**
  * Open requests with full bank details, for a bank's bulk-transfer upload. Audited. Leaves out requests that must not
  * be paid now (suspended, no longer verified, or the money has since been refunded or disputed).
@@ -119,15 +114,15 @@ router.get("/export.csv", async (req, res) => {
     orderBy: { requestedAt: "asc" },
     select: { id: true, amount: true, destination: true, accountNumberEncrypted: true, requestedAt: true, organizer: { select: { name: true } } },
   });
-  const header = ["Payout id", "Organizer", "Amount (INR)", "Account holder", "Account number", "IFSC", "Bank", "Requested"];
+  const header = ["Payout id", "Organizer", "Amount (INR)", "Account holder", "Account number", "IFSC", "Bank", "Requested (IST)"];
   const lines = payouts.map((p) => {
     const destination = p.destination as { accountHolderName?: string; ifsc?: string; bankName?: string | null };
-    return [p.id, p.organizer.name, Number(p.amount).toFixed(2), destination.accountHolderName, decryptSecret(p.accountNumberEncrypted), destination.ifsc, destination.bankName, p.requestedAt.toISOString()].map(csvCell).join(",");
+    return [p.id, p.organizer.name, Number(p.amount).toFixed(2), destination.accountHolderName, decryptSecret(p.accountNumberEncrypted), destination.ifsc, destination.bankName, formatIstDateTime(p.requestedAt)].map(escapeCsvCell).join(",");
   });
   await logAudit({ actorUserId: req.user!.id, action: "payout.export_downloaded", entityType: "OrganizerPayout", entityId: "bulk", metadata: { count: payouts.length, leftOut: waiting.length - ids.length } });
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", 'attachment; filename="payouts-to-pay.csv"');
-  res.send([header.map(csvCell).join(","), ...lines].join("\r\n"));
+  res.send([header.map(escapeCsvCell).join(","), ...lines].join("\r\n"));
 });
 
 router.post("/run-weekly", platformAdminMutationRateLimit, async (req, res) => {

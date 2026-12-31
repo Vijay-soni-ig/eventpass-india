@@ -21,6 +21,7 @@ import { findVenueScheduleConflicts, venueScheduleConflictMessage } from "../lib
 import { httpUrl, httpUrlOrEmpty } from "../lib/httpUrl";
 import { eventImageAddress } from "../lib/imageAddress";
 import { withLockedEventAccess } from "../lib/lockedEventAccess";
+import { archiveBlocker } from "../lib/archiveGuard";
 import { genreAfterCategoryChange, InvalidGenreError, resolveGenreId } from "../lib/eventGenre";
 import { InvalidEventLanguageError, MAX_EVENT_LANGUAGES, resolveEventLanguageIds } from "../lib/eventLanguageSelection";
 import { InvalidEventFormatError, resolveEventFormatId } from "../lib/eventFormatSelection";
@@ -1002,6 +1003,8 @@ router.delete("/:id", eventMutationRateLimit, async (req, res) => {
   const existing = await loadAuthorizedEvent(req.params.id, req, "event:delete");
   if (!existing) return res.status(404).json({ error: "Event not found" });
   if (existing.archivedAt) return res.status(204).send();
+  const blocked = await archiveBlocker(existing.id);
+  if (blocked) return res.status(409).json({ error: blocked, code: "EVENT_HAS_HOLDERS" });
 
   await prisma.event.update({ where: { id: existing.id }, data: { archivedAt: new Date() } });
 

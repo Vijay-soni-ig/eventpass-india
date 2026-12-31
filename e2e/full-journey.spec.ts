@@ -49,7 +49,8 @@ async function onboard(page: Page, organization: string, place: { state: string;
   await expect(page).toHaveURL(/\/organizer$/);
 }
 
-const isoDay = (daysAhead: number) => new Date(Date.now() + daysAhead * 86_400_000).toISOString().slice(0, 10);
+/** An Indian calendar day, today being 0. Tickets are only scanned from the event's first day. */
+const isoDay = (daysAhead: number) => new Date(Date.now() + 5.5 * 3_600_000 + daysAhead * 86_400_000).toISOString().slice(0, 10);
 
 test.describe("Full journey with new accounts", () => {
   test("conference: create → publish → book → apply → check in → lead → numbers agree", async ({ browser, request }) => {
@@ -67,8 +68,8 @@ test.describe("Full journey with new accounts", () => {
     await org.locator("#event-title").fill(title);
     await org.locator("#event-description").fill("A one-day summit: talks, workshops and an expo floor.");
     await org.locator("#event-venue").fill("Journey Convention Hall");
-    await org.locator("#event-start-date").fill(isoDay(30));
-    await org.locator("#event-end-date").fill(isoDay(30));
+    await org.locator("#event-start-date").fill(isoDay(0));
+    await org.locator("#event-end-date").fill(isoDay(0));
     await org.getByRole("button", { name: "Save draft" }).click();
     await expect(org).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
     const eventId = org.url().split("/").pop()!;
