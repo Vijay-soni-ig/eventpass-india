@@ -66,7 +66,7 @@ export function MobileNavigation({
             <SheetTitle>{brandLabel}</SheetTitle>
             <SheetDescription>All sections available to your current role.</SheetDescription>
           </SheetHeader>
-          <nav aria-label="All workspace sections" className="h-[calc(100%-5.5rem)] overflow-y-auto p-3">
+          <nav aria-label="All workspace sections" className="h-[calc(100%-5.5rem)] overflow-y-auto overscroll-contain p-3 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
             {groupNavItems(allNavItems).map((group, index) => {
               const headingId = group.section ? `mobile-nav-heading-${index}` : undefined;
               return (
