@@ -204,7 +204,7 @@ export function RefundDialog({
                     </div>
                     <div className="flex items-center gap-2">
                       <StatusBadge status={r.status.toLowerCase()} />
-                      {r.status === "PROCESSING" && (
+                      {r.status === "PROCESSING" && data.payment.provider === "mock" && (
                         <div className="flex gap-1">
                           <Button
                             size="sm"
