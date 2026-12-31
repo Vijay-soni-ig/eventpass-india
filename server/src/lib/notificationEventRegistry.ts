@@ -442,7 +442,7 @@ export const NOTIFICATION_EVENTS: Record<string, NotificationEventDefinition> = 
   BOOTH_DESIGN_SUBMITTED: { eventType: "BOOTH_DESIGN_SUBMITTED", resolveRecipients: resolveOrganizerParticipationRecipients },
   BOOTH_DESIGN_APPROVED: { eventType: "BOOTH_DESIGN_APPROVED", resolveRecipients: resolveExhibitorParticipationRecipients },
   BOOTH_DESIGN_CHANGES_REQUESTED: { eventType: "BOOTH_DESIGN_CHANGES_REQUESTED", resolveRecipients: resolveExhibitorParticipationRecipients },
-  STALL_BOOKING_CONFIRMED: { eventType: "STALL_BOOKING_CONFIRMED", resolveRecipients: resolveExhibitorParticipationRecipients },
+  STALL_BOOKING_CONFIRMED: { eventType: "STALL_BOOKING_CONFIRMED", resolveRecipients: resolveExhibitorByAppAndEmail },
   STALL_PAYMENT_FAILED: { eventType: "STALL_PAYMENT_FAILED", resolveRecipients: resolveExhibitorParticipationRecipients },
   PARTICIPANT_VENDOR_SERVICE_ASSIGNED: { eventType: "PARTICIPANT_VENDOR_SERVICE_ASSIGNED", resolveRecipients: resolveEventParticipantRecipients },
   SUPPORT_TICKET_CREATED: { eventType: "SUPPORT_TICKET_CREATED", resolveRecipients: resolveSupportStaffRecipients },

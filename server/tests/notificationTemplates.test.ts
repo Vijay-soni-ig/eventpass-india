@@ -138,7 +138,8 @@ test("notification template registry contains every foundation event", () => {
     const template = getNotificationTemplate(eventType);
     assert.ok(template);
     assert.equal(template.version, 1);
-    assert.deepEqual(template.channels, ["IN_APP"]);
+    // A confirmed stall booking is also emailed, with the invoice attached as the receipt.
+    assert.deepEqual(template.channels, eventType === "STALL_BOOKING_CONFIRMED" ? ["IN_APP", "EMAIL"] : ["IN_APP"]);
   }
 
   for (const eventType of STALL_PLAN_EVENTS) assert.deepEqual(getNotificationTemplate(eventType)?.channels, ["IN_APP", "EMAIL"]);
