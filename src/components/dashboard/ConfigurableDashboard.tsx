@@ -404,7 +404,7 @@ export function ConfigurableDashboard() {
             <Button variant="outline" onClick={() => setSelectedDashboardOwnerId(null)}>Switch workspace</Button>
           )}
           {canManage && <Button variant={customize ? "default" : "outline"} onClick={() => setCustomize((value) => !value)}><Settings2 className="mr-2 h-4 w-4" />{customize ? "Done" : "Customize"}</Button>}
-          <Button variant="ghost" size="icon" onClick={() => refetchData()} title="Refresh"><RefreshCw className="h-4 w-4" /></Button>
+          <Button variant="ghost" size="icon" onClick={() => refetchData()} title="Refresh" aria-label="Refresh"><RefreshCw className="h-4 w-4" /></Button>
         </div>
       </div>
 

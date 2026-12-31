@@ -165,8 +165,8 @@ export default function VenueManagement() {
             </Button>
           ))}
         </div>
-        <div className="flex flex-1 items-center justify-end gap-3">
-          <div className="relative w-full max-w-xs">
+        <div className="flex flex-1 flex-wrap items-center justify-end gap-3">
+          <div className="relative min-w-[12rem] flex-1 sm:max-w-xs">
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
             <Input className="pl-9" aria-label="Search venues" placeholder="Search by name, code, city or address" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
           </div>

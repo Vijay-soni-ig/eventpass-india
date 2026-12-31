@@ -38,12 +38,10 @@ export default function EventKpiTiles({ eventId, exhibitionId }: { eventId: stri
       {/* One row on a wide screen; on a phone an odd last tile takes the whole row instead of leaving a gap. */}
       <dl className={cn("grid grid-cols-2 gap-3 lg:gap-4 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1", tiles.length === 5 ? "lg:grid-cols-5" : "lg:grid-cols-4")}>
         {tiles.map((tile) => (
-          <Card key={tile.key} data-testid={`event-kpi-${tile.key}`}>
-            <CardContent className="pt-5 pb-5">
+          <Card key={tile.key} data-testid={`event-kpi-${tile.key}`} className="px-6 py-5">
               <dt className="text-sm text-muted-foreground">{tile.label}</dt>
               <dd className="mt-1 font-display text-2xl font-semibold tabular-nums">{tile.value}</dd>
               {tile.hint && <dd className="mt-0.5 text-xs text-muted-foreground">{tile.hint}</dd>}
-            </CardContent>
           </Card>
         ))}
       </dl>

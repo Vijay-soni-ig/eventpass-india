@@ -212,7 +212,7 @@ export default function PlatformOrganizerDetail() {
       <PlatformBreadcrumb page={organizer.name} />
       <div className="flex items-center gap-4">
         <Button variant="ghost" size="icon" asChild className="shrink-0">
-          <Link to="/platform/organizers">
+          <Link to="/platform/organizers" aria-label="Back to organizers">
             <ArrowLeft className="w-5 h-5" />
           </Link>
         </Button>
