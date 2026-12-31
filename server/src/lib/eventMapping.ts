@@ -142,6 +142,7 @@ export async function syncLegacyTicketTypeToEventTicketType(
     maxPerAttendee: null,
     saleStartsAt: ticketType.saleStartsAt,
     saleEndsAt: ticketType.saleEndsAt,
+    allDays: ticketType.allDays,
     status: ticketType.visible ? "ACTIVE" as const : "INACTIVE" as const,
     sortOrder,
   };
@@ -172,6 +173,7 @@ export async function syncLegacyTicketTypeToEventTicketType(
     existing.maxPerAttendee !== mirrored.maxPerAttendee ||
     existing.saleStartsAt?.getTime() !== mirrored.saleStartsAt?.getTime() ||
     existing.saleEndsAt?.getTime() !== mirrored.saleEndsAt?.getTime() ||
+    existing.allDays !== mirrored.allDays ||
     existing.status !== mirrored.status ||
     existing.sortOrder !== mirrored.sortOrder;
 

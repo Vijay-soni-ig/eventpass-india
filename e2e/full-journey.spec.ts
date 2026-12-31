@@ -200,9 +200,13 @@ test.describe("Full journey with new accounts", () => {
     await org.getByRole("button", { name: "Next" }).click();
     await org.locator("#ticket-price-0").fill("0");
     await org.locator("#ticket-quantity-0").fill("100");
-    await org.getByRole("button", { name: "Next" }).click();
-    await org.locator("#stall-price-0").fill("15000");
-    await org.locator("#stall-quantity-0").fill("6");
+    // A second ticket for all three days. Stalls are not part of creating the exhibition.
+    await org.getByRole("button", { name: "Add ticket type" }).click();
+    await org.locator("#ticket-name-1").fill("Season Pass");
+    await org.locator("#ticket-price-1").fill("0");
+    await org.locator("#ticket-quantity-1").fill("50");
+    await org.locator("#ticket-days-1").click();
+    await org.getByRole("option", { name: "All days" }).click();
     await org.getByRole("button", { name: "Create exhibition" }).click();
     await expect(org).toHaveURL(/\/organizer\/events\/[0-9a-f-]{36}$/);
     const eventId = org.url().split("/").pop()!;
@@ -216,6 +220,16 @@ test.describe("Full journey with new accounts", () => {
     await expect(org.getByText("Published", { exact: true })).toBeVisible();
     await expect(org.getByRole("button", { name: "Publish", exact: true })).toHaveCount(0);
 
+    // Stalls are added in the Stalls section, many at once.
+    await org.goto(`/organizer/exhibitions/${exhibitionId}/stalls`);
+    await org.getByRole("button", { name: "Add stall" }).first().click();
+    await org.getByLabel("How many").fill("6");
+    await org.getByLabel("Size").fill("4x4m");
+    await org.getByLabel("Price (₹)").fill("15000");
+    await org.getByRole("dialog").getByRole("button", { name: "Add 6 stalls" }).click();
+    await expect(org.getByText("6 stalls added")).toBeVisible();
+    await expect(org.getByText("S-06", { exact: true }).first()).toBeVisible();
+
     const visitor = await signUp(request, "visitor", `expo-${run}`);
     const vis = await pageAs(browser, visitor.token);
     await vis.goto(`/event/${eventId}/tickets`);
@@ -225,5 +239,15 @@ test.describe("Full journey with new accounts", () => {
     await vis.getByRole("button", { name: "Continue", exact: true }).click();
     await vis.getByRole("button", { name: /^Get free ticket/ }).click();
     await expect(vis.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
+
+    // The pass is for every day, so no day is asked.
+    await vis.goto(`/event/${eventId}/tickets`);
+    await vis.getByRole("button", { name: /Season Pass/ }).first().click();
+    await expect(vis.locator('input[name="visit-date"]')).toHaveCount(0);
+    await vis.getByRole("button", { name: "Continue", exact: true }).click();
+    await vis.getByRole("button", { name: /^Get free ticket/ }).click();
+    await expect(vis.getByRole("heading", { name: "Ticket confirmed" })).toBeVisible();
+    const mine = (await (await request.get(`${API}/api/event-tickets/mine`, { headers: { Authorization: `Bearer ${visitor.token}` } })).json()) as { tickets: { ticketTypeName: string; visitDate: string | null }[] };
+    expect(mine.tickets.map((ticket) => [ticket.ticketTypeName, ticket.visitDate?.slice(0, 10) ?? null]).sort()).toEqual([["General Entry", isoDay(41)], ["Season Pass", null]]);
   });
 });

@@ -83,6 +83,8 @@ export interface PublicEventTicketType {
   saleEndsAt: string | null; sortOrder: number; remaining: number; soldOut: boolean;
   /** The organizer's "Filling fast" rule, decided by the server. */
   lowStock?: boolean;
+  /** Exhibitions: good for every day, so no day is chosen. */
+  allDays?: boolean;
   /** Sold by choosing a seat on the seat map (at checkout). */
   seated?: boolean;
 }

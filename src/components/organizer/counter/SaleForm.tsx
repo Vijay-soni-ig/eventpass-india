@@ -52,6 +52,8 @@ export default function SaleForm({ event, types, seats, layout }: Props) {
   const lost = useMemo(() => (make.isPending || doneId || unanswered ? [] : lostSeats(seats, selected)), [doneId, make.isPending, seats, selected, unanswered]);
   const lines = saleLines(types, seats, selected, quantities);
   const typeOf = new Map(types.map((type) => [type.id, type]));
+  // Only a one-day ticket needs a day.
+  const asksDay = event.asksVisitDate && (lines.length > 0 ? lines.map((line) => typeOf.get(line.eventTicketTypeId)!) : types).some((type) => !type.allDays);
   const count = lines.reduce((sum, line) => sum + line.quantity, 0);
   const allFree = lines.length > 0 && lines.every((line) => typeOf.get(line.eventTicketTypeId)?.price === 0);
   const kind: SaleKind = chosenKind ?? (allFree ? "GUEST" : "SALE");
@@ -81,7 +83,7 @@ export default function SaleForm({ event, types, seats, layout }: Props) {
     if (lost.length > 0) return fail(`${lost.map(shortSeat).join(", ")} ${lost.length === 1 ? "was" : "were"} just sold to someone else. Take ${lost.length === 1 ? "it" : "them"} off and choose another.`);
     const wrong = kind === "SALE" ? lines.map((line) => typeOf.get(line.eventTicketTypeId)!).find((type) => !parsePrice(priceText(type))) : undefined;
     if (wrong) return fail(parsePrice(priceText(wrong)) === 0 ? wrong.price === 0 && lines.length > 1 ? `${wrong.name} is free, so it can't be in a paid sale. Take it off, finish this sale, then give it as a guest ticket.` : `Enter what the buyer paid for ${wrong.name}, or choose Guest ticket if it is free.` : `Check the price of ${wrong.name}. Write it like 500 or 499.50.`);
-    if (event.asksVisitDate && !visitDate) return fail("Choose the day of the visit.");
+    if (asksDay && !visitDate) return fail("Choose the day of the visit.");
     setProblem("");
     try {
       const sale = await make.mutateAsync({
@@ -90,7 +92,7 @@ export default function SaleForm({ event, types, seats, layout }: Props) {
           eventId: event.id, kind,
           lines: lines.map((line) => (kind === "SALE" ? { ...line, unitPrice: parsePrice(priceText(typeOf.get(line.eventTicketTypeId)!))! } : line)),
           attendeeName: person.name.trim(), attendeeEmail: person.email.trim(), attendeePhone: person.phone.trim(), note: person.note.trim(),
-          ...(event.asksVisitDate ? { visitDate } : {}),
+          ...(asksDay ? { visitDate } : {}),
           ...(kind === "SALE" ? { method, reference: person.reference.trim() } : { guestReason: reason }),
         },
       });
@@ -208,7 +210,7 @@ export default function SaleForm({ event, types, seats, layout }: Props) {
           </div>
         )}
 
-        {event.asksVisitDate && (
+        {asksDay && (
           <div className="grid gap-1.5">
             <Label htmlFor="counter-day">Day of the visit</Label>
             <Select value={visitDate} onValueChange={setVisitDate}>

@@ -280,6 +280,8 @@ const ticketInput = z.object({
   quantity: z.number().int().min(0).max(100000000),
   taxPercent: z.number().finite().min(0).max(100).default(0),
   visible: z.boolean().default(true),
+  /** Good for every day of the exhibition instead of one chosen day. */
+  allDays: z.boolean().optional(),
   description: z.string().trim().max(2000).nullable().optional(),
   saleStartsAt: z.string().datetime().nullable().optional(),
   saleEndsAt: z.string().datetime().nullable().optional(),
@@ -1107,6 +1109,11 @@ router.post("/:id/floor-plan", requireManagedExhibitionBeforeUpload, exhibitionM
   res.json({ exhibition });
 });
 
+/** Several stalls of the same kind can be added at once; they are numbered here, so a code only fits a single one. */
+const newStallsInput = stallInput
+  .extend({ quantity: z.number().int().min(1).max(200, "Add at most 200 stalls at a time").default(1) })
+  .refine((input) => input.quantity === 1 || !input.code?.trim(), "Leave the code empty when you add several stalls. They are numbered for you.");
+
 // -------- Ticket types --------
 
 router.post("/:id/tickets", exhibitionMutationRateLimit, async (req, res) => {
@@ -1518,36 +1525,38 @@ router.post("/:id/stalls", exhibitionMutationRateLimit, async (req, res) => {
   const existing = await loadWithPermission(req.params.id, req.user, "stall:manage");
   if (!existing) return res.status(404).json({ error: "Exhibition not found" });
 
-  const parsed = stallInput.safeParse(req.body);
+  const parsed = newStallsInput.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0].message });
+  const { quantity, ...input } = parsed.data;
   const data = {
-    ...parsed.data,
-    code: normalizeStallCode(parsed.data.code),
+    ...input,
+    code: normalizeStallCode(input.code),
     ...(parsed.data.zone !== undefined ? { zone: normalizeZone(parsed.data.zone) } : {}),
     ...(parsed.data.features !== undefined ? { features: normalizeStallFeatures(parsed.data.features) } : {}),
     ...(parsed.data.note !== undefined ? { note: normalizeStallNote(parsed.data.note) } : {}),
   };
 
   try {
-    const stall = await prisma.$transaction(async (tx) => {
+    const stalls = await prisma.$transaction(async (tx) => {
       // The organizer-level lock serialises stall creation per organizer, which
       // also makes the duplicate-code check below race-safe.
       await lockOrganizerForEntitlement(tx, existing.organizerId);
-      await assertCanCreateStall(tx, existing.organizerId, 1);
+      await assertCanCreateStall(tx, existing.organizerId, quantity);
       const codes = await tx.stall.findMany({ where: { exhibitionId: existing.id }, select: { code: true } });
       const existingCodes = codes.map((c) => c.code);
       if (data.code && isDuplicateStallCode(existingCodes, data.code)) throw new DuplicateStallCodeError(data.code);
-      const [numbered] = assignDefaultStallCodes([data], existingCodes);
-      return tx.stall.create({ data: { ...numbered, exhibitionId: existing.id } });
+      const numbered = assignDefaultStallCodes(Array.from({ length: quantity }, () => ({ ...data })), existingCodes);
+      return tx.stall.createManyAndReturn({ data: numbered.map((stall) => ({ ...stall, exhibitionId: existing.id })) });
     });
+    const [stall] = stalls;
     await logAudit({
       actorUserId: req.user!.id,
       action: "stall.created",
       entityType: "Stall",
       entityId: stall.id,
-      metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, code: stall.code, price: String(stall.price) },
+      metadata: { exhibitionId: existing.id, organizerId: existing.organizerId, code: stall.code, price: String(stall.price), ...(quantity > 1 ? { quantity, codes: stalls.map((one) => one.code) } : {}) },
     });
-    res.status(201).json({ stall });
+    res.status(201).json({ stall, stalls });
   } catch (err) {
     if (err instanceof DuplicateStallCodeError) return res.status(409).json({ error: err.message });
     if (err instanceof EntitlementError) {

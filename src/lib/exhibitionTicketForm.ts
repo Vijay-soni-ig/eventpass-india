@@ -5,6 +5,8 @@ export interface TicketFormValues {
   quantity: string;
   tax: string;
   description?: string;
+  /** Good for every day of the exhibition instead of one chosen day. */
+  allDays?: boolean;
   /** `datetime-local` values in the organizer's own time zone; empty = no limit. */
   saleStartsAt?: string;
   saleEndsAt?: string;
@@ -16,11 +18,12 @@ export interface TicketPayload {
   quantity: number;
   taxPercent: number;
   description: string | null;
+  allDays: boolean;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
 }
 
-export const EMPTY_TICKET_FORM: TicketFormValues = { name: "", price: "", quantity: "", tax: "0", description: "", saleStartsAt: "", saleEndsAt: "" };
+export const EMPTY_TICKET_FORM: TicketFormValues = { name: "", price: "", quantity: "", tax: "0", description: "", allDays: false, saleStartsAt: "", saleEndsAt: "" };
 
 /**
  * Checks the form and returns what to send, or the first problem in words. `sold` is how many are already sold: the
@@ -49,6 +52,7 @@ export function readTicketForm(values: TicketFormValues, sold = 0): { payload: T
       quantity,
       taxPercent,
       description: values.description?.trim() || null,
+      allDays: Boolean(values.allDays),
       saleStartsAt: start === null ? null : new Date(start).toISOString(),
       saleEndsAt: end === null ? null : new Date(end).toISOString(),
     },

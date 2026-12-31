@@ -125,7 +125,7 @@ export async function copyExhibitionInTx(
       floorPlanUrl: existing.floorPlanUrl,
       ticketTypes: {
         // Sale dates belong to the copied edition's calendar, so the new edition starts without them.
-        create: existing.ticketTypes.map((t) => ({ name: t.name, description: t.description, price: t.price, quantity: t.quantity, taxPercent: t.taxPercent, visible: t.visible })),
+        create: existing.ticketTypes.map((t) => ({ name: t.name, allDays: t.allDays, description: t.description, price: t.price, quantity: t.quantity, taxPercent: t.taxPercent, visible: t.visible })),
       },
     },
   });

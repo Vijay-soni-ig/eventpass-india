@@ -1512,6 +1512,8 @@ model TicketType {
   visible         Boolean          @default(true)
   /// Shown to visitors under the ticket name. Copied to the linked Event ticket type.
   description     String?
+  /// Good for every day of the exhibition (one entry a day) instead of one chosen day. Copied to the linked Event ticket type.
+  allDays         Boolean          @default(false)
   /// Sale window (optional). Copied to the linked Event ticket type, where checkout enforces it.
   saleStartsAt    DateTime?
   saleEndsAt      DateTime?
@@ -3164,6 +3166,9 @@ model EventTicketType {
   sortOrder          Int                      @default(0)
   /// Where this ticket works inside the event (for example "Concert hall", "Expo ground"). Empty = everywhere.
   accessZones        String[]                 @default([])
+  /// Exhibitions only: sold without choosing a day, and good for every day. A sold ticket keeps the rule it was bought
+  /// with, because its reservation holds the chosen day (or none).
+  allDays            Boolean                  @default(false)
   /// Visitors see "Filling fast" when this share (percent) of the capacity or less is left. 0 never shows it.
   lowStockPercent    Int                      @default(20)
   createdAt          DateTime                 @default(now())

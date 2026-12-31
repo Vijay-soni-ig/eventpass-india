@@ -34,6 +34,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
   const isEdit = !!stall;
   const [exhibitionId, setExhibitionId] = useState(defaultExhibitionId ?? "");
   const [code, setCode] = useState("");
+  const [quantity, setQuantity] = useState("1");
   const [stallType, setStallType] = useState<StallType>("standard");
   const [size, setSize] = useState("");
   const [zone, setZone] = useState("");
@@ -45,6 +46,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
   const targetExhibitionId = stall?.exhibitionId ?? exhibitionId;
   const createStall = useCreateStall(targetExhibitionId);
   const updateStall = useUpdateStall(targetExhibitionId);
+  const several = !isEdit && Number(quantity) > 1;
   const pending = createStall.isPending || updateStall.isPending;
 
   // The server only lets a free, never-booked stall change code/type/size/price.
@@ -65,6 +67,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
     } else {
       setExhibitionId(defaultExhibitionId ?? exhibitions[0]?.id ?? "");
       setCode("");
+      setQuantity("1");
       setStallType("standard");
       setSize("");
       setZone("");
@@ -79,6 +82,8 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
     if (!targetExhibitionId) return setError("Choose an exhibition.");
     const priceNumber = Number(price);
     if (price.trim() === "" || !Number.isFinite(priceNumber) || priceNumber < 0) return setError("Enter a price of 0 or more.");
+    const count = stall ? 1 : Number(quantity);
+    if (!Number.isInteger(count) || count < 1 || count > 200) return setError("Enter how many stalls to add, from 1 to 200.");
     setError(null);
 
     const onError = (err: unknown) => setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -99,10 +104,10 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
       );
     } else {
       createStall.mutate(
-        { code: code.trim() || undefined, stallType, size: size.trim() || undefined, zone: zone.trim() || null, features, note: note.trim() || null, price: priceNumber },
+        { quantity: count, code: (!several && code.trim()) || undefined, stallType, size: size.trim() || undefined, zone: zone.trim() || null, features, note: note.trim() || null, price: priceNumber },
         {
           onSuccess: () => {
-            toast.success("Stall added");
+            toast.success(count === 1 ? "Stall added" : `${count} stalls added`);
             onOpenChange(false);
           },
           onError,
@@ -115,7 +120,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
     <Dialog open={open} onOpenChange={(next) => !pending && onOpenChange(next)}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isEdit ? "Edit stall" : "Add stall"}</DialogTitle>
+          <DialogTitle>{isEdit ? "Edit stall" : "Add stalls"}</DialogTitle>
           <DialogDescription>
             {commercialLocked
               ? "This stall is reserved or sold, so its code, type, size and price are locked. You can still change its zone, facilities and note."
@@ -142,9 +147,15 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
             </div>
           )}
           <div className="grid grid-cols-2 gap-4">
+            {!isEdit && (
+              <div className="space-y-2">
+                <Label htmlFor="stall-quantity">How many</Label>
+                <Input id="stall-quantity" type="number" inputMode="numeric" min={1} max={200} step={1} value={quantity} onChange={(e) => setQuantity(e.target.value)} />
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="stall-code">Stall code</Label>
-              <Input id="stall-code" placeholder="e.g. A-01" value={code} onChange={(e) => setCode(e.target.value)} disabled={commercialLocked} />
+              <Input id="stall-code" placeholder={several ? "Numbered for you" : "e.g. A-01"} value={several ? "" : code} onChange={(e) => setCode(e.target.value)} disabled={commercialLocked || several} />
             </div>
             <div className="space-y-2">
               <Label htmlFor="stall-type">Type</Label>
@@ -229,7 +240,7 @@ export function StallFormDialog({ open, onOpenChange, exhibitions, defaultExhibi
             Cancel
           </Button>
           <Button onClick={handleSubmit} disabled={pending}>
-            {pending ? "Saving..." : isEdit ? "Save changes" : "Add stall"}
+            {pending ? "Saving..." : isEdit ? "Save changes" : several ? `Add ${quantity} stalls` : "Add stall"}
           </Button>
         </DialogFooter>
       </DialogContent>

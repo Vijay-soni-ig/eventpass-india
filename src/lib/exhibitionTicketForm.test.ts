@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { readTicketForm } from "./exhibitionTicketForm";
 
-const none = { description: null, saleStartsAt: null, saleEndsAt: null };
+const none = { description: null, allDays: false, saleStartsAt: null, saleEndsAt: null };
 const ok = { name: " VIP ", price: "499.999", quantity: "100", tax: "18" };
 
 describe("readTicketForm", () => {

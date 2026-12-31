@@ -115,6 +115,8 @@ export interface TicketType {
   taxPercent: string | number;
   visible: boolean;
   description: string | null;
+  /** Good for every day of the exhibition instead of one chosen day. */
+  allDays?: boolean;
   saleStartsAt: string | null;
   saleEndsAt: string | null;
   createdAt: string;
