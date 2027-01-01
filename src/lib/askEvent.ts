@@ -14,7 +14,9 @@ export type AskAnswer =
   | { kind: "cannot" };
 
 export const askValue = (value: number, unit: AskUnit) => (unit === "money" ? formatMoney(value) : unit === "percent" ? `${value}%` : value.toLocaleString("en-IN"));
-export const askNumber = ({ label, value, unit }: AskNumber) => `${askValue(value, unit)} ${label}`;
+/** "stalls sold", or "stall sold" when it is one. */
+export const askLabel = ({ label, value, unit }: AskNumber) => (unit === "count" && value === 1 ? label.replace(/^(stall|ticket|exhibitor|registration|application)s\b/, "$1") : label);
+export const askNumber = (number: AskNumber) => `${askValue(number.value, number.unit)} ${askLabel(number)}`;
 
 /** What the number covers: "Surat Textile Expo · 1–5 Nov 2026". */
 export function askScope(answer: Extract<AskAnswer, { kind: "answer" }>): string {

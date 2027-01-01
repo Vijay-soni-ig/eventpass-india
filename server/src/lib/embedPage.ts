@@ -96,7 +96,7 @@ function stallsHtml(data: EmbedPageData, link: (path: string) => string): string
     ? `<a class="btn wide" target="_blank" rel="noopener" href="${e(link(`/event/${data.event.id}/exhibit`))}">Book a stall</a>`
     : "";
   const key = `<ul class="key" aria-label="Colours on the map"><li><i class="free"></i>Free</li><li><i class="held"></i>On hold</li><li><i class="sold"></i>Booked</li></ul>`;
-  return `<section><h2>Stalls</h2>${plans.length > 0 ? `<p class="note">Choose a free stall on the map to book it.</p>${key}${plans.map((plan) => hallHtml(plan, data, link)).join("")}` : ""}<ul class="rows">${rows.join("")}</ul>${book}</section>`;
+  return `<section><h2>Stalls</h2>${plans.length > 0 ? `${book ? `<p class="note">Choose a free stall on the map to book it.</p>` : ""}${key}${plans.map((plan) => hallHtml(plan, data, link)).join("")}` : ""}<ul class="rows">${rows.join("")}</ul>${book}</section>`;
 }
 
 export function embedPageHtml(data: EmbedPageData): string {

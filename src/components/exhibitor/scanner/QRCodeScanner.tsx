@@ -84,7 +84,7 @@ export function QRCodeScanner({ onScan, isActive = false, busy = false, desk = f
       const errorName = err && typeof err === "object" && "name" in err ? String((err as { name?: unknown }).name ?? "") : "";
       const permissionDenied = /permission|denied|notallowed/i.test(`${errorName} ${errorMessage}`);
 
-      const friendly = cameraErrorMessage(errorName, errorMessage);
+      const friendly = cameraErrorMessage(errorName, errorMessage, !desk);
       if (mountedRef.current) {
         setError(friendly);
         setHasPermission(permissionDenied ? false : null);
