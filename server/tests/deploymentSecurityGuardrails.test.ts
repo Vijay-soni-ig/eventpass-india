@@ -95,6 +95,15 @@ test("a setting named in the example file reaches the API: Compose passes only w
   }
 });
 
+test("what an organizer can switch on in production can be tried on staging first", () => {
+  for (const service of ["api", "notification-worker"]) {
+    const staging = settingsOf("docker-compose.staging.yml", service);
+    const optional = [...settingsOf("docker-compose.production.yml", service)].filter((name) => /^(ANTHROPIC|AI|WHATSAPP|SALE_LINE|STUCK_PAYMENT)_/.test(name));
+    assert.ok(optional.length >= 9, service);
+    assert.deepEqual(optional.filter((name) => !staging.has(name)), [], service);
+  }
+});
+
 test("staging can take Razorpay test payments, links its emails to itself and stays out of search results", () => {
   const api = settingsOf("docker-compose.staging.yml", "api");
   for (const name of ["PAYMENT_CREDENTIALS_KEY", "PUBLIC_API_BASE_URL", "RAZORPAY_WEBHOOK_SECRET"]) assert.ok(api.has(name), name);

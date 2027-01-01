@@ -7,6 +7,9 @@ describe("cameraErrorMessage", () => {
     expect(msg).toBe("No camera was found on this device. Type the code instead.");
     expect(msg).not.toMatch(/userMedia/);
   });
+  it("sends people at a desk without a box to type in to the staff", () => {
+    for (const name of ["NotFoundError", "unavailable in this browser", "Strange"]) expect(cameraErrorMessage(name, "", false)).toMatch(/ask the staff/);
+  });
   it("explains a blocked camera", () => {
     expect(cameraErrorMessage("NotAllowedError", "Permission denied")).toMatch(/blocked/);
   });

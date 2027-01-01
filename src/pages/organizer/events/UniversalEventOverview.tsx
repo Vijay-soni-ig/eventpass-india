@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useConfirm } from "@/components/ui/confirm-dialog";
-import { useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
+import { useExhibition, useUpdateExhibition } from "@/hooks/exhibitor/useExhibitions";
 import { lifecycleConfirmCopy, type LifecycleTarget } from "@/lib/eventLifecycleConfirm";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { LoadingState } from "@/components/ui/loading-state";
@@ -63,8 +63,12 @@ export default function UniversalEventOverview() {
   const exhibitionId = event?.exhibition?.id;
   const floorPlans = useFloorPlans(event && isDraft(event) ? exhibitionId : undefined);
   // Paid tickets can't be bought until the organizer can be paid: a recommended checklist item while drafting.
-  const draftTickets = useEventTicketTypes(event?.id, Boolean(event && isDraft(event)));
-  const hasPaidTickets = (draftTickets.data ?? []).some((ticket) => ticket.status !== "ARCHIVED" && Number(ticket.price) > 0);
+  // An exhibition keeps its own ticket types, so they come with the exhibition.
+  const draftTickets = useEventTicketTypes(event?.id, Boolean(event && isDraft(event) && !exhibitionId));
+  const draftExhibition = useExhibition(event && isDraft(event) ? exhibitionId : undefined);
+  const hasPaidTickets = exhibitionId
+    ? (draftExhibition.data?.ticketTypes ?? []).some((ticket) => Number(ticket.price) > 0)
+    : (draftTickets.data ?? []).some((ticket) => ticket.status !== "ARCHIVED" && Number(ticket.price) > 0);
   const canTakePaidOrders = useCanTakePaidOrders(event?.organizerId, hasPaidTickets);
 
   const publishEvent = usePublishEvent();

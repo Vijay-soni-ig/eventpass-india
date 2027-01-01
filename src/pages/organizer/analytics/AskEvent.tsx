@@ -10,7 +10,7 @@ import { PageHeader } from "@/components/ui/page-header";
 import { Textarea } from "@/components/ui/textarea";
 import { useAskEvent, useOrganizerAi, type AskInput } from "@/hooks/organizer/useAskEvent";
 import { useAuth } from "@/hooks/useAuth";
-import { askBarName, askBest, askNumber, askScope, askValue, type AskAnswer, type AskChart } from "@/lib/askEvent";
+import { askBarName, askBest, askLabel, askNumber, askScope, askValue, type AskAnswer, type AskChart } from "@/lib/askEvent";
 import { formatShortDate } from "@/lib/dateFormat";
 
 const MAX_LETTERS = 300;
@@ -48,7 +48,7 @@ function Answer({ answer, onPick, busy }: { answer: AskAnswer; onPick: (event: s
     return (
       <div className="space-y-4 rounded-xl border border-border bg-card p-4 sm:p-5">
         <div>
-          <p><span className="font-display text-3xl font-bold">{askValue(answer.main.value, answer.main.unit)}</span> <span className="font-medium">{answer.main.label}</span></p>
+          <p><span className="font-display text-3xl font-bold">{askValue(answer.main.value, answer.main.unit)}</span> <span className="font-medium">{askLabel(answer.main)}</span></p>
           <p className="mt-1 text-sm text-muted-foreground">{askScope(answer)}</p>
           {answer.others.length > 0 && <p className="mt-1 text-sm text-muted-foreground">{answer.others.map(askNumber).join(" · ")}</p>}
           {answer.datesLeftOut && <p className="mt-1 text-sm text-muted-foreground">This is the total up to now. This report cannot be split by date.</p>}

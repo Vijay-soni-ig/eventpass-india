@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { prisma } from "../src/lib/prisma";
 import { embedPageHtml, money } from "../src/lib/embedPage";
+import type { PublishedFloorPlanResult } from "../src/lib/floorPlanQueries";
 import { embedDomain, embedFrameAncestors, MAX_EMBED_DOMAINS } from "../src/lib/websiteEmbed";
 import { bootstrapOrganizer, cleanupOrganizers, createExhibition, setSubscription } from "./helpers/entitlementFixtures";
 import { startTestServer } from "./helpers/testServer";
@@ -139,6 +140,13 @@ test("a draft, a private event, a suspended organizer and an unknown id all read
   await same("suspended");
   await prisma.organizer.update({ where: { id: owner.organizerId }, data: { suspended: false } });
   assert.equal((await page("not-an-id")).status, 404);
+});
+
+test("a hall with nothing left shows its map but does not ask for a choice", () => {
+  const plan = { hall: { name: "Hall 1" }, canvasWidth: 100, canvasHeight: 100, objects: [], elements: [] } as unknown as PublishedFloorPlanResult;
+  const html = (available: number) => embedPageHtml({ siteUrl: "https://x.example", event: { id: "e", title: "Expo", when: null, place: null }, show: "stalls", tickets: null, stalls: { types: [{ stallType: "standard", size: null, priceFrom: 100, priceTo: 100, available, total: 4 }], plans: [plan] }, ended: false });
+  assert.ok(html(1).includes("Choose a free stall"));
+  assert.ok(html(0).includes("Hall 1") && !html(0).includes("Choose a free stall"));
 });
 
 test("an ended event offers nothing to buy", () => {
