@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { evenShares, missedRuleForExhibitor, nextPart, planDay, planPartName, scheduleSummary, suggestDates, type StallSchedule } from "./stallPlan";
+import { evenShares, missedRuleForExhibitor, nextPart, planDay, planPartName, scheduleSummary, suggestDates, tooLateForPlan, type StallSchedule } from "./stallPlan";
 
 const schedule = (over: Partial<StallSchedule> = {}): StallSchedule => ({
   id: "s", stallId: "x", status: "ACTIVE", total: 1000, paid: 300, due: 700, missedRule: "KEEP", graceDays: 7, releasedAt: null,
@@ -15,6 +15,12 @@ describe("stall payment plan words", () => {
     expect(planPartName(0)).toBe("Deposit");
     expect(planPartName(1)).toBe("Payment 2");
     expect(planDay("2027-02-01")).toBe("1 Feb 2027");
+  });
+  it("knows when a plan can no longer be set up", () => {
+    expect(tooLateForPlan("2027-01-02", "2027-01-01")).toBe(false);
+    expect(tooLateForPlan("2027-01-01", "2027-01-01")).toBe(true);
+    expect(tooLateForPlan("2026-12-31", "2027-01-01")).toBe(true);
+    expect(tooLateForPlan(null, "2027-01-01")).toBe(false);
   });
   it("says what a missed payment costs", () => {
     expect(missedRuleForExhibitor({ missedRule: "KEEP", graceDays: 7 }, 300)).toContain("stays yours");

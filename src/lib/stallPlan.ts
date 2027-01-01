@@ -36,6 +36,9 @@ export interface StallSchedule {
   instalments: StallScheduleInstalment[];
 }
 
+/** A plan needs a payment date after today and by the day the event starts, so it is too late once that day has come. */
+export const tooLateForPlan = (startsOn: string | null, today: string): boolean => startsOn !== null && startsOn <= today;
+
 /** "12 Mar 2027" for a plain day, never moved by the reader's time zone. */
 export const planDay = (day: string): string =>
   new Date(`${day}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

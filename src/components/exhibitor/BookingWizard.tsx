@@ -160,7 +160,10 @@ export function BookingWizard({ participation, business, contactName, review, in
     [addOns, quantities],
   );
   const addOnTotal = addOns.reduce((sum, item) => sum + Number(item.price) * (quantities[item.id] ?? 0), 0);
-  const offer = useStallPlanOffer(participation.id, selections, step === 2 && !proceeded && !resuming).data ?? null;
+  // Asked for from the first step, so the choice is there when they reach it. Nobody moves on before the answer:
+  // once the booking is prepared it can't be changed to paying in parts.
+  const offerQuery = useStallPlanOffer(participation.id, selections, step !== 3 && !!stall && !proceeded && !resuming);
+  const offer = offerQuery.data ?? null;
   const payInParts = inParts && offer !== null;
   const plan = review?.plan ?? null;
   const exhibition = participation.exhibition;
@@ -268,6 +271,13 @@ export function BookingWizard({ participation, business, contactName, review, in
                 </ul>
               )}
               {offer && <PayChoice offer={offer} inParts={inParts} onChange={setInParts} disabled={initiating} />}
+              {offerQuery.isLoading && !addOnsQuery.isLoading && <p role="status" className="text-sm text-muted-foreground">Checking how you can pay...</p>}
+              {offerQuery.isError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3 text-sm">
+                  <span>{inParts ? "We couldn't update your payment plan." : "We couldn't check if you can pay in parts."}</span>
+                  <Button type="button" variant="outline" className="h-11" disabled={offerQuery.isFetching} onClick={() => void offerQuery.refetch()}>Try again</Button>
+                </div>
+              )}
               {payInParts ? null : promoOpen ? (
                 <div className="space-y-2">
                   <Label htmlFor="stall-promo-code">Promo code</Label>
@@ -385,7 +395,7 @@ export function BookingWizard({ participation, business, contactName, review, in
                   if (result.promoError) setPromoError(result.promoError);
                 });
               }}
-              disabled={addOnsQuery.isLoading || addOnsQuery.isError || initiating}
+              disabled={addOnsQuery.isLoading || addOnsQuery.isError || offerQuery.isLoading || (offerQuery.isError && inParts) || initiating}
             >
               {initiating ? "Preparing booking..." : "Continue"}
             </Button>
