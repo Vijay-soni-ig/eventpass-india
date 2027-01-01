@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useMoveInstalment, useOrganizerStallPlan, useSaveStallPlan, type OrganizerStallPlan } from "@/hooks/organizer/useStallPaymentPlan";
 import { formatMoney } from "@/lib/money";
-import { evenShares, nextPart, planDay, planPartName, scheduleSummary, suggestDates, type StallPlanMissedRule, type StallPlanSettings } from "@/lib/stallPlan";
+import { evenShares, nextPart, planDay, planPartName, scheduleSummary, suggestDates, tooLateForPlan, type StallPlanMissedRule, type StallPlanSettings } from "@/lib/stallPlan";
 import { cn } from "@/lib/utils";
 
 const EXAMPLE = 50_000;
@@ -155,6 +155,7 @@ export function StallPaymentPlanCard({ exhibitionId, canMoveDates }: { exhibitio
 
   const { plan, schedules } = data;
   const on = data.available && plan?.enabled === true;
+  const started = tooLateForPlan(data.startsOn, data.today);
   const rows = schedules.map((row) => ({ row, summary: scheduleSummary(row) })).sort((a, b) => ORDER[a.summary.tone] - ORDER[b.summary.tone]);
   const late = rows.filter(({ summary }) => summary.tone === "late").length;
 
@@ -173,14 +174,14 @@ export function StallPaymentPlanCard({ exhibitionId, canMoveDates }: { exhibitio
           <p className="text-sm text-muted-foreground">
             {on && plan
               ? `On: ${plan.depositPercent}% deposit, then ${plan.instalments.map((part) => `${part.percent}% by ${planDay(part.dueOn)}`).join(", ")}.`
-              : "Let exhibitors pay a deposit now and the rest on dates you choose."}
+              : started ? "Needs payment dates before the event starts, and this event has already started." : "Let exhibitors pay a deposit now and the rest on dates you choose."}
           </p>
           {on && data.problem && <p role="status" className="text-sm text-destructive-ink">Not offered right now. {data.problem}</p>}
         </div>
         {data.available && (
           <div className="flex shrink-0 gap-2">
             {on && <Button variant="ghost" disabled={save.isPending} onClick={() => void turnOff()}>Turn off</Button>}
-            <Button variant="outline" onClick={() => setEditing(true)}>{on ? "Change plan" : "Set up"}</Button>
+            {!started && <Button variant="outline" onClick={() => setEditing(true)}>{on ? "Change plan" : "Set up"}</Button>}
           </div>
         )}
       </div>

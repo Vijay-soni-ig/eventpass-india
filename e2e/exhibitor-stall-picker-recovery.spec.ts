@@ -75,6 +75,55 @@ test.describe("Exhibitor stall picker recovery", () => {
     expect(floorPlanRequests).toBeGreaterThanOrEqual(2);
   });
 
+  test("paying in parts is never skipped while its answer is late or fails", async ({ page }) => {
+    await loginAs(page, EXHIBITOR_EMAIL);
+    const id = "seed-participation-plan-e2e";
+    await page.route(/\/api\/exhibitor\/participations(\?.*)?$/, (route) => route.request().method() !== "GET" ? route.continue() : route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        participations: [{
+          id,
+          exhibitionId: "seed-exhibition-1",
+          status: "stall_reserved",
+          holdExpiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+          stalls: [{ id: "plan-stall-e2e", code: "S-02", price: "1000", status: "reserved" }],
+          exhibition: { id: "seed-exhibition-1", name: "E2E Payment Plan Exhibition", city: "Ahmedabad" },
+        }],
+      }),
+    }));
+    await page.route(`**/api/exhibitor/participations/${id}/add-ons`, (route) => route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ addOns: [] }) }));
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => { answer = resolve; });
+    let recovered = false;
+    await page.route(`**/api/exhibitor/participations/${id}/payment-plan`, async (route) => {
+      await answered;
+      if (!recovered) return route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: "Injected plan failure" }) });
+      return route.fulfill({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({ plan: { total: 1000, missedRule: "RELEASE_KEEP_DEPOSIT", graceDays: 7, parts: [{ number: 0, amount: 300, dueOn: "2027-01-01" }, { number: 1, amount: 700, dueOn: "2027-02-01" }] } }),
+      });
+    });
+
+    await page.goto("/exhibitor-dashboard/participations");
+    await page.getByRole("button", { name: "Review booking" }).click();
+    const dialog = page.getByRole("dialog", { name: "Complete booking" });
+    const next = dialog.getByRole("button", { name: "Continue" });
+    await next.click();
+    await expect(dialog.getByText("Checking how you can pay...")).toBeVisible();
+    await expect(next).toBeDisabled();
+
+    answer();
+    await expect(dialog.getByText("We couldn't check if you can pay in parts.")).toBeVisible();
+    await expect(next).toBeEnabled();
+    recovered = true;
+    await dialog.getByRole("button", { name: "Try again" }).click();
+    await dialog.getByText("Pay ₹300 now, the rest later").click();
+    await expect(dialog.getByText("To pay now (before tax)")).toBeVisible();
+    await expect(dialog.getByRole("alert")).toHaveCount(0);
+  });
+
   test("payment settlement refreshes the exhibitor participation state from the server", async ({ page }) => {
     await loginAs(page, EXHIBITOR_EMAIL);
 
