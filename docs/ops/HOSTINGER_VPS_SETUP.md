@@ -135,6 +135,8 @@ cd /opt/exhibittix && git pull && docker compose -f docker-compose.production.ym
 
 Take a backup first. Database changes apply automatically on start.
 
+The **test** site can do this by itself: `cd /opt/exhibittix && git pull && bash scripts/staging/auto-update.sh --install` (once). Every 5 minutes it looks for newly merged code, builds it, and swaps it in; a build that fails leaves the running site alone. Log: `/var/log/exhibittix-test-update.log`; `--remove` turns it off. The live site is always updated by hand, after a backup.
+
 ## 11. After it works
 
 Continue with `LAUNCH_DEPLOYMENT_CHECKLIST.md`: sections 3 (email test), 6 (restore drill), 7 (UptimeRobot) and 8 (small real-money smoke test). Keep running **exactly one** API container (`RATE_LIMIT_TOPOLOGY=single-instance`).

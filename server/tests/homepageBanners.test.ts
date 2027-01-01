@@ -432,7 +432,7 @@ test("homepage spotlight: organizers with live events and public performers only
   const owner = await bootstrapOrganizer(baseUrl, "spotlight", ts + 20);
   organizerIds.push(owner.organizerId);
   const eventId = await publishedEventFor(owner.firstExhibitionId);
-  await prisma.organizer.update({ where: { id: owner.organizerId }, data: { slug: `spotlight-${ts}`, name: "Spotlight Events Co" } });
+  await prisma.organizer.update({ where: { id: owner.organizerId }, data: { slug: `spotlight-${ts}`, name: "Spotlight Events Co", publicProfileEnabled: true } });
   await prisma.eventModuleEnablement.upsert({
     where: { eventId_moduleType: { eventId, moduleType: "SPEAKERS" } },
     create: { eventId, moduleType: "SPEAKERS", enabled: true },
@@ -458,6 +458,12 @@ test("homepage spotlight: organizers with live events and public performers only
   assert.ok(!names.includes("No Photo"));
   assert.ok(!names.includes("Big Sponsor"), "sponsors are not performers");
   assert.equal(body.performers.find((p) => p.name === "Asha Rao")?.role, "Playback singer");
+
+  // An organizer without a public page is not listed: the link would lead to "not found".
+  await prisma.organizer.update({ where: { id: owner.organizerId }, data: { publicProfileEnabled: false } });
+  const noPage = (await (await fetch(`${baseUrl}/api/public/home/spotlight`)).json()) as { organizers: Array<{ slug: string }> };
+  assert.ok(!noPage.organizers.some((o) => o.slug === `spotlight-${ts}`));
+  await prisma.organizer.update({ where: { id: owner.organizerId }, data: { publicProfileEnabled: true } });
 
   // A private event takes its organizer and performers off the homepage.
   await prisma.event.update({ where: { id: eventId }, data: { visibility: "private" } });
