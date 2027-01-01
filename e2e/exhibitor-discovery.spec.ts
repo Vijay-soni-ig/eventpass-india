@@ -44,7 +44,6 @@ test.describe("Exhibitor event discovery", () => {
 
     await expect(page.getByRole("heading", { name: exhibition.title, exact: true })).toBeVisible();
     await expect(page.getByRole("link", { name: "Back to Discover" })).toBeVisible();
-    await expect(page.locator("#dashboard-main-content").getByRole("link", { name: "My bookings", exact: true })).toBeVisible();
   });
 
   test("standalone Event application can be submitted, reviewed, viewed by staff, and withdrawn", async ({ page, browser }) => {
@@ -100,8 +99,9 @@ test.describe("Exhibitor event discovery", () => {
       status = application!.status;
     } else {
       expect(["APPLIED", "CONFIRMED", "WITHDRAWN"]).toContain(status);
-      await expect(page.getByRole("link", { name: "View application status" })).toBeVisible();
-      await page.getByRole("link", { name: "View application status" }).click();
+      const viewLink = page.getByRole("link", { name: /^View my (application|booking)$/ });
+      await expect(viewLink).toBeVisible();
+      await viewLink.click();
       await expect(page).toHaveURL(/event-applications$/);
       await expect(eventApplicationCard(page).getByText(plain(status), { exact: true })).toBeVisible();
     }

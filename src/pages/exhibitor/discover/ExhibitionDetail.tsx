@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, CalendarDays, MapPin, Building2, Store, Globe, Mail, Phone, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ import { formatPlace } from "@/lib/place";
 import { useBusiness, useUpdateBusiness } from "@/hooks/exhibitor/useBusiness";
 import { businessNameError, isBusinessNameRequiredError, needsBusinessName } from "@/lib/exhibitorBusinessName";
 import { BusinessNameField } from "@/components/exhibitor/BusinessNameField";
+
+const ExhibitorStallMap = lazy(() => import("@/components/exhibitor/ExhibitorStallMap"));
 
 const participationLabels: Record<string, string> = {
   applied: "Application submitted", approved: "Approved — stall selection available", rejected: "Application not accepted",
@@ -59,6 +61,7 @@ export default function ExhibitorExhibitionDetail() {
   if (eventQuery.isError || !eventQuery.data) return <ErrorState title="Event unavailable" description="This event could not be loaded. It may have been unpublished or removed." onRetry={() => void eventQuery.refetch()} />;
 
   const { event, linkedExhibitionId } = eventQuery.data;
+  const data = eventQuery.data;
   const standalone = event.eventType !== "EXHIBITION" && !linkedExhibitionId;
   const supported = standalone || (event.eventType === "EXHIBITION" && Boolean(linkedExhibitionId));
   if (!supported) return <EmptyState icon={Store} title="Applications unavailable" description="This event is not currently accepting exhibitor applications." action={<Button asChild variant="outline"><Link to="/exhibitor-dashboard/discover">Back to discover</Link></Button>} />;
@@ -80,6 +83,8 @@ export default function ExhibitorExhibitionDetail() {
   const statusPath = standalone ? "/exhibitor-dashboard/event-applications" : "/exhibitor-dashboard/participations";
   const status = existingEvent?.status ?? existingLegacy?.status;
   const readyForStall = status === "approved" || status === "stall_pending";
+  // Once a stall is chosen it is shown right here, so the exhibitor need not open My bookings to see which one.
+  const myStalls = existingLegacy && existingLegacy.status !== "cancelled" ? (existingLegacy.stalls ?? []) : [];
   const terms = parseTerms(event.terms);
   const organizer = event.organizer;
   const organizerPlace = [organizer.city, organizer.state].filter(Boolean).join(", ");
@@ -134,8 +139,16 @@ export default function ExhibitorExhibitionDetail() {
   };
 
   // One primary action for the sticky bar and the header, chosen from the application state.
-  const primaryAction = existing
-    ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select stall" : "View application status"}</Link></Button>
+  // One sentence that says whether this business can apply, and if not, why.
+  const applyNote = data.ended ? "This event has ended. Applications are closed."
+    : existing ? null
+    : !canApply ? null
+    : sellsStalls && (stallSummary?.available ?? 0) === 0 ? "All stalls are taken. You can still apply; the organizer may release more."
+    : "Applications are open. The organizer reviews each one, then you pick a stall and pay.";
+  // The map offers "Apply" only when this business can apply right now (a missing business name is asked for above).
+  const canApplyFromMap = canApply && !existing && !data.ended && !askForName && !standalone;
+  const primaryAction = data.ended && !existing ? null : existing
+    ? <Button asChild className="h-12 flex-1"><Link to={statusPath}>{readyForStall && !standalone ? "Select stall" : status === "confirmed" ? "View my booking" : "View my application"}</Link></Button>
     : <Button className="h-12 flex-1" onClick={() => void handleApply()} disabled={busy || !canApply || (standalone && eventApplications.isLoading)}>{busy ? "Submitting..." : cancelledBefore ? "Apply again" : "Apply to exhibit"}</Button>;
 
   return (
@@ -159,19 +172,18 @@ export default function ExhibitorExhibitionDetail() {
               <BusinessNameField id="apply-business-name" value={businessName} onChange={(value) => { setBusinessName(value); if (nameError) setNameError(null); }} error={nameError} />
             </div>
           )}
-          <div className="hidden gap-3 lg:flex lg:max-w-md">
-            {primaryAction}
-            <Button asChild variant="outline" className="h-12"><Link to={statusPath}>{standalone ? "Event applications" : "My bookings"}</Link></Button>
-          </div>
+          <div className="hidden lg:flex lg:max-w-md">{primaryAction}</div>
+          {applyNote && <p className="text-sm text-muted-foreground">{applyNote}</p>}
           {!canApply && !existing && <p className="text-xs text-muted-foreground">Your current business membership does not have permission to submit applications. Ask a business owner or administrator to apply.</p>}
         </div>
       </header>
 
       {sellsStalls && stallSummary && (
-        <section aria-label="Stall availability" className="grid grid-cols-3 divide-x divide-border rounded-2xl border bg-card py-4 text-center">
-          <div><p className="text-xl font-semibold">{stallSummary.available}</p><p className="text-xs text-muted-foreground">Available</p></div>
-          <div><p className="text-xl font-semibold">{stallSummary.total}</p><p className="text-xs text-muted-foreground">Total Stalls</p></div>
-          <div><p className="text-xl font-semibold text-primary">{stallSummary.startingPrice === null ? "—" : formatExhibitorCurrency(stallSummary.startingPrice)}</p><p className="text-xs text-muted-foreground">Starting</p></div>
+        <section aria-label="Stall availability" className="grid grid-cols-4 divide-x divide-border rounded-2xl border bg-card py-4 text-center">
+          <div><p className="text-xl font-semibold text-success-ink">{stallSummary.available}</p><p className="text-xs text-muted-foreground">Free</p></div>
+          <div><p className="text-xl font-semibold">{stallSummary.total - stallSummary.available}</p><p className="text-xs text-muted-foreground">Taken</p></div>
+          <div><p className="text-xl font-semibold">{stallSummary.total}</p><p className="text-xs text-muted-foreground">Total</p></div>
+          <div><p className="text-xl font-semibold text-primary">{stallSummary.startingPrice === null ? "—" : formatExhibitorCurrency(stallSummary.startingPrice)}</p><p className="text-xs text-muted-foreground">From</p></div>
         </section>
       )}
 
@@ -194,6 +206,7 @@ export default function ExhibitorExhibitionDetail() {
               {existing ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{participationLabels[status ?? ""] ?? status}</p>
+                  {myStalls.length > 0 && <p className="text-sm">Your stall{myStalls.length > 1 ? "s" : ""}: <span className="font-medium">{myStalls.map((stall) => stall.code ?? "Stall").join(", ")}</span></p>}
                   <p className="text-xs text-muted-foreground">Your business already has an application for this event.</p>
                   {(existingEvent?.reviewNote ?? existingLegacy?.reviewNote) && <p className="text-sm text-muted-foreground">Organizer response: {existingEvent?.reviewNote ?? existingLegacy?.reviewNote}</p>}
                 </div>
@@ -204,6 +217,11 @@ export default function ExhibitorExhibitionDetail() {
 
         {sellsStalls && (
           <TabsContent value="stalls" className="mt-4 space-y-3">
+            {linkedExhibitionId && (
+              <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>
+                <ExhibitorStallMap exhibitionId={linkedExhibitionId} canApply={canApplyFromMap || Boolean(existing)} onApply={canApplyFromMap ? () => void handleApply() : undefined} applyPending={busy} />
+              </Suspense>
+            )}
             {stallTypes.map((type) => (
               <Card key={`${type.stallType}-${type.size}`}>
                 <CardContent className="flex items-start justify-between gap-4 p-4">
@@ -279,9 +297,11 @@ export default function ExhibitorExhibitionDetail() {
         </TabsContent>
       </Tabs>
 
-      <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 p-3 backdrop-blur lg:hidden">
-        <div className="mx-auto flex max-w-xl gap-3">{primaryAction}</div>
-      </div>
+      {primaryAction && (
+        <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 p-3 backdrop-blur lg:hidden">
+          <div className="mx-auto flex max-w-xl gap-3">{primaryAction}</div>
+        </div>
+      )}
     </div>
   );
 }
