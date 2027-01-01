@@ -80,6 +80,8 @@ export default function ExhibitorExhibitionDetail() {
   const statusPath = standalone ? "/exhibitor-dashboard/event-applications" : "/exhibitor-dashboard/participations";
   const status = existingEvent?.status ?? existingLegacy?.status;
   const readyForStall = status === "approved" || status === "stall_pending";
+  // Once a stall is chosen it is shown right here, so the exhibitor need not open My bookings to see which one.
+  const myStalls = existingLegacy && existingLegacy.status !== "cancelled" ? (existingLegacy.stalls ?? []) : [];
   const terms = parseTerms(event.terms);
   const organizer = event.organizer;
   const organizerPlace = [organizer.city, organizer.state].filter(Boolean).join(", ");
@@ -194,6 +196,7 @@ export default function ExhibitorExhibitionDetail() {
               {existing ? (
                 <div className="space-y-2">
                   <p className="text-sm font-medium">{participationLabels[status ?? ""] ?? status}</p>
+                  {myStalls.length > 0 && <p className="text-sm">Your stall{myStalls.length > 1 ? "s" : ""}: <span className="font-medium">{myStalls.map((stall) => stall.code ?? "Stall").join(", ")}</span></p>}
                   <p className="text-xs text-muted-foreground">Your business already has an application for this event.</p>
                   {(existingEvent?.reviewNote ?? existingLegacy?.reviewNote) && <p className="text-sm text-muted-foreground">Organizer response: {existingEvent?.reviewNote ?? existingLegacy?.reviewNote}</p>}
                 </div>
