@@ -8,7 +8,7 @@ const HIDDEN_EVENT_ID = "e2e-hidden-event-001";
 test.describe("Universal public Event", () => {
   test("discovers a published event and opens its detail page", async ({ page }) => {
     await page.goto("/events");
-    await expect(page.getByRole("heading", { name: "Find events worth attending" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What's on in India" })).toBeVisible();
 
     const eventCard = page.getByRole("heading", { name: EVENT_TITLE });
     await expect(eventCard).toBeVisible();
@@ -79,18 +79,19 @@ test.describe("Universal public Event", () => {
   test("discovery cards show ticket prices and the list can be narrowed to exhibitions", async ({ page }) => {
     await page.goto("/events");
     // The seeded universal conference sells only free tickets.
-    const card = page.locator("a", { has: page.getByRole("heading", { name: EVENT_TITLE }) });
+    const card = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: EVENT_TITLE }) });
     await expect(card.getByTestId("event-card-price")).toHaveText("Free");
-    await expect(page.getByText(/^\d+ events?$/)).toBeVisible();
+    await expect(page.getByText(/^\d+ events? coming up$/)).toBeVisible();
 
-    await page.getByLabel("Event type").click();
-    await page.getByRole("option", { name: "Exhibition", exact: true }).click();
+    await page.getByRole("button", { name: "More filters" }).click();
+    await page.getByRole("group", { name: "Kind of event" }).getByRole("button", { name: "Exhibition", exact: true }).click();
+    await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
     await expect(page).toHaveURL(/eventType=EXHIBITION/);
-    const linkedCard = page.locator("a", { has: page.getByRole("heading", { name: "E2E Linked Exhibition Event 2026" }) });
+    const linkedCard = page.getByRole("listitem").filter({ has: page.getByRole("heading", { name: "E2E Linked Exhibition Event 2026" }) });
     await expect(linkedCard).toBeVisible();
     await expect(linkedCard.getByTestId("event-card-price")).toHaveText("From ₹250");
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toHaveCount(0);
-    await expect(page.getByText(/^\d+ exhibitions?$/)).toBeVisible();
+    await expect(page.getByRole("button", { name: "Remove filter Exhibition" })).toBeVisible();
   });
 
   test("reads linked Exhibition tickets through the canonical Event surface", async ({ page, request }) => {
@@ -213,7 +214,7 @@ test.describe("Universal public Event", () => {
 
     // The compatibility URL must use the Universal Event discovery surface,
     // not render the removed legacy Exhibition listing.
-    await expect(page.getByRole("heading", { name: "Find events worth attending" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: event.category.name + " events" })).toBeVisible();
     await expect(page.getByRole("link", { name: "Legacy exhibitions" })).toHaveCount(0);
   });
 
@@ -240,37 +241,36 @@ test.describe("Universal public Event", () => {
     expect(event.city).toBe("Ahmedabad");
 
     await page.goto("/events");
-    await page.getByRole("combobox", { name: "Filter by category" }).click();
-    await page.getByRole("option", { name: event.category.name, exact: true }).click();
+    await page.getByRole("navigation", { name: "Event categories" }).getByRole("link", { name: new RegExp("^" + event.category.name) }).click();
     await expect(page).toHaveURL(new RegExp("categoryId=" + event.category.id));
 
     // The category has genres, so a Genre filter appears; the event's genre narrows the list and shows as a chip.
     expect(event.genre?.id).toBeTruthy();
-    await page.getByRole("combobox", { name: "Genre" }).click();
-    await page.getByRole("option", { name: event.genre.name, exact: true }).click();
+    const pick = async (question: string, answer: string) => {
+      await page.getByRole("button", { name: /^More filters/ }).click();
+      await page.getByRole("group", { name: question }).getByRole("button", { name: answer, exact: true }).click();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("button", { name: "Remove filter " + answer })).toBeVisible();
+      await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
+    };
+    await pick("Genre", event.genre.name);
     await expect(page).toHaveURL(new RegExp("genreId=" + event.genre.id));
-    await expect(page.getByRole("button", { name: "Remove filter " + event.genre.name })).toBeVisible();
-    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
     // The Language filter narrows to events held in that language, and shows as a chip.
-    await page.getByRole("combobox", { name: "Language" }).click();
-    await page.getByRole("option", { name: "E2E Konkani", exact: true }).click();
+    await pick("Language", "E2E Konkani");
     await expect(page).toHaveURL(/languageId=e2e-language-konkani/);
-    await expect(page.getByRole("button", { name: "Remove filter E2E Konkani" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
     // The Format filter narrows to events of that session style, and shows as a chip.
-    await page.getByRole("combobox", { name: "Format" }).click();
-    await page.getByRole("option", { name: "E2E Panel", exact: true }).click();
+    await pick("Format", "E2E Panel");
     await expect(page).toHaveURL(/formatId=e2e-format-panel/);
-    await expect(page.getByRole("button", { name: "Remove filter E2E Panel" })).toBeVisible();
-    await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
     // The city filter is a searchable list of the cities that have events: type to narrow it, then pick one.
+    await page.getByRole("button", { name: /^More filters/ }).click();
     await page.getByRole("combobox", { name: "Filter by city" }).click();
     await page.getByPlaceholder("Search cities").fill("Ahmed");
     await page.getByRole("option", { name: /^Ahmedabad/ }).click();
     await expect(page).toHaveURL(/categoryId=.*city=Ahmedabad|city=Ahmedabad.*categoryId=/);
+    await page.getByRole("button", { name: /^Show \d+ events?$/ }).click();
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
   });
 
@@ -279,9 +279,10 @@ test.describe("Universal public Event", () => {
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toBeVisible();
 
     await page.goto("/events");
-    await page.getByRole("combobox", { name: "Where" }).click();
-    await page.getByRole("option", { name: "Online", exact: true }).click();
+    await page.getByRole("button", { name: "More filters" }).click();
+    await page.getByRole("group", { name: "Where" }).getByRole("button", { name: "Online", exact: true }).click();
     await expect(page).toHaveURL(/attendance=online/);
+    await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Remove filter Online" })).toBeVisible();
     await expect(page.getByRole("heading", { name: EVENT_TITLE })).toHaveCount(0);
 

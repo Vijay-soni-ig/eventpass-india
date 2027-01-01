@@ -6,16 +6,18 @@ import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
-import { Skeleton } from "@/components/ui/skeleton";
 import { InterestsDialog } from "@/components/account/InterestsDialog";
 import { AccountPageHeading, VisitorAccountLayout } from "@/components/account/VisitorAccountLayout";
 import { EventListCard } from "@/components/events/EventListCard";
-import { EventPosterCard } from "@/components/home/EventPosterCard";
-import { Rail } from "@/components/home/Rail";
+import { EventGridSkeleton } from "@/components/events/EventGridSkeleton";
+import { ACCOUNT_EVENT_GRID } from "@/components/events/EventTile";
+import { HomeEventCard } from "@/components/home/HomeEventCard";
+import { SWIPE_ROW } from "@/components/home/HomeSection";
 import { useMyInterestedEvents, type InterestChoice } from "@/hooks/useEventInterest";
 import { useClearViewingHistory, usePickedForYou, useVisitorPreferences } from "@/hooks/usePersonalization";
 import { usePublicEventCategories } from "@/hooks/usePublicEvents";
 import { quickFilterChip } from "@/lib/quickFilterChip";
+import { cn } from "@/lib/utils";
 
 function hasEnded(startDate: string | null, endDate: string | null): boolean {
   const last = endDate ?? startDate;
@@ -59,10 +61,10 @@ export default function MyInterests() {
     <VisitorAccountLayout>
       <AccountPageHeading title="My interests" description="Your answers on events, and what we pick for you. Only you see this page." />
 
-      <section aria-label="What you look for" className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-4">
+      <section aria-label="What you look for" className="mb-8 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-sun-soft p-4 text-sun-foreground sm:px-5">
         <div className="min-w-0 flex-1 basis-60">
           <h2 className="font-semibold">What you look for</h2>
-          <p className="break-words text-sm text-muted-foreground">{told.length > 0 ? told.join(", ") : "Tell us, and we show the events and stalls that fit."}</p>
+          <p className="break-words text-sm">{told.length > 0 ? told.join(", ") : "Tell us, and we show the events and stalls that fit."}</p>
         </div>
         <Button variant={told.length > 0 ? "outline" : "default"} onClick={() => setEditing(true)}>{told.length > 0 ? "Change" : "Say what I look for"}</Button>
       </section>
@@ -77,12 +79,12 @@ export default function MyInterests() {
       {query.isError ? (
         <ErrorState title="Couldn't load your list" description="Please try again." onRetry={() => query.refetch()} />
       ) : query.isLoading ? (
-        <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">{Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-72 w-full rounded-2xl" />)}</div>
+        <EventGridSkeleton count={4} className={ACCOUNT_EVENT_GRID} />
       ) : !data || data.items.length === 0 ? (
         <EmptyState icon={Star} title={list.empty} description={list.hint} action={list.choice === "NOT_FOR_ME" ? undefined : <Button variant="outline" asChild><Link to="/events">Explore events</Link></Button>} />
       ) : (
         <>
-          <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+          <ul className={ACCOUNT_EVENT_GRID}>
             {data.items.map(({ id, event }) => <EventListCard key={id} event={event} ended={hasEnded(event.startDate, event.endDate)} />)}
           </ul>
           {data.total > data.pageSize && (
@@ -96,9 +98,15 @@ export default function MyInterests() {
       )}
 
       {!!picked.data?.items.length && (
-        <Rail id="picked-for-you" title="Picked for you" seeAllTo="/events" className="mt-10 px-0">
-          {picked.data.items.map((event) => <EventPosterCard key={event.eventId ?? event.id} exhibition={event} />)}
-        </Rail>
+        <section aria-labelledby="picked-heading" className="mt-10">
+          <div className="mb-4 flex items-center justify-between gap-4">
+            <h2 id="picked-heading" className="font-display text-xl font-semibold sm:text-2xl">Picked for you</h2>
+            <Link to="/events" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">See all<span className="sr-only"> events</span></Link>
+          </div>
+          <ul className={cn(SWIPE_ROW, "md:grid-cols-3 xl:grid-cols-4")}>
+            {picked.data.items.slice(0, 8).map((event) => <HomeEventCard key={event.eventId ?? event.id} event={event} />)}
+          </ul>
+        </section>
       )}
 
       <p className="mt-10 border-t border-border pt-4 text-sm text-muted-foreground">

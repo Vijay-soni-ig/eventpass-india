@@ -10,7 +10,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
-import ExhibitionCard from "@/components/ExhibitionCard";
+import { EVENT_GRID } from "@/components/events/EventTile";
+import { HomeEventCard } from "@/components/home/HomeEventCard";
 import { FollowButton } from "@/components/organizer/FollowButton";
 import { GalleryLightbox } from "@/components/organizer/GalleryLightbox";
 import { usePublicOrganizer, usePublicOrganizerEvents, usePublicOrganizerGallery } from "@/hooks/usePublicOrganizer";
@@ -32,10 +33,11 @@ const SOCIAL_ICONS: Record<string, typeof Instagram> = {
 };
 
 function EventsList({ slug, type }: { slug: string; type: "upcoming" | "past" }) {
-  const { data, isLoading } = usePublicOrganizerEvents(slug, type);
+  const { data, isLoading, hasNextPage, isFetchingNextPage, isFetchNextPageError, fetchNextPage } = usePublicOrganizerEvents(slug, type);
+  const events = data?.pages.flatMap((page) => page.exhibitions) ?? [];
 
   if (isLoading) return <LoadingState label="Loading events..." />;
-  if (!data || data.exhibitions.length === 0) {
+  if (events.length === 0) {
     return (
       <EmptyState
         icon={Calendar}
@@ -50,11 +52,17 @@ function EventsList({ slug, type }: { slug: string; type: "upcoming" | "past" })
   }
 
   return (
-    <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-      {data.exhibitions.map((exhibition) => (
-        <ExhibitionCard key={exhibition.id} exhibition={exhibition} />
-      ))}
-    </div>
+    <>
+      <h2 className="sr-only">{type === "upcoming" ? "Upcoming events" : "Past events"}</h2>
+      <ul className={EVENT_GRID}>
+        {events.map((exhibition) => <HomeEventCard key={exhibition.id} event={exhibition} layout="grid" ended={type === "past"} />)}
+      </ul>
+      {hasNextPage && (
+        <div className="mt-8 text-center">
+          <Button variant="outline" className="h-12 px-8 md:h-12" disabled={isFetchingNextPage} onClick={() => void fetchNextPage()}>{isFetchingNextPage ? "Loading..." : isFetchNextPageError ? "Couldn't load more. Try again" : "Show more events"}</Button>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -75,7 +83,7 @@ function GalleryGrid({ slug }: { slug: string }) {
 
   return (
     <>
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-5">
         {items.map((item) => (
           <button
             key={item.id}
@@ -144,7 +152,7 @@ const OrganizerPublicProfile = () => {
             This organizer profile doesn't exist or isn't public.
           </p>
           <Button asChild>
-            <Link to="/exhibitions">Browse Exhibitions</Link>
+            <Link to="/find-organizers">Find organizers</Link>
           </Button>
         </div>
         </main>
@@ -184,27 +192,29 @@ const OrganizerPublicProfile = () => {
       <Header />
       <main>
 
-      {/* Cover */}
-      <div className="relative aspect-[3/1] bg-muted">
+      {/* Cover: their own picture, or the page band's colours. */}
+      <div className="container mx-auto px-4 pt-4 sm:pt-6">
+      <div className="relative h-36 overflow-hidden rounded-3xl bg-gradient-to-r from-tile-3 to-tile-4 sm:h-60">
         {organizer.coverImageUrl && (
           <img src={organizer.coverImageUrl} alt="" className="w-full h-full object-cover" />
         )}
       </div>
+      </div>
 
       <div className="container mx-auto px-4">
-        <div className="relative -mt-12 flex flex-col sm:flex-row items-start sm:items-end gap-4 pb-6">
-          <Avatar className="w-24 h-24 border-4 border-background bg-card shrink-0">
+        <div className="relative flex flex-col items-start gap-x-4 gap-y-2 px-2 pb-6 sm:flex-row sm:px-6">
+          <Avatar className="-mt-12 w-24 h-24 border-4 border-background bg-card shrink-0">
             <AvatarImage src={organizer.logoUrl ?? undefined} alt={organizer.name} />
             <AvatarFallback className="text-2xl font-semibold">{organizer.name.charAt(0)}</AvatarFallback>
           </Avatar>
 
           <div className="flex-1 pt-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h1 className="font-display text-2xl md:text-3xl">{organizer.name}</h1>
+              <h1 className="font-display text-2xl font-semibold md:text-3xl">{organizer.name}</h1>
               {isVerified && (
                 <span className="inline-flex items-center gap-1 text-sm font-medium text-success-ink">
                   <BadgeCheck className="w-4 h-4" />
-                  Verified Organizer
+                  Verified organizer
                 </span>
               )}
             </div>
@@ -226,9 +236,9 @@ const OrganizerPublicProfile = () => {
               )}
               {rating && (
                 <span data-testid="organizer-rating">
-                  {" "}·{"\u00a0"}<Star className="inline h-3.5 w-3.5 -translate-y-px fill-warning text-warning" aria-hidden="true" />{"\u00a0"}
+                  {" "}· <span className="whitespace-nowrap"><Star className="inline h-3.5 w-3.5 -translate-y-px fill-warning text-warning" aria-hidden="true" />{"\u00a0"}
                   <span className="sr-only">{rating.spoken}</span>
-                  <span aria-hidden="true" className="whitespace-nowrap"><span className="font-semibold text-foreground">{rating.average}</span> from {rating.detail}</span>
+                  <span aria-hidden="true" className="whitespace-nowrap"><span className="font-semibold text-foreground">{rating.average}</span> from {rating.detail}</span></span>
                 </span>
               )}
             </p>

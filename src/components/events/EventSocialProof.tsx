@@ -36,7 +36,8 @@ export function EventSocialProof({ eventId, interestedCount, linkedExhibitionId,
       {(lead || label) && (
         <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           {lead}
-          {lead && label && <span aria-hidden="true">·</span>}
+          {/* The countdown shows nothing once the event is on, and then the dot has nothing to separate. */}
+          {lead && label && <span aria-hidden="true" className="first:hidden">·</span>}
           {label && <span data-testid="event-interested-count">{label}</span>}
         </p>
       )}

@@ -1,18 +1,21 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { EventListCard, type EventCardData } from "@/components/events/EventListCard";
+import { SWIPE_ROW } from "@/components/home/HomeSection";
 import { usePublicEvents } from "@/hooks/usePublicEvents";
 import type { PublicEventListItem } from "@/hooks/usePublicExhibitions";
 import { api } from "@/lib/apiClient";
+import { cn } from "@/lib/utils";
 import type { UniversalEventDetail } from "@/types/event";
 
-const SHOWN = 4;
+/** One row on a computer. */
+const SHOWN = 5;
 
 interface SeriesEvent { id: string; startDate: string | null; endDate: string | null; city: string | null; venue: string | null }
 
 /**
  * "Want more?" in one row: the event's own other dates first (when it is one of a series), then what its
- * organizer has coming up, then similar events — each event once, never the one being viewed. Under the row,
+ * organizer has coming up, then similar events, then others in its city — each event once, never the one being viewed. Under the row,
  * a few plain links to browse wider. Hidden entirely when there is nothing to suggest and nothing to browse.
  */
 export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
@@ -35,6 +38,8 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
     { categoryId, eventType: categoryId ? undefined : event.eventType ?? undefined, sort: "soonest", when: "upcoming", page: 1, limit: SHOWN + 2 },
     Boolean(categoryId || event.eventType),
   );
+  // A category with little else on: the rest of the row is what is on in the same city.
+  const nearby = usePublicEvents({ city: event.city ?? undefined, sort: "soonest", when: "upcoming", page: 1, limit: SHOWN * 2 }, Boolean(event.city));
 
   const now = Date.now();
   const otherDates: EventCardData[] = (series.data?.series?.events ?? [])
@@ -42,7 +47,7 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
     // A date of the same series is the same event on another day: it shares this one's cover, type and organizer.
     .map((date) => ({ ...date, title: event.title, eventType: event.eventType, coverImageUrl: event.coverImageUrl, category: event.category, organizer: event.organizer }));
   const seen = new Set<string>([event.id]);
-  const items = [...otherDates, ...(fromOrganizer.data?.events ?? []), ...(similar.data?.events ?? [])]
+  const items = [...otherDates, ...(fromOrganizer.data?.events ?? []), ...(similar.data?.events ?? []), ...(nearby.data?.events ?? [])]
     .filter((item) => (seen.has(item.id) ? false : (seen.add(item.id), true)))
     .slice(0, SHOWN);
 
@@ -55,11 +60,11 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
   ].filter((link): link is { to: string; label: string } => Boolean(link));
 
   // Nothing until every source has answered, so the heading and the row don't change under the visitor.
-  if (series.isLoading || fromOrganizer.isLoading || similar.isLoading) return null;
+  if (series.isLoading || fromOrganizer.isLoading || similar.isLoading || nearby.isLoading) return null;
 
   const lead = otherDates.length > 0
     ? `Other dates of ${series.data!.series!.name} first, then more like it.`
-    : "More from this organizer and events like this one.";
+    : "More from this organizer, events like this one and others nearby.";
 
   return (
     <section aria-labelledby="more-like-this-heading" className="border-t bg-muted/30" data-testid="event-more-like-this">
@@ -69,15 +74,15 @@ export function EventMoreLikeThis({ event }: { event: UniversalEventDetail }) {
           <>
             <p className="mt-0.5 text-sm text-muted-foreground">{lead}</p>
             {/* Phones: one row to swipe through, so the suggestions don't make the page four cards longer. */}
-            <ul className="-mx-4 mt-5 flex snap-x snap-mandatory scroll-px-4 scroll-smooth [scrollbar-width:none] motion-reduce:scroll-auto [&::-webkit-scrollbar]:hidden gap-4 overflow-x-auto px-4 pb-2 sm:mx-0 sm:grid sm:grid-cols-2 sm:gap-6 sm:overflow-visible sm:px-0 sm:pb-0 lg:grid-cols-4 [&>li]:w-60 [&>li]:shrink-0 [&>li]:snap-start sm:[&>li]:w-auto">
-              {items.map((item) => <EventListCard key={item.id} event={item} ended={false} />)}
+            <ul className={cn(SWIPE_ROW, "mt-5 md:grid-cols-3 lg:grid-cols-5")}>
+              {items.map((item) => <EventListCard key={item.id} event={item} ended={false} layout="row" />)}
             </ul>
           </>
         )}
         <nav aria-label="Browse more events" className="mt-5">
-          <ul className="flex flex-wrap gap-x-5 gap-y-1">
+          <ul className="flex flex-wrap gap-2">
             {browse.map((link) => (
-              <li key={link.to}><Link to={link.to} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline">{link.label}</Link></li>
+              <li key={link.to}><Link to={link.to} className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-medium transition-colors hover:bg-muted">{link.label}</Link></li>
             ))}
           </ul>
         </nav>

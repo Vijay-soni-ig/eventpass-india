@@ -76,7 +76,7 @@ const HowTicketBookingWorks = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero eyebrow="For visitors" title="How ticket booking works" description="Book exhibition tickets in 4 simple steps. It's quick, secure, and hassle-free." />
+      <MarketingHero photo="general" eyebrow="For visitors" title="How ticket booking works" description="Book exhibition tickets in 4 simple steps. It's quick, secure, and hassle-free." />
 
       {/* Steps Section */}
       <section className="section-padding">
@@ -153,7 +153,7 @@ const HowTicketBookingWorks = () => {
           </p>
           <Button asChild size="lg" className="gap-2">
             <Link to="/exhibitions">
-              Browse Exhibitions
+              Browse events
               <ArrowRight className="w-4 h-4" />
             </Link>
           </Button>

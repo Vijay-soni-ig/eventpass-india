@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { api, ApiError } from "@/lib/apiClient";
 import type { Organizer, Exhibition, OrganizerGalleryMedia } from "@/types/exhibitor";
 import { mapPublicEventToExhibition, type PublicEventListItem } from "@/hooks/usePublicExhibitions";
@@ -19,15 +19,17 @@ export function usePublicOrganizer(slug: string | undefined) {
 }
 
 export function usePublicOrganizerEvents(slug: string | undefined, type: "upcoming" | "past") {
-  return useQuery({
+  return useInfiniteQuery({
     queryKey: ["public-organizer-events", slug, type],
-    queryFn: () =>
+    queryFn: ({ pageParam }) =>
       api
-        .get<{ events: PublicEventListItem[]; total: number }>(`/api/public/organizers/${slug}/events?type=${type}`)
+        .get<{ events: PublicEventListItem[]; total: number; page: number; pageSize: number }>(`/api/public/organizers/${slug}/events?type=${type}&page=${pageParam}`)
         // The endpoint returns Event rows; the cards need the Exhibition-shaped
         // contract (linked exhibition id as `id`, Event id as `eventId`) so
         // they link to the right page and the save button targets a real id.
-        .then((r): { exhibitions: Exhibition[]; total: number } => ({ exhibitions: r.events.map(mapPublicEventToExhibition), total: r.total })),
+        .then((r): { exhibitions: Exhibition[]; next: number | undefined } => ({ exhibitions: r.events.map(mapPublicEventToExhibition), next: r.page * r.pageSize < r.total ? r.page + 1 : undefined })),
+    initialPageParam: 1,
+    getNextPageParam: (last) => last.next,
     enabled: !!slug,
     ...PUBLIC_QUERY_OPTIONS,
   });

@@ -53,7 +53,7 @@ const HowExhibitionsWork = () => {
       <SeoHead title="How to List Your Exhibition | ExhibitTix" description="A step-by-step guide to listing an exhibition on ExhibitTix, from creating the event to opening stall bookings and ticket sales." canonicalUrl="/how-exhibitions-work" />
       <Header />
       <main>
-        <MarketingHero eyebrow="For organizers" title="How to list your exhibition" description="Four steps from an idea to visitors at your door." />
+        <MarketingHero photo="exhibition" eyebrow="For organizers" title="How to list your exhibition" description="Four steps from an idea to visitors at your door." />
 
         <section aria-label="Steps" className="container mx-auto px-4 py-10 md:py-14">
           <ol className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-4">

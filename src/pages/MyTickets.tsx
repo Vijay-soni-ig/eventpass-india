@@ -64,7 +64,7 @@ function TicketRow({ ticket, today, routeStops = 0 }: { ticket: MyTicket; today:
                 <StatusBadge status={badge.status} label={badge.label} />
                 {today && <StatusBadge status="live" label="Today" />}
               </div>
-              <h3 className="mb-1 line-clamp-2 font-display text-lg font-semibold">{ticket.title}</h3>
+              <h2 className="mb-1 line-clamp-2 font-display text-lg font-semibold">{ticket.title}</h2>
               <div className="space-y-1 text-sm text-muted-foreground">
                 <p className="flex items-center gap-2"><Calendar className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />{formatDay(ticket.date)}</p>
                 {(ticket.venue || ticket.city) && (

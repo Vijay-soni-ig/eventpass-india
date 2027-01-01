@@ -17,7 +17,7 @@ router.get("/landing", publicSearchRateLimit, async (req, res) => {
   if (!page) return res.status(404).json({ error: "No upcoming events here" });
   // The same price line the events list shows on each card.
   const summaries = await getPublicTicketSummaries(page.topEvents.filter((event) => event.ticketing).map((event) => ({ id: event.id, exhibitionId: event.exhibitionId })));
-  const topEvents = page.topEvents.map(({ exhibitionId: _exhibition, ticketing: _ticketing, ...event }) => ({ ...event, ticketSummary: summaries.get(event.id) ?? null }));
+  const topEvents = page.topEvents.map(({ exhibitionId, ticketing: _ticketing, ...event }) => ({ ...event, exhibition: exhibitionId ? { id: exhibitionId } : null, ticketSummary: summaries.get(event.id) ?? null }));
   res.set("Cache-Control", "public, max-age=120");
   return res.json({ page: { ...page, topEvents } });
 });

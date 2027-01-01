@@ -167,11 +167,11 @@ test("the events list has a Rated 4+ chip and a Top rated order", async ({ page 
   });
   await page.goto("/events");
   await page.getByRole("button", { name: "Rated 4+", exact: true }).click();
-  // Exact: once on, "Remove filter Rated 4+" in the active filters matches the same words.
   await expect(page.getByRole("button", { name: "Rated 4+", exact: true })).toHaveAttribute("aria-pressed", "true");
   await expect(page).toHaveURL(/rated=4/);
   await expect.poll(() => asked.some((search) => search.includes("rated=4"))).toBe(true);
-  await expect(page.getByRole("button", { name: "Remove filter Rated 4+" })).toBeVisible();
+  // The chip itself shows it is on and turns it off; it is not repeated in the active filters.
+  await expect(page.getByRole("button", { name: "Remove filter Rated 4+" })).toHaveCount(0);
 
   await page.getByRole("combobox", { name: "Sort by" }).click();
   await page.getByRole("option", { name: "Top rated" }).click();

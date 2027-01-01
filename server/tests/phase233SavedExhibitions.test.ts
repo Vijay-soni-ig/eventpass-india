@@ -132,6 +132,10 @@ test("IDOR/BOLA: a visitor cannot see another visitor's saved state via any shar
   const bState = await fetch(`${baseUrl}/api/saved-exhibitions/${exhibitionId}`, { headers: { Authorization: `Bearer ${b.token}` } }).then((r) => r.json());
   assert.deepEqual(bState, { saved: false }, "visitor B must not see visitor A's save");
 
+  const idsOf = async (token: string) => ((await (await fetch(`${baseUrl}/api/saved-exhibitions/ids`, { headers: { Authorization: `Bearer ${token}` } })).json()) as { ids: string[] }).ids;
+  assert.deepEqual(await idsOf(a.token), [exhibitionId]);
+  assert.deepEqual(await idsOf(b.token), []);
+
   const aList = await fetch(`${baseUrl}/api/saved-exhibitions`, { headers: { Authorization: `Bearer ${a.token}` } }).then((r) => r.json());
   assert.ok(aList.items.some((i: { exhibition: { id: string } }) => i.exhibition.id === exhibitionId), "visitor A's list must include their own save");
 

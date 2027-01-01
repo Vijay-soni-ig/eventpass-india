@@ -18,7 +18,7 @@ import { slugifyCategoryName } from "./eventMapping";
 
 const LIVE_EVENT = { status: "PUBLISHED", visibility: "public", archivedAt: null } as const;
 const MAX_FACETS = 12;
-const TOP_EVENTS = 24;
+const TOP_EVENTS = 25;
 const MAX_SITEMAP_COMBINATIONS = 300;
 
 export const citySlug = (name: string): string => slugifyCategoryName(name);

@@ -28,7 +28,7 @@ export function CategoryStrip() {
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
                   "flex min-h-9 items-center whitespace-nowrap rounded-full px-3 text-sm font-medium transition-colors",
-                  item.active ? "bg-primary/10 text-primary" : "text-foreground/70 hover:bg-muted hover:text-foreground",
+                  item.active ? "bg-primary/10 text-primary dark:bg-primary/20 dark:text-foreground" : "text-foreground/70 hover:bg-muted hover:text-foreground",
                 )}
               >
                 {item.label}

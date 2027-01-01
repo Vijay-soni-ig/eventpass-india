@@ -1,9 +1,11 @@
 import { useState } from "react";
 import { CalendarDays } from "lucide-react";
+import { QUICK_DATES } from "@/components/events/QuickFilters";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { quickFilterChip } from "@/lib/quickFilterChip";
 import { cn } from "@/lib/utils";
 import { DATE_PRESETS, activePreset, presetRange } from "@/lib/eventDateFilters";
 
@@ -16,12 +18,16 @@ interface DateFilterProps {
 
 const short = (iso: string) => new Date(`${iso}T00:00:00`).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 
-/** One button for "when": quick choices (today, this weekend...) and a custom range, in a small popover. */
+/** One chip for any other dates: quick choices and a custom range, in a small popover. */
 export function DateFilter({ dateFrom, dateTo, onChange }: DateFilterProps) {
   const [open, setOpen] = useState(false);
   const preset = activePreset(dateFrom, dateTo);
   const active = Boolean(dateFrom || dateTo);
-  const label = preset
+  // Today, the weekend and the next 7 days have chips of their own beside this one.
+  const own = active && !QUICK_DATES.some(({ key }) => key === preset);
+  const label = !own
+    ? "Pick dates"
+    : preset
     ? (DATE_PRESETS.find((p) => p.key === preset)?.label ?? "Dates")
     : dateFrom && dateTo
       ? dateFrom === dateTo
@@ -31,15 +37,15 @@ export function DateFilter({ dateFrom, dateTo, onChange }: DateFilterProps) {
         ? `From ${short(dateFrom)}`
         : dateTo
           ? `Until ${short(dateTo)}`
-          : "Any date";
+          : "Pick dates";
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
-        <Button type="button" variant="outline" aria-label={`Filter by date: ${label}`} className={cn("min-h-10 justify-between gap-2 font-normal", active && "border-primary text-primary")}>
+        <button type="button" aria-label={`Filter by date: ${label}`} className={cn(quickFilterChip(own), "inline-flex items-center gap-2 whitespace-nowrap")}>
           <CalendarDays className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="truncate">{label}</span>
-        </Button>
+          {label}
+        </button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-80 space-y-4">
         <div className="flex flex-wrap gap-2" role="group" aria-label="Quick dates">

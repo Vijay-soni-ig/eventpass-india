@@ -11,11 +11,13 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorState } from "@/components/ui/error-state";
 import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
+import { PageBand } from "@/components/layout/PageBand";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
 import { useOrganizerDirectory, type OrganizerDirectorySort } from "@/hooks/useDiscover";
 import { usePublicOrganizerCities } from "@/hooks/usePublicEvents";
-import { QUICK_FILTER_ROW, quickFilterChip } from "@/lib/quickFilterChip";
+import { quickFilterChip } from "@/lib/quickFilterChip";
+import { eventCoverPhotoSources } from "@/lib/eventCoverPhoto";
 import { organizerRatingLabel } from "@/lib/socialProof";
 import { cn, resolveAssetUrl } from "@/lib/utils";
 import type { OrganizerSearchResult } from "@/types/discovery";
@@ -72,7 +74,7 @@ function OrganizerCard({ organizer }: { organizer: OrganizerSearchResult }) {
       </div>
     </>
   );
-  const shell = "flex h-full items-center gap-3 rounded-xl border border-border bg-card p-4";
+  const shell = "flex h-full items-center gap-3 rounded-2xl border border-border bg-card p-4";
   return (
     <li className="min-w-0">
       {organizer.slug ? (
@@ -158,36 +160,35 @@ export default function OrganizerDirectory() {
       }}
     />
     <Header />
-    <main className="container mx-auto px-4 py-8 md:py-10">
-      <header className="mb-6">
-        <h1 className="font-display text-3xl font-semibold md:text-4xl">Find event organizers</h1>
-        <p className="mt-1 text-sm text-muted-foreground" aria-live="polite">
-          {query.isLoading ? "Looking for organizers..." : organizerCountLabel(total)}
-          {city ? ` in ${city}` : ""}
-        </p>
-      </header>
-
-      <form
-        role="search"
-        className="mb-3 flex flex-col gap-3 sm:flex-row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          update("q", search.trim());
-        }}
+    <main className="container mx-auto px-4 pb-10 pt-4 sm:pt-6">
+      <PageBand
+        title="Find event organizers"
+        photo={eventCoverPhotoSources("conference")}
+        description={<p aria-live="polite">{query.isLoading ? "Looking for organizers..." : organizerCountLabel(total)}{city ? ` in ${city}` : ""}</p>}
       >
-        <div className="relative flex-1">
-          <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-          <Input aria-label="Search organizers" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search organizers by name or city" className="h-12 pl-10 text-base" maxLength={200} />
-        </div>
-        <Button type="submit" size="lg" className="h-12 px-6">
-          Search
-        </Button>
-      </form>
+        <form
+          role="search"
+          className="flex max-w-xl gap-1.5 rounded-2xl bg-card p-1.5 text-foreground"
+          onSubmit={(e) => {
+            e.preventDefault();
+            update("q", search.trim());
+          }}
+        >
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+            <Input aria-label="Search organizers" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Name or city" className="h-11 border-0 bg-card pl-9 text-base shadow-none md:h-11" maxLength={200} />
+          </div>
+          <Button type="submit" className="h-11 px-5 md:h-11">Search</Button>
+        </form>
+      </PageBand>
 
-      <div className="mb-4 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center" role="group" aria-label="Filters">
+      <div className="mb-5 mt-5 flex flex-wrap items-center gap-2" role="group" aria-label="Filters">
+        <button type="button" aria-pressed={rated} onClick={() => update("rated", rated ? "" : "4")} className={quickFilterChip(rated)}>
+          Rated 4+
+        </button>
         <SearchableSelect
           aria-label="Filter by city"
-          className="min-h-10 sm:w-48"
+          className="min-h-10 w-40 sm:w-48"
           value={city}
           onValueChange={(value) => update("city", value)}
           options={cityOptions}
@@ -198,15 +199,9 @@ export default function OrganizerDirectory() {
           loading={citiesQuery.isLoading}
         />
         <Select value={sort} onValueChange={(value) => update("sort", value === "followers" ? "" : value)}>
-          <SelectTrigger aria-label="Sort by" className="min-h-10 sm:ml-auto sm:w-52"><SelectValue /></SelectTrigger>
+          <SelectTrigger aria-label="Sort by" className="min-h-10 w-auto gap-2 sm:ml-auto"><SelectValue /></SelectTrigger>
           <SelectContent>{SORT_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
         </Select>
-      </div>
-
-      <div className={QUICK_FILTER_ROW} role="group" aria-label="Quick filters">
-        <button type="button" aria-pressed={rated} onClick={() => update("rated", rated ? "" : "4")} className={quickFilterChip(rated)}>
-          Rated 4+
-        </button>
       </div>
 
       {chips.length > 0 && (

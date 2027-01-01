@@ -141,7 +141,7 @@ export function EmailVerificationBanner() {
           <span className="hidden sm:inline">Confirm your email so we can reach you about tickets and bookings.</span>
         </p>
         {step === "idle" ? (
-          <Button size="sm" variant="link" className="px-2" onClick={send} disabled={busy}>
+          <Button size="sm" variant="link" className="px-2 dark:text-foreground dark:underline" onClick={send} disabled={busy}>
             <span className="sm:hidden">Send code</span><span className="hidden sm:inline">Send confirmation code</span>
           </Button>
         ) : (

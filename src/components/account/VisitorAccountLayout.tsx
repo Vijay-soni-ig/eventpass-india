@@ -29,16 +29,16 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
     <div className="min-h-screen bg-background">
       <Header />
       <main id="main-content" className="container mx-auto px-4 py-6 lg:py-8">
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-4 lg:gap-8">
-          <aside className="min-w-0 lg:col-span-1">
-            <Card className="hidden lg:block lg:sticky lg:top-24">
-              <CardContent className="p-6">
-                <div className="mb-6 text-center">
-                  <div className="mx-auto mb-4 flex h-20 w-20 items-center justify-center rounded-full bg-primary text-2xl font-bold text-primary-foreground">{initials}</div>
-                  <p className="font-display text-xl">{user?.fullName || "Visitor"}</p>
-                  <p className="text-sm text-muted-foreground">{user?.email}</p>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-8">
+          <aside className="min-w-0">
+            <Card className="hidden overflow-hidden rounded-3xl lg:sticky lg:top-24 lg:block">
+              <CardContent className="p-0">
+                <div className="bg-gradient-to-r from-tile-3 to-tile-4 p-5 text-center text-on-brand">
+                  <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-full bg-card text-xl font-semibold text-foreground">{initials}</div>
+                  <p className="truncate font-display text-lg font-semibold">{user?.fullName || "Visitor"}</p>
+                  <p className="truncate text-sm">{user?.email}</p>
                 </div>
-                <Separator className="my-6" />
+                <div className="p-3">
                 <nav aria-label="Your account" className="space-y-1">
                   {NAV.map((item) => (
                     <NavLink
@@ -52,11 +52,12 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
                     </NavLink>
                   ))}
                 </nav>
-                <Separator className="my-6" />
-                <Button variant="ghost" className="w-full justify-start gap-3 text-destructive" onClick={() => signOut()}>
+                <Separator className="my-3" />
+                <Button variant="ghost" className="w-full justify-start gap-3 text-destructive-ink" onClick={() => signOut()}>
                   <LogOut className="h-5 w-5" aria-hidden="true" />
                   <span>Log out</span>
                 </Button>
+                </div>
               </CardContent>
             </Card>
             {/* A phone shows all five at once, picture over a short word, so none hides off the edge. */}
@@ -77,7 +78,7 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
               </ul>
             </nav>
           </aside>
-          <div className="min-w-0 lg:col-span-3">{children}</div>
+          <div className="min-w-0">{children}</div>
         </div>
       </main>
       <Footer />
@@ -89,7 +90,7 @@ export function VisitorAccountLayout({ children, badges = {} }: { children: Reac
 export function AccountPageHeading({ title, description }: { title: string; description: string }) {
   return (
     <div className="mb-6">
-      <h1 className="mb-2 font-display text-3xl font-semibold">{title}</h1>
+      <h1 className="mb-1 font-display text-2xl sm:text-3xl font-semibold">{title}</h1>
       <p className="text-muted-foreground">{description}</p>
     </div>
   );

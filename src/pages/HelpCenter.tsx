@@ -130,10 +130,10 @@ const HelpCenter = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero eyebrow="Help center" title="How can we help?" description={"Find answers to common questions or get in touch with our support team."}>
+      <MarketingHero photo="workshop" eyebrow="Help center" title="How can we help?" description={"Find answers to common questions or get in touch with our support team."}>
 
           {/* Search Bar */}
-          <div className="max-w-xl mx-auto">
+          <div className="max-w-xl">
             <div className="relative">
               <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
               <Input
