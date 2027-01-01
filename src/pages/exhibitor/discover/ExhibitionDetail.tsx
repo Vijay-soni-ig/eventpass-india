@@ -140,8 +140,8 @@ export default function ExhibitorExhibitionDetail() {
 
   // One primary action for the sticky bar and the header, chosen from the application state.
   // One sentence that says whether this business can apply, and if not, why.
-  const applyNote = data.ended ? "This event has ended. Applications are closed."
-    : existing ? null
+  const applyNote = existing ? null
+    : data.ended ? "This event has ended. Applications are closed."
     : !canApply ? null
     : sellsStalls && (stallSummary?.available ?? 0) === 0 ? "All stalls are taken. You can still apply; the organizer may release more."
     : "Applications are open. The organizer reviews each one, then you pick a stall and pay.";
@@ -156,7 +156,7 @@ export default function ExhibitorExhibitionDetail() {
       <Link to="/exhibitor-dashboard/discover" className="inline-flex min-h-11 items-center gap-2 text-sm text-muted-foreground hover:text-foreground md:min-h-0"><ArrowLeft className="h-4 w-4" />Back to discover</Link>
 
       <header className="overflow-hidden rounded-2xl border bg-card">
-        <div className="aspect-[16/7] max-h-72 bg-muted">
+        <div className="aspect-[16/7] max-h-72 w-full bg-muted">
           {event.coverImageUrl ? <img src={event.coverImageUrl} alt="" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-muted-foreground"><Store className="h-12 w-12 opacity-40" /></div>}
         </div>
         <div className="space-y-3 p-4 sm:p-6">
@@ -178,7 +178,7 @@ export default function ExhibitorExhibitionDetail() {
         </div>
       </header>
 
-      {sellsStalls && stallSummary && (
+      {sellsStalls && stallSummary && !data.ended && (
         <section aria-label="Stall availability" className="grid grid-cols-4 divide-x divide-border rounded-2xl border bg-card py-4 text-center">
           <div><p className="text-xl font-semibold text-success-ink">{stallSummary.available}</p><p className="text-xs text-muted-foreground">Free</p></div>
           <div><p className="text-xl font-semibold">{stallSummary.total - stallSummary.available}</p><p className="text-xs text-muted-foreground">Taken</p></div>
@@ -188,9 +188,9 @@ export default function ExhibitorExhibitionDetail() {
       )}
 
       <Tabs defaultValue="overview" className="w-full">
-        <TabsList className={`grid h-auto w-full ${sellsStalls ? "grid-cols-4 sm:max-w-lg" : "grid-cols-3 sm:max-w-md"}`}>
+        <TabsList className={`grid h-auto w-full ${sellsStalls && !data.ended ? "grid-cols-4 sm:max-w-lg" : "grid-cols-3 sm:max-w-md"}`}>
           <TabsTrigger value="overview" className="min-h-11 md:min-h-9">Overview</TabsTrigger>
-          {sellsStalls && <TabsTrigger value="stalls" className="min-h-11 md:min-h-9">Stalls</TabsTrigger>}
+          {sellsStalls && !data.ended && <TabsTrigger value="stalls" className="min-h-11 md:min-h-9">Stalls</TabsTrigger>}
           <TabsTrigger value="terms" className="min-h-11 md:min-h-9">Terms</TabsTrigger>
           <TabsTrigger value="contact" className="min-h-11 md:min-h-9">Contact</TabsTrigger>
         </TabsList>
@@ -215,7 +215,7 @@ export default function ExhibitorExhibitionDetail() {
           </Card>
         </TabsContent>
 
-        {sellsStalls && (
+        {sellsStalls && !data.ended && (
           <TabsContent value="stalls" className="mt-4 space-y-3">
             {linkedExhibitionId && (
               <Suspense fallback={<Skeleton className="h-72 w-full rounded-2xl" />}>
