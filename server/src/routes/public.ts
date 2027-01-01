@@ -353,7 +353,7 @@ router.get("/home/spotlight", publicReadRateLimit, async (_req, res) => {
 
   const [organizers, performers] = await Promise.all([
     prisma.organizer.findMany({
-      where: { suspended: false, slug: { not: null }, events: { some: liveEvent } },
+      where: { suspended: false, publicProfileEnabled: true, slug: { not: null }, events: { some: liveEvent } },
       select: {
         id: true,
         name: true,

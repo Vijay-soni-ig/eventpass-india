@@ -111,3 +111,6 @@ jobs:
 
       - name: The live settings script
         run: bash scripts/server-check/live-settings.sh
+
+      - name: The test site updates itself
+        run: bash scripts/server-check/auto-update.sh
