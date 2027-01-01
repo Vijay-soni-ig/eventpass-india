@@ -34,17 +34,17 @@ const ExhibitorDirectory = () => {
       />
       <Header />
       <main>
-        <MarketingHero eyebrow="Exhibitors" title="Exhibitor directory" description="Verified businesses that exhibit at events on ExhibitTix. Find them by name, product or city." />
-        <section className="section-padding">
-          <div className="container mx-auto space-y-8">
-            <form role="search" className="mx-auto flex max-w-2xl flex-col gap-3 sm:flex-row" onSubmit={(e) => e.preventDefault()}>
-              <div className="relative flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input aria-label="Search exhibitors" className="pl-9" placeholder="Name or product" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} maxLength={80} />
-              </div>
-              <Input aria-label="City" className="sm:w-48" placeholder="City" value={city} onChange={(e) => { setCity(e.target.value); setPage(1); }} maxLength={120} />
-            </form>
-
+        <MarketingHero photo="exhibition" title="Exhibitor directory" description="Verified businesses that exhibit at events on ExhibitTix.">
+          <form role="search" className="flex max-w-xl flex-col gap-1.5 rounded-2xl bg-card p-1.5 text-foreground sm:flex-row" onSubmit={(e) => e.preventDefault()}>
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+              <Input aria-label="Search exhibitors" className="h-11 border-0 bg-card pl-9 shadow-none md:h-11" placeholder="Name or product" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} maxLength={80} />
+            </div>
+            <Input aria-label="City" className="h-11 border-0 bg-muted shadow-none sm:w-40 md:h-11" placeholder="City" value={city} onChange={(e) => { setCity(e.target.value); setPage(1); }} maxLength={120} />
+          </form>
+        </MarketingHero>
+        <section className="py-8 md:py-10">
+          <div className="container mx-auto space-y-8 px-4">
             {isLoading ? (
               <LoadingState label="Loading exhibitors..." />
             ) : isError ? (
@@ -58,12 +58,12 @@ const ExhibitorDirectory = () => {
               </div>
             ) : (
               <>
-                <ul className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3" aria-busy={isFetching}>
+                <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4" aria-busy={isFetching}>
                   {businesses.map((b) => (
                     <li key={b.id}>
                       <Link to={`/exhibitor-directory/${b.id}`} className="block h-full">
                         <Card className="card-premium group h-full">
-                          <CardContent className="flex h-full gap-4 p-6">
+                          <CardContent className="flex h-full gap-4 p-4">
                             {b.logoUrl ? (
                               <img src={resolveAssetUrl(b.logoUrl)} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-lg border object-contain" />
                             ) : (

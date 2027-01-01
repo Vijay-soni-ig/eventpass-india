@@ -31,8 +31,8 @@ const ForExhibitors = () => {
       <main>
 
       {/* Hero */}
-      <MarketingHero size="large" eyebrow="For exhibitors and organizers" title="List your exhibition and reach more visitors" description={"Join our first founding organizers and exhibitors: sell tickets, manage bookings, and grow your audience with ExhibitTix."}>
-          <div className="flex flex-wrap justify-center gap-4">
+      <MarketingHero photo="exhibition" size="large" eyebrow="For exhibitors and organizers" title="List your exhibition and reach more visitors" description={"Join our first founding organizers and exhibitors: sell tickets, manage bookings, and grow your audience with ExhibitTix."}>
+          <div className="flex flex-wrap gap-4">
             <Button asChild variant="hero" size="xl" className="gap-2">
               <Link to={listExhibitionHref}>
                 <Building2 className="w-5 h-5" />

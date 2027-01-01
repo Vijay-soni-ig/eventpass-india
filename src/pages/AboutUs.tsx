@@ -56,7 +56,7 @@ const AboutUs = () => {
       <main>
 
       {/* Hero Section */}
-      <MarketingHero size="large" eyebrow="About ExhibitTix" title="Connecting India with amazing exhibitions" description="We're on a mission to make exhibition discovery and booking seamless for visitors while empowering exhibitors to reach their audience." />
+      <MarketingHero photo="exhibition" size="large" eyebrow="About ExhibitTix" title="Connecting India with amazing exhibitions" description="We're on a mission to make exhibition discovery and booking seamless for visitors while empowering exhibitors to reach their audience." />
 
       {/* Stats */}
       <section className="py-8 md:py-10 bg-card border-b">
@@ -191,7 +191,7 @@ const AboutUs = () => {
         <div className="container mx-auto">
           <div className="text-center mb-10 md:mb-12">
             <h2 className="section-title mb-3 text-background">Who we serve</h2>
-            <p className="section-subtitle text-background/60">
+            <p className="section-subtitle text-background/80">
               Built for both sides of every exhibition
             </p>
           </div>
@@ -252,7 +252,7 @@ const AboutUs = () => {
           <div className="flex flex-wrap justify-center gap-4">
             <Button asChild size="lg" className="gap-2 group">
               <Link to="/exhibitions">
-                Browse Exhibitions
+                Browse events
                 <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
               </Link>
             </Button>

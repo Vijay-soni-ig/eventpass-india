@@ -43,6 +43,12 @@ async function getSaveState(exhibitionId: string, userId: string) {
   return { saved: !!existing };
 }
 
+// Every exhibition this user has saved, ids only: a list of events reads its save buttons from one answer.
+router.get("/ids", async (req, res) => {
+  const rows = await prisma.savedExhibition.findMany({ where: { userId: req.user!.id }, orderBy: { createdAt: "desc" }, take: 2000, select: { exhibitionId: true } });
+  res.json({ ids: rows.map((row) => row.exhibitionId) });
+});
+
 router.get("/:exhibitionId", async (req, res) => {
   const exhibition = await prisma.exhibition.findFirst({
     where: { id: req.params.exhibitionId, ...PUBLICLY_VISIBLE_WHERE },

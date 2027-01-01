@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/apiClient";
 import { getOrSaved, mapAnswers, savedCopyOptions } from "@/lib/offlineMap";
 import type { GroupDiscountTier } from "@/lib/groupDiscount";
@@ -142,6 +142,28 @@ export function usePublicEvents(params: PublicEventParams = {}, enabled = true) 
     queryKey: ["public-events", params],
     queryFn: () => api.get<UniversalEventListResponse>(`/api/public/events?${queryString(params)}`),
     enabled,
+    retry: 1,
+  });
+}
+/** The same list, grown page by page with "Show more". Coming back to it keeps every page already opened. */
+export function usePublicEventPages(params: Omit<PublicEventParams, "page">, firstPage = 1) {
+  return useInfiniteQuery({
+    queryKey: ["public-event-pages", params, firstPage],
+    queryFn: ({ pageParam }) => api.get<UniversalEventListResponse>(`/api/public/events?${queryString({ ...params, page: pageParam })}`),
+    initialPageParam: firstPage,
+    getNextPageParam: (last) => (last.page * last.pageSize < last.total ? last.page + 1 : undefined),
+    staleTime: 60_000,
+    retry: 1,
+  });
+}
+
+/** Top-level categories with something coming up, most events first, in one city or everywhere. */
+export function useEventCategoryCounts(city: string) {
+  return useQuery({
+    queryKey: ["public-event-category-counts", city.toLowerCase()],
+    queryFn: () => api.get<{ categories: Array<{ id: string; name: string; count: number }> }>(`/api/public/event-category-counts${city ? `?city=${encodeURIComponent(city)}` : ""}`).then((r) => r.categories),
+    placeholderData: (previous) => previous,
+    staleTime: 5 * 60 * 1000,
     retry: 1,
   });
 }

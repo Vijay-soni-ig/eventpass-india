@@ -17,10 +17,16 @@ import { expoDates, expoFilterOptions, exposByMonth, filterExpos } from "@/lib/e
 
 const ALL = "all";
 
+const dayPart = (day: string, options: Intl.DateTimeFormatOptions) => new Date(`${day.slice(0, 10)}T00:00:00Z`).toLocaleDateString("en-IN", { ...options, timeZone: "UTC" });
+
 function ExpoRow({ entry }: { entry: ExpoCalendarEntry }) {
   return (
     <li>
-      <Link to={entry.path} className="group flex min-h-16 items-center gap-4 rounded-xl border border-border bg-card p-4 transition-colors hover:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <Link to={entry.path} className="group flex min-h-16 items-center gap-4 rounded-2xl border border-border bg-card p-3 pr-4 transition-[border-color,box-shadow] duration-base ease-standard hover:border-primary hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <span aria-hidden="true" className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-2xl bg-brand-navy text-on-brand">
+          <span className="text-xs font-semibold uppercase leading-none">{dayPart(entry.startDate, { month: "short" })}</span>
+          <span className="mt-1 font-display text-xl font-semibold leading-none">{dayPart(entry.startDate, { day: "numeric" })}</span>
+        </span>
         <div className="min-w-0 flex-1 md:grid md:grid-cols-[11rem_1fr] md:items-center md:gap-6">
           <p className="text-sm font-medium text-primary">{expoDates(entry.startDate, entry.endDate)}</p>
           <div className="min-w-0">
@@ -58,9 +64,9 @@ export default function ExpoCalendar() {
       />
       <Header />
       <main>
-        <MarketingHero title="Expo calendar" description="Upcoming exhibitions and trade shows, month by month." />
+        <MarketingHero photo="exhibition" title="Expo calendar" description="Upcoming exhibitions and trade shows, month by month." />
         <section className="py-8 md:py-12">
-          <div className="container mx-auto max-w-4xl space-y-8 px-4">
+          <div className="container mx-auto max-w-5xl space-y-8 px-4">
             {isLoading ? (
               <div className="space-y-3" aria-busy="true" aria-label="Loading expos">{Array.from({ length: 5 }, (_, i) => <Skeleton key={i} className="h-20 rounded-xl" />)}</div>
             ) : isError ? (

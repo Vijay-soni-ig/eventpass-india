@@ -1,14 +1,17 @@
+import type { ReactNode } from "react";
 import { QUICK_FILTER_ROW, quickFilterChip } from "@/lib/quickFilterChip";
 import { activePreset, toggleDatePreset, type DatePreset } from "@/lib/eventDateFilters";
 
 // The date choices people reach for most, plus "Free" and "Rated 4+". The full set and a custom range stay in the date menu.
-const QUICK_DATES: Array<{ key: DatePreset; label: string }> = [
+export const QUICK_DATES: Array<{ key: DatePreset; label: string }> = [
   { key: "today", label: "Today" },
   { key: "weekend", label: "This weekend" },
   { key: "week", label: "Next 7 days" },
 ];
 
 interface QuickFiltersProps {
+  /** Sits after the date chips: the button for any other dates. */
+  children?: ReactNode;
   dateFrom: string;
   dateTo: string;
   free: boolean;
@@ -20,7 +23,7 @@ interface QuickFiltersProps {
 }
 
 /** One row of one-tap filters under the search: a date choice, "Free" or "Rated 4+". Each shows as pressed and toggles off on a second tap. */
-export function QuickFilters({ dateFrom, dateTo, free, rated, onDates, onFree, onRated }: QuickFiltersProps) {
+export function QuickFilters({ dateFrom, dateTo, free, rated, onDates, onFree, onRated, children }: QuickFiltersProps) {
   const current = activePreset(dateFrom, dateTo);
   const chip = quickFilterChip;
   return (
@@ -36,6 +39,7 @@ export function QuickFilters({ dateFrom, dateTo, free, rated, onDates, onFree, o
           {label}
         </button>
       ))}
+      {children}
       <button type="button" aria-pressed={free} className={chip(free)} onClick={() => onFree(!free)}>
         Free
       </button>

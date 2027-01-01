@@ -44,8 +44,8 @@ const inCity = (city: string | null): Prisma.EventWhereInput => (city ? { city: 
 export interface HomeCategory { id: string; name: string; slug: string; count: number }
 
 /** Categories that have something on, most events first. */
-async function categories(today: Date): Promise<HomeCategory[]> {
-  const groups = await prisma.event.groupBy({ by: ["categoryId"], where: { ...openEventWhere(today), categoryId: { not: null } }, _count: { _all: true } });
+async function categories(today: Date, city: string | null = null, limit = 6): Promise<HomeCategory[]> {
+  const groups = await prisma.event.groupBy({ by: ["categoryId"], where: { AND: [openEventWhere(today), inCity(city), { categoryId: { not: null } }] }, _count: { _all: true } });
   if (groups.length === 0) return [];
   const rows = await prisma.eventCategory.findMany({
     where: { id: { in: groups.map((g) => g.categoryId!) }, active: true, parentCategoryId: null },
@@ -55,9 +55,12 @@ async function categories(today: Date): Promise<HomeCategory[]> {
   return rows
     .map((row) => ({ ...row, count: counts.get(row.id) ?? 0 }))
     .sort((a, b) => b.count - a.count || a.sortOrder - b.sortOrder || a.name.localeCompare(b.name))
-    .slice(0, 6)
+    .slice(0, limit)
     .map(({ sortOrder: _order, ...row }) => row);
 }
+
+/** The same list for the events page: one city or all of India, and not cut short. */
+export const categoriesWithEvents = (city: string | null, now: Date = new Date()) => categories(indiaToday(now), city, 50);
 
 export interface HomeDay { date: string; count: number }
 

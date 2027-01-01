@@ -11,35 +11,34 @@ interface SaveState {
   saved: boolean;
 }
 
-export function useSaveState(exhibitionId: string | undefined, enabled: boolean) {
+const savedIdsKey = (userId: string | undefined) => ["saved-exhibition-ids", userId];
+
+/** Whether the visitor saved this event. Every save button on a page reads the same one answer. */
+export function useSaveState(exhibitionId: string | undefined, userId: string | undefined) {
   return useQuery({
-    queryKey: ["saved-exhibition-state", exhibitionId],
-    queryFn: () => api.get<SaveState>(`/api/saved-exhibitions/${exhibitionId}`),
-    enabled: enabled && !!exhibitionId,
+    queryKey: savedIdsKey(userId),
+    queryFn: () => api.get<{ ids: string[] }>("/api/saved-exhibitions/ids").then((r) => r.ids),
+    select: (ids): SaveState => ({ saved: !!exhibitionId && ids.includes(exhibitionId) }),
+    enabled: !!userId && !!exhibitionId,
+    staleTime: 60_000,
     ...PUBLIC_QUERY_OPTIONS,
   });
 }
 
-export function useSaveExhibition(exhibitionId: string | undefined) {
+export function useSaveExhibition(exhibitionId: string | undefined, userId: string | undefined) {
   const queryClient = useQueryClient();
-  const key = ["saved-exhibition-state", exhibitionId];
-
-  const save = useMutation({
-    mutationFn: () => api.post<SaveState>(`/api/saved-exhibitions/${exhibitionId}`),
-    onSuccess: (data) => {
-      queryClient.setQueryData(key, data);
-      queryClient.invalidateQueries({ queryKey: ["saved-exhibitions-list"] });
-    },
-  });
-
-  const unsave = useMutation({
-    mutationFn: () => api.delete<SaveState>(`/api/saved-exhibitions/${exhibitionId}`),
-    onSuccess: (data) => {
-      queryClient.setQueryData(key, data);
-      queryClient.invalidateQueries({ queryKey: ["saved-exhibitions-list"] });
-    },
-  });
-
+  const key = savedIdsKey(userId);
+  const settle = ({ saved }: SaveState) => {
+    queryClient.setQueryData<string[]>(key, (ids) => {
+      const others = (ids ?? []).filter((id) => id !== exhibitionId);
+      return saved && exhibitionId ? [exhibitionId, ...others] : others;
+    });
+    // Also covers a tap before the first answer had arrived.
+    queryClient.invalidateQueries({ queryKey: key });
+    queryClient.invalidateQueries({ queryKey: ["saved-exhibitions-list"] });
+  };
+  const save = useMutation({ mutationFn: () => api.post<SaveState>(`/api/saved-exhibitions/${exhibitionId}`), onSuccess: settle });
+  const unsave = useMutation({ mutationFn: () => api.delete<SaveState>(`/api/saved-exhibitions/${exhibitionId}`), onSuccess: settle });
   return { save, unsave };
 }
 

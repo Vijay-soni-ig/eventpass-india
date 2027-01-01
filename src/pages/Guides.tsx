@@ -23,6 +23,7 @@ const Guides = () => {
       <Header />
       <main>
         <MarketingHero
+          photo="conference"
           eyebrow="For organizers"
           title="Guides for event organizers"
           description="Practical how-to guides for planning, selling and running exhibitions, trade shows and ticketed events."

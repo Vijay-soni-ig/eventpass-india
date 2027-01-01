@@ -27,8 +27,8 @@ interface SaveButtonProps {
 export function SaveButton({ exhibitionId, returnTo, quiet = false, iconOnly = false, outline = false, className = "" }: SaveButtonProps) {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { data: state } = useSaveState(exhibitionId, !!user);
-  const { save, unsave } = useSaveExhibition(exhibitionId);
+  const { data: state } = useSaveState(exhibitionId, user?.id);
+  const { save, unsave } = useSaveExhibition(exhibitionId, user?.id);
 
   const pending = save.isPending || unsave.isPending;
   const saved = !!user && !!state?.saved;

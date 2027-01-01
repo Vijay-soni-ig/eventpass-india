@@ -72,9 +72,7 @@ test.describe("ExhibitTix design system visual contract", () => {
       await page.goto(path);
       await expect(page.locator("html")).toHaveClass(/dark/);
 
-      const hero = page.locator(".gradient-hero").first();
-      await expect(hero).toBeVisible();
-      const heading = hero.locator("h1, h2").first();
+      const heading = page.getByRole("heading", { level: 1 });
       await expect(heading).toBeVisible();
       // --on-brand is white in both themes; primary-foreground and card turn navy in dark mode,
       // which made this text disappear into the navy hero (UX review P1 #1).
@@ -103,7 +101,7 @@ test.describe("ExhibitTix design system visual contract", () => {
       await page.goto(path);
       await expect(page.locator("html")).toHaveClass(/dark/);
 
-      const heading = page.getByRole("heading", { level: 1, name: "Find events worth attending" });
+      const heading = page.getByRole("heading", { level: 1, name: "What's on in India" });
       await expect(heading).toBeVisible();
       const [text, background] = await heading.evaluate((element) => {
         const body = getComputedStyle(document.body).backgroundColor;

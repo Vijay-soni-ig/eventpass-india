@@ -1,6 +1,6 @@
 import { Fragment, useEffect } from "react";
 import { Link, useParams } from "react-router-dom";
-import { Calendar, ChevronDown, MapPin, Sparkles } from "lucide-react";
+import { Calendar, MapPin } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -10,12 +10,17 @@ import Header from "@/components/layout/Header";
 import Footer from "@/components/layout/Footer";
 import SeoHead from "@/components/SeoHead";
 import StructuredData from "@/components/StructuredData";
+import { PageBand } from "@/components/layout/PageBand";
+import { CategoryTiles } from "@/components/events/CategoryTiles";
+import { EVENT_GRID } from "@/components/events/EventTile";
 import { EventListCard } from "@/components/events/EventListCard";
 import { usePublicLanding, usePublicLandingLinks, type LandingFacet } from "@/hooks/usePublicLanding";
 import { eventCountLabel } from "@/lib/eventLabels";
+import { bandPhoto } from "@/lib/bandPhoto";
+import { findCatalogCity } from "@/lib/cityMatch";
+import { usePublicCities } from "@/hooks/usePublicCities";
 import { landingPath } from "@/lib/landingPaths";
 import { useCity } from "@/hooks/useCityContext";
-import { cn } from "@/lib/utils";
 import { FaqList } from "@/components/ui/faq-list";
 
 const SITE_URL = "https://exhibittix.com";
@@ -29,7 +34,7 @@ function FacetLinks({ title, items, hrefFor, icon: Icon }: { title: string; item
       <ul className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
         {items.map((item) => (
           <li key={item.slug}>
-            <Link to={hrefFor(item)} className="flex min-h-14 items-center gap-3 rounded-xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <Link to={hrefFor(item)} className="flex min-h-14 items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 transition-colors hover:border-primary hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
               {Icon && <Icon className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />}
               <span className="min-w-0">
                 <span className="block truncate text-sm font-medium">{item.name}</span>
@@ -55,6 +60,7 @@ export default function EventLanding() {
   const linkedCities = usePublicLandingLinks().data?.cities ?? [];
   const canonicalPath = landingPath(citySlug ?? null, categorySlug ?? null);
   const { city: selectedCity, setCity } = useCity();
+  const catalogCity = findCatalogCity(usePublicCities().data ?? [], page?.city?.name);
   const pageCityName = page?.city?.name ?? null;
   // The header's city control follows the page you are on.
   useEffect(() => {
@@ -136,8 +142,8 @@ export default function EventLanding() {
       <StructuredData id="landing-breadcrumb" data={structuredCrumbs} />
       <StructuredData id="landing-list" data={structuredList} />
       <Header />
-      <main className="container mx-auto px-4 py-8 md:py-10">
-        <Breadcrumb className="mb-4">
+      <main className="container mx-auto px-4 pb-10 pt-2 sm:pt-3">
+        <Breadcrumb className="mb-1 sm:mb-2">
           <BreadcrumbList>
             {crumbs.map((crumb) => (
               <Fragment key={crumb.to}>
@@ -149,62 +155,30 @@ export default function EventLanding() {
           </BreadcrumbList>
         </Breadcrumb>
 
-        <header className="gradient-hero relative overflow-hidden rounded-2xl px-6 py-8 text-on-brand md:px-10 md:py-12">
-          <div className="max-w-3xl">
-            <p className="inline-flex items-center gap-1.5 rounded-full bg-on-brand/15 px-3 py-1 text-sm font-medium">
-              <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
-              {page.city?.name ?? page.category?.name ?? "India"}
-              <span aria-hidden="true">·</span>
-              {eventCountLabel(page.total, null)} coming up
-            </p>
-            <h1 className="mt-4 font-display text-3xl font-semibold md:text-5xl">{copy.heading}</h1>
-            {page.nextEvent && (
-              <p className="mt-3 flex items-center gap-2 text-on-brand/90">
-                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
-                <span>Next up: <span className="font-medium">{page.nextEvent.title}</span>{page.nextEvent.startDate ? <> on {new Date(page.nextEvent.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</> : null}</span>
-              </p>
-            )}
-            <p className="mt-3 text-on-brand/85">{copy.intro[0]}</p>
-            <div className="mt-6 flex flex-wrap gap-3">
-              <Button asChild variant="secondary"><Link to={`/events?${allParams.toString()}`}>{page.total === 1 ? "See the event" : `Filter all ${page.total} events`}</Link></Button>
-              <Button asChild variant="secondary"><Link to={`/events?${new URLSearchParams([...allParams, ["price", "free"]]).toString()}`}>Free events only</Link></Button>
-            </div>
+        <PageBand
+          title={copy.heading}
+          photo={bandPhoto(catalogCity, page.category?.name)}
+          description={
+            <>
+              <p>{eventCountLabel(page.total, null)} coming up</p>
+              {page.nextEvent && <p className="mt-1">Next up: <span className="font-medium">{page.nextEvent.title}</span>{page.nextEvent.startDate ? <> on {new Date(page.nextEvent.startDate).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" })}</> : null}</p>}
+            </>
+          }
+        >
+          <div className="flex flex-wrap gap-3">
+            <Button asChild className="bg-card text-foreground hover:bg-card/90"><Link to={`/events?${allParams.toString()}`}>{page.total === 1 ? "See the event" : `Filter all ${page.total} events`}</Link></Button>
+            <Button asChild variant="ghost" className="border border-on-brand/50 text-on-brand hover:bg-on-brand/10 hover:text-on-brand"><Link to={`/events?${new URLSearchParams([...allParams, ["price", "free"]]).toString()}`}>Free events only</Link></Button>
           </div>
-        </header>
+        </PageBand>
 
-        {page.categories.length > 0 && (
-          <nav aria-label="Event categories" className="-mx-4 mt-6 overflow-x-auto px-4 pb-1">
-            <ul className="flex w-max gap-2">
-              <li>
-                <Link
-                  to={landingPath(page.city?.slug ?? null, null)}
-                  aria-current={page.kind === "city" ? "page" : undefined}
-                  className={cn("inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors", page.kind === "city" ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted")}
-                >
-                  All events
-                </Link>
-              </li>
-              {page.categories.map((item) => {
-                const active = page.category?.slug === item.slug;
-                return (
-                  <li key={item.slug}>
-                    <Link
-                      to={landingPath(page.city?.slug ?? null, item.slug)}
-                      aria-current={active ? "page" : undefined}
-                      className={cn("inline-flex min-h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors", active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card hover:bg-muted")}
-                    >
-                      {item.name} <span className={cn("ml-1.5", active ? "text-primary-foreground/80" : "text-muted-foreground")}>{item.count}</span>
-                    </Link>
-                  </li>
-                );
-              })}
-            </ul>
-          </nav>
-        )}
+        <CategoryTiles
+          className="mt-4 sm:mt-5"
+          tiles={page.categories.slice(0, 8).map((item) => ({ key: item.slug, name: item.name, count: item.count, to: landingPath(page.city?.slug ?? null, item.slug), selected: page.category?.slug === item.slug }))}
+        />
 
         <section aria-labelledby="landing-events-heading" className="mt-8">
           <h2 id="landing-events-heading" className="mb-4 font-display text-xl font-semibold md:text-2xl">Upcoming events</h2>
-          <ul className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          <ul className={EVENT_GRID}>
             {page.topEvents.map((event) => <EventListCard key={event.id} event={event} ended={false} />)}
           </ul>
           {page.total > page.topEvents.length && (
@@ -221,11 +195,11 @@ export default function EventLanding() {
             <h2 id="landing-faq-heading" className="font-display text-xl font-semibold md:text-2xl">Questions</h2>
             <FaqList className="mt-4" items={copy.faqs} />
           </div>
-          {copy.intro.length > 1 && (
-            <aside className="rounded-xl border border-border bg-muted/40 p-5">
+          {copy.intro.length > 0 && (
+            <aside className="rounded-2xl bg-sun-soft p-5 text-sun-foreground">
               <h2 className="font-display text-lg font-semibold">About {page.city?.name ?? page.category?.name}</h2>
-              <div className="mt-2 space-y-3 text-sm text-muted-foreground">
-                {copy.intro.slice(1).map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
+              <div className="mt-2 space-y-3 text-sm">
+                {copy.intro.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
               </div>
             </aside>
           )}

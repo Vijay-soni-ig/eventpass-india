@@ -23,6 +23,7 @@ import { releaseExpiredReservations } from "../lib/stallReservationExpiry";
 import { getExchangeRates } from "../lib/exchangeRates";
 import { groupSeatState, publicSeatMap, publicSeatState } from "../lib/publicSeatMap";
 import { openGroupId } from "../lib/seatGroups";
+import { indiaToday, openEventWhere } from "../lib/homeSections";
 import { eventHasEnded, PUBLIC_EVENT_STATUSES, startOfUtcDay } from "../lib/eventLifecycle";
 import { checkoutPaymentOptions } from "../lib/directPayments";
 import { canTakePaidOrders } from "../lib/paymentAccounts";
@@ -705,15 +706,16 @@ router.get("/organizers/:slug/events", eventPageRateLimit, async (req, res) => {
 
   const type = req.query.type === "past" ? "past" : "upcoming";
   const page = Math.max(1, Number(req.query.page) || 1);
-  const now = new Date();
-
   // 001E Progressive Read Cutover: universal public event listing now reads
   // from Event, not Exhibition. Exhibition-specific detail remains on the
   // Exhibition relation and is deliberately not migrated here yet.
-  const where =
+  // The same rule as the events list: an event counts as coming up until its last day in India is over, also without an
+  // end date, and one that is over is "past" whether or not the organizer marked it completed.
+  const today = indiaToday();
+  const where: Prisma.EventWhereInput =
     type === "past"
-      ? { organizerId: organizer.id, visibility: "public" as const, status: "COMPLETED" as const, archivedAt: null }
-      : { organizerId: organizer.id, visibility: "public" as const, status: "PUBLISHED" as const, archivedAt: null, endDate: { gte: now } };
+      ? { organizerId: organizer.id, visibility: "public", archivedAt: null, OR: [{ status: "COMPLETED" }, { status: "PUBLISHED", endDate: { lt: today } }, { status: "PUBLISHED", endDate: null, startDate: { lt: today } }] }
+      : { AND: [{ organizerId: organizer.id }, openEventWhere(today)] };
 
   const [events, total] = await Promise.all([
     prisma.event.findMany({
@@ -736,8 +738,9 @@ router.get("/organizers/:slug/events", eventPageRateLimit, async (req, res) => {
         coverImageUrl: true,
         organizer: { select: { id: true, name: true, slug: true, logoUrl: true } },
         exhibition: { select: { id: true } },
+        moduleEnablements: { where: { moduleType: "TICKETING", enabled: true }, select: { id: true } },
       },
-      orderBy: { startDate: type === "past" ? "desc" : "asc" },
+      orderBy: [{ startDate: type === "past" ? "desc" : "asc" }, { id: "asc" }],
       skip: (page - 1) * EVENTS_PAGE_SIZE,
       take: EVENTS_PAGE_SIZE,
     }),
@@ -747,7 +750,10 @@ router.get("/organizers/:slug/events", eventPageRateLimit, async (req, res) => {
   // Preserve the existing response key during the progressive migration so
   // current clients do not break. Each item is now Event-shaped with the
   // legacy `name` alias. New consumers should use the canonical `events` key.
-  const publicEvents = events.map((event) => ({ ...event, name: event.title }));
+  const summaries = type === "past"
+    ? null
+    : await getPublicTicketSummaries(events.filter((event) => event.moduleEnablements.length > 0).map((event) => ({ id: event.id, exhibitionId: event.exhibition?.id ?? null })));
+  const publicEvents = events.map(({ moduleEnablements: _ticketing, ...event }) => ({ ...event, name: event.title, ticketSummary: summaries?.get(event.id) ?? null }));
   res.json({ exhibitions: publicEvents, events: publicEvents, total, page, pageSize: EVENTS_PAGE_SIZE });
 });
 
@@ -1497,13 +1503,14 @@ router.get("/events", eventListRateLimit, async (req, res) => {
     const rest = await prisma.event.findMany({
       where: restWhere,
       select: listSelect,
+      // Always ends on the id: without it, events on the same day can come back in another order for page 2, so some show twice and others never.
       orderBy: sort === "newest"
-        ? { createdAt: "desc" }
+        ? [{ createdAt: "desc" }, { id: "asc" }]
         : sort === "title"
-          ? { title: "asc" }
+          ? [{ title: "asc" }, { id: "asc" }]
           : when === "past"
-            ? { startDate: "desc" }
-            : { startDate: "asc" },
+            ? [{ startDate: "desc" }, { id: "asc" }]
+            : [{ startDate: "asc" }, { startTime: { sort: "asc", nulls: "last" } }, { id: "asc" }],
       skip: Math.max(0, offset - skipFeatured),
       take: page === 1 ? Math.max(0, limit - skipFeatured) : limit,
     });

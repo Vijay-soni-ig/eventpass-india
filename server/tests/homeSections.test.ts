@@ -117,3 +117,34 @@ test("home: the date filter also finds events saved without an end date", async 
   const list = await (await fetch(`${baseUrl}/api/public/events?city=${city}&dateFrom=${day}&dateTo=${day}`)).json() as { events: Array<{ title: string }> };
   assert.deepEqual(list.events.map((e) => e.title), ["Seven"]);
 });
+
+test("events list: category tiles count one city's coming events", async () => {
+  const body = (await (await fetch(`${baseUrl}/api/public/event-category-counts?city=${city.toUpperCase()}`)).json()) as { categories: Array<{ id: string; name: string; count: number }> };
+  assert.deepEqual(body.categories.map((c) => [c.name, c.count]), [[category, 7]]);
+  const list = (await (await fetch(`${baseUrl}/api/public/events?city=${city}&categoryId=${body.categories[0].id}`)).json()) as { total: number };
+  assert.equal(list.total, 7);
+  const elsewhere = (await (await fetch(`${baseUrl}/api/public/event-category-counts?city=Nowhere${ts}`)).json()) as { categories: unknown[] };
+  assert.deepEqual(elsewhere.categories, []);
+});
+
+test("organizer page: an event stays under Upcoming through its last day in India, with its price, and moves to Past by itself", async () => {
+  await prisma.organizer.update({ where: { slug: `home-org-${ts}` }, data: { publicProfileEnabled: true } });
+  const list = async (type: string) => ((await (await fetch(`${baseUrl}/api/public/organizers/home-org-${ts}/events?type=${type}`)).json()) as { events: Array<{ id: string; title: string; ticketSummary: { minPrice: number } | null }> }).events;
+  const one = (await list("upcoming")).find((e) => e.title === "One");
+  assert.equal(one?.ticketSummary?.minPrice, 199);
+  const today = indiaToday();
+  await prisma.event.update({ where: { id: one!.id }, data: { startDate: today, endDate: today } });
+  assert.ok((await list("upcoming")).some((e) => e.title === "One"), "on today");
+  assert.equal((await list("past")).filter((e) => e.title.startsWith("Past")).length, 3, "over, though nobody marked them completed");
+});
+
+test("events list: same-day events come earliest start first and never repeat across pages", async () => {
+  const day = new Date(indiaToday().getTime() + 40 * 86_400_000);
+  const organizer = await prisma.organizer.findUniqueOrThrow({ where: { slug: `home-org-${ts}` }, select: { id: true } });
+  const city = `Paging${ts}`;
+  await prisma.event.createMany({ data: ["18:00", "09:30", null, "12:00", "12:00"].map((startTime, i) => ({ organizerId: organizer.id, ownerId: fixtures.people[0].id, title: `Paged ${i} ${ts}`, eventType: "OTHER" as const, status: "PUBLISHED" as const, visibility: "public" as const, city, startDate: day, endDate: day, startTime })) });
+  const seen: Array<{ id: string; startTime: string | null }> = [];
+  for (const page of [1, 2, 3]) seen.push(...((await (await fetch(`${baseUrl}/api/public/events?city=${city}&limit=2&page=${page}`)).json()) as { events: typeof seen }).events);
+  assert.equal(new Set(seen.map((e) => e.id)).size, 5);
+  assert.deepEqual(seen.map((e) => e.startTime), ["09:30", "12:00", "12:00", "18:00", null]);
+});

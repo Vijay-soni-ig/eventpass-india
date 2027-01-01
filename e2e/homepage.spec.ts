@@ -170,6 +170,6 @@ test.describe("Homepage positioning", () => {
     await expect(link).toHaveAttribute("href", "/events");
     await link.click();
     await expect(page).toHaveURL(new RegExp("/events$"));
-    await expect(page.getByRole("heading", { name: "Find events worth attending" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "What's on in India" })).toBeVisible();
   });
 });
