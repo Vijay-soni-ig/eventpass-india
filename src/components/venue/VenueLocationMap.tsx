@@ -35,7 +35,7 @@ export function VenueLocationMap({ latitude, longitude, label, onPick, zoom = 15
         const instance = L.map(host.current, { scrollWheelZoom: false, attributionControl: true }).setView([latitude, longitude], zoom);
         L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
           maxZoom: 19,
-          // The site sends no referrer by default, and OpenStreetMap answers such requests with an "Access blocked" picture.
+          // OpenStreetMap answers requests without a referrer with an "Access blocked" picture.
           referrerPolicy: "strict-origin-when-cross-origin",
           attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> contributors',
         }).addTo(instance);
