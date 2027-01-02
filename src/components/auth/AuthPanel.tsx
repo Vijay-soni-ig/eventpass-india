@@ -38,8 +38,7 @@ export interface AuthPanelProps {
 /** The sign-in and sign-up forms (with Google), shared by the /auth page and the login popup. */
 export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', onAuthenticated }: AuthPanelProps) {
   const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [isLoading, setIsLoading] = useState(false);
+    const [isLoading, setIsLoading] = useState(false);
   const { signIn, signUp, signInWithGoogle, completeTwoFactor } = useAuth();
   // Set after the password step when the account has an authenticator app; null otherwise.
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
@@ -57,7 +56,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
 
   const signupForm = useForm<SignupForm>({
     resolver: zodResolver(signupSchema),
-    defaultValues: { fullName: '', email: '', password: '', confirmPassword: '', userType: initialUserType, companyName: '', phone: '', acceptedTerms: false },
+    defaultValues: { fullName: '', email: '', password: '', userType: initialUserType, companyName: '', phone: '', acceptedTerms: false },
   });
   const signupUserType = signupForm.watch('userType');
   const acceptedTerms = signupForm.watch('acceptedTerms');
@@ -345,7 +344,7 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
               <TabsContent value="signup">
                 <form onSubmit={signupForm.handleSubmit(handleSignup, showMissingTerms)} className="space-y-4">
                   <div className="space-y-3">
-                    <Label id="signup-role">I am a</Label>
+                    <Label id="signup-role">I want to</Label>
                     <RadioGroup
                       aria-labelledby="signup-role"
                       value={signupUserType}
@@ -354,15 +353,15 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                     >
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="visitor" id="visitor" />
-                        <Label htmlFor="visitor" className="cursor-pointer">Visitor</Label>
+                        <Label htmlFor="visitor" className="cursor-pointer">Buy tickets</Label>
                       </div>
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="exhibitor" id="exhibitor" />
-                        <Label htmlFor="exhibitor" className="cursor-pointer">Exhibitor</Label>
+                        <Label htmlFor="exhibitor" className="cursor-pointer">Book a stall</Label>
                       </div>
                       <div className="flex items-center space-x-2">
                         <RadioGroupItem value="organizer" id="organizer" />
-                        <Label htmlFor="organizer" className="cursor-pointer">Organizer</Label>
+                        <Label htmlFor="organizer" className="cursor-pointer">Run events</Label>
                       </div>
                     </RadioGroup>
                   </div>
@@ -451,33 +450,6 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                     <p className="text-xs text-muted-foreground">At least 12 characters, with a capital letter, a small letter, a number and a symbol.</p>
                     {signupForm.formState.errors.password && (
                       <p id="signup-password-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.password.message}</p>
-                    )}
-                  </div>
-
-                  <div className="space-y-2">
-                    <Label htmlFor="signup-confirm-password">Confirm password</Label>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                      <Input
-                        id="signup-confirm-password"
-                        aria-invalid={!!signupForm.formState.errors.confirmPassword}
-                        aria-describedby={signupForm.formState.errors.confirmPassword ? 'signup-confirm-password-error' : undefined}
-                        type={showConfirmPassword ? 'text' : 'password'}
-                        className="pl-10 pr-10"
-                        {...signupForm.register('confirmPassword')}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                        aria-label={showConfirmPassword ? 'Hide password' : 'Show password'}
-                        aria-pressed={showConfirmPassword}
-                        className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-muted-foreground hover:text-foreground"
-                      >
-                        {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {signupForm.formState.errors.confirmPassword && (
-                      <p id="signup-confirm-password-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.confirmPassword.message}</p>
                     )}
                   </div>
 

@@ -114,11 +114,10 @@ test.describe("A hall with exhibitors", () => {
       await page.goto(`/event/${boothHall.EVENT_ID}/exhibit`);
       await page.locator("#exhibitor-cta").getByRole("button", { name: "Apply to exhibit" }).tap();
       await expect(page).toHaveURL(/\/auth\?tab=signup&as=exhibitor/);
-      await expect(page.getByRole("radio", { name: "Exhibitor" })).toBeChecked();
+      await expect(page.getByRole("radio", { name: "Book a stall" })).toBeChecked();
       await page.getByLabel("Full name").fill("Kavita Joshi");
       await page.getByLabel("Email", { exact: true }).fill(`new-exhibitor-${randomUUID()}@example.com`);
       await page.getByLabel("Password", { exact: true }).fill(PASSWORD);
-      await page.getByLabel("Confirm password", { exact: true }).fill(PASSWORD);
       await page.getByLabel("Business name").fill("Joshi Ceramics");
       await page.getByLabel("Phone").fill("9876500011");
       await page.getByRole("checkbox").first().tap();
