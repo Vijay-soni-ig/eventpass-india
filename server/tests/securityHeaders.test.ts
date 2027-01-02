@@ -14,7 +14,8 @@ test("production nginx security policy includes required browser protections", (
   assert.match(nginx, /include \/etc\/nginx\/nginx-security-headers\.conf;/g);
   assert.match(headers, /X-Content-Type-Options\s+"nosniff"/);
   assert.match(headers, /X-Frame-Options\s+"DENY"/);
-  assert.match(headers, /Referrer-Policy\s+"no-referrer"/);
+  // Our address only, never the page or its token. Google's sign-in button refuses "no-referrer".
+  assert.match(headers, /Referrer-Policy\s+"strict-origin"/);
   assert.match(headers, /Permissions-Policy/);
   assert.match(headers, /Cross-Origin-Opener-Policy\s+"same-origin-allow-popups"/);
   assert.match(headers, /Cross-Origin-Resource-Policy\s+"same-origin"/);
