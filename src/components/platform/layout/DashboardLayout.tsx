@@ -47,6 +47,7 @@ const HOME_PATH = "/platform";
 export const platformNavItems: NavItem[] = [
   { label: "Dashboard", icon: LayoutDashboard, path: "/platform" },
 
+  { label: "All users", icon: Users, path: "/platform/users", section: "People" },
   { label: "Organizers", icon: Landmark, path: "/platform/organizers", section: "People" },
   { label: "Exhibitors", icon: Store, path: "/platform/exhibitors", section: "People" },
   { label: "KYC review", icon: ShieldCheck, path: "/platform/exhibitors/kyc-review", section: "People" },
@@ -90,6 +91,10 @@ export const platformNavItems: NavItem[] = [
 
 // One menu item per area; the pages inside it are tabs. Every page keeps its own address.
 export const PLATFORM_TAB_GROUPS: TabGroup[] = [
+  { label: "Users", members: [
+    { label: "All users", path: "/platform/users" },
+    { label: "Visitors", path: "/platform/visitors" },
+  ] },
   { label: "Events", members: [
     { label: "All events", path: "/platform/events" },
     { label: "Exhibition sales", path: "/platform/exhibitions" },
@@ -152,6 +157,7 @@ const mobileNavItems: NavItem[] = [
 
 // Which admin area (server/src/lib/platformRoles.ts) each screen belongs to. The API is what enforces access.
 export const NAV_AREA: Record<string, string> = {
+  "/platform/users": "users",
   "/platform/organizers": "organizers",
   "/platform/exhibitors": "exhibitors",
   "/platform/exhibitors/kyc-review": "exhibitors",

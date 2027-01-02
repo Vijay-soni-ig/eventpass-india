@@ -34,6 +34,7 @@ export function DashboardHeader({ onMenuToggle, workspaceName, profilePath, sett
       ? query.includes("organizer") ? "/platform/organizers"
         : query.includes("exhibitor") ? "/platform/exhibitors"
         : query.includes("visitor") ? "/platform/visitors"
+        : /\busers?\b/.test(query) ? "/platform/users"
         : query.includes("payment") ? "/platform/payments"
         : query.includes("subscription") ? "/platform/subscriptions"
         : query.includes("support") ? "/platform/support"

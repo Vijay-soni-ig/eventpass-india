@@ -155,6 +155,8 @@ const PlatformEventReviews = lazy(() => import("./pages/platform/EventReviews"))
 const PlatformCommentReports = lazy(() => import("./pages/platform/CommentReports"));
 const PlatformKycReviewQueue = lazy(() => import("./pages/platform/KycReviewQueue"));
 const PlatformExhibitorDetail = lazy(() => import("./pages/platform/exhibitors/ExhibitorDetail"));
+const PlatformUsers = lazy(() => import("./pages/platform/users/Users"));
+const PlatformUserDetail = lazy(() => import("./pages/platform/users/UserDetail"));
 const PlatformVisitors = lazy(() => import("./pages/platform/Visitors"));
 const PlatformVisitorDetail = lazy(() => import("./pages/platform/visitors/VisitorDetail"));
 const PlatformPayments = lazy(() => import("./pages/platform/Payments"));
@@ -441,6 +443,8 @@ const App = () => (
                   <Route path="/platform/comment-reports" element={<PlatformCommentReports />} />
                   <Route path="/platform/exhibitors/kyc-review" element={<PlatformKycReviewQueue />} />
                   <Route path="/platform/exhibitors/:id" element={<PlatformExhibitorDetail />} />
+                  <Route path="/platform/users" element={<PlatformUsers />} />
+                  <Route path="/platform/users/:id" element={<PlatformUserDetail />} />
                   <Route path="/platform/visitors" element={<PlatformVisitors />} />
                   <Route path="/platform/visitors/:id" element={<PlatformVisitorDetail />} />
                   <Route path="/platform/payments" element={<PlatformPayments />} />

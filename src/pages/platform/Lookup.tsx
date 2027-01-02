@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { ErrorState } from "@/components/ui/error-state";
 import { LoadingState } from "@/components/ui/loading-state";
 import { api } from "@/lib/apiClient";
+import { useUsersAccess } from "@/hooks/platform/usePlatformUsers";
 import { formatCurrency } from "@/lib/utils";
 import { formatMoney } from "@/lib/money";
 
@@ -31,6 +32,7 @@ function Group({ title, count, children }: { title: string; count: number; child
 
 /** Super Admin: one search box for support. Paste an email, phone, ticket code, order id, payment id or gateway reference. */
 export default function PlatformLookup() {
+  const { canView } = useUsersAccess();
   const [input, setInput] = useState("");
   const [q, setQ] = useState("");
   const { data, isFetching, isError, error } = useQuery({
@@ -67,7 +69,7 @@ export default function PlatformLookup() {
                 <span className="text-muted-foreground break-all">{u.email}{u.phone ? ` · ${u.phone}` : ""}</span>
                 <span className="text-xs rounded-full bg-secondary px-2 py-0.5">{u.platformRole ? "Administrator" : u.userType}</span>
                 {u.suspended && <span className="text-xs text-destructive">Suspended</span>}
-                {u.userType === "visitor" && !u.platformRole && <Link className="sm:ml-auto text-sm hover:underline" to={`/platform/visitors/${u.id}`}>Open</Link>}
+                {canView && <Link className="sm:ml-auto text-sm hover:underline" to={`/platform/users/${u.id}`} aria-label={`Open ${u.fullName ?? u.email}`}>Open</Link>}
               </li>
             ))}
           </Group>

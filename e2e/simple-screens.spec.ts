@@ -14,6 +14,7 @@ test.describe("Lists on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
   for (const { path, list } of [
+    { path: "/platform/users", list: "Users" },
     { path: "/platform/organizers", list: "Organizers" },
     { path: "/platform/exhibitors", list: "Exhibitors" },
     { path: "/platform/visitors", list: "Visitors" },
