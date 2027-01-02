@@ -18,22 +18,22 @@ function appBaseUrl(): string {
 
 /**
  * Issues a reset link for the account with this email, if one exists.
- * Deliberately returns nothing: callers must respond identically whether or
- * not the account exists so the endpoint cannot be used to enumerate users.
+ * Returns whether an email went out. Only the platform admin may be told: public callers must respond
+ * identically whether or not the account exists so the endpoint cannot be used to enumerate users.
  */
-export async function requestPasswordReset(email: string): Promise<void> {
+export async function requestPasswordReset(email: string): Promise<boolean> {
   const user = await prisma.user.findUnique({
     where: { email },
     select: { id: true, suspended: true, guestSince: true },
   });
-  if (!user || user.suspended) return;
+  if (!user || user.suspended) return false;
 
   const latest = await prisma.passwordResetToken.findFirst({
     where: { userId: user.id },
     orderBy: { createdAt: "desc" },
     select: { createdAt: true },
   });
-  if (latest && Date.now() - latest.createdAt.getTime() < PASSWORD_RESET_MIN_INTERVAL_MS) return;
+  if (latest && Date.now() - latest.createdAt.getTime() < PASSWORD_RESET_MIN_INTERVAL_MS) return false;
 
   const token = randomBytes(32).toString("hex");
   await prisma.$transaction([
@@ -75,4 +75,5 @@ export async function requestPasswordReset(email: string): Promise<void> {
   if (process.env.NODE_ENV !== "production" && process.env.NOTIFICATION_EMAIL_PROVIDER === "mock") {
     console.info(`[dev] Password reset link for ${email}: ${actionUrl}`);
   }
+  return result.success;
 }

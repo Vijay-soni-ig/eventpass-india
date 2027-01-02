@@ -1,7 +1,13 @@
 const KNOWN: Record<string, string> = {
-  "auth.login": "Signed in",
-  "auth.logout": "Signed out",
+  "auth.login": "Logged in",
+  "auth.logout": "Logged out",
   "auth.signup": "Created an account",
+  "auth.login_failed": "Wrong password",
+  "auth.google_signup": "Created an account with Google",
+  "auth.google_link": "Logged in with Google for the first time",
+  "auth.email_code_login": "Logged in with an email code",
+  "auth.email_code_signup": "Created an account with an email code",
+  "platform.user_password_link_sent": "Password link emailed",
 };
 
 /** "platform.organizer_suspended" reads as "Organizer suspended". The stored code stays under Details. */

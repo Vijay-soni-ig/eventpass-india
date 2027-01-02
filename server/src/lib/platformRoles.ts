@@ -29,6 +29,7 @@ export const PLATFORM_AREAS: PlatformArea[] = [
   area("overview", "Reports, audit logs and search", ["/reports", "/audit-logs", "/lookup", "/seo-health"], "view", "view", false),
   area("organizers", "Organizers, including KYC, suspension and their subscription", ["/organizers"], "view", "view"),
   area("exhibitors", "Exhibitors and KYC review", ["/exhibitors"], "view", "view"),
+  area("users", "All users: contact details, logins and suspension", ["/users"], "view", "view"),
   area("visitors", "Visitors", ["/visitors"], "view", "view"),
   area("events", "Events, exhibitions, reviews, reported comments and venues", ["/events", "/exhibitions", "/event-reviews", "/comment-reports", "/venues"], "view", "view"),
   area("catalogue", "Categories, languages, formats, cities and the expo calendar", ["/event-categories", "/event-languages", "/event-formats", "/cities", "/expo-calendar"], "view", "view"),
