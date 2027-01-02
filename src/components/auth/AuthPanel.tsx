@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useAuth, type AppUser } from '@/hooks/useAuth';
 import { ApiError } from '@/lib/apiClient';
 import { GoogleSignInButton } from './GoogleSignInButton';
+import { inApp } from '@/lib/nativeApp';
 import { useGoogleClientId } from '@/hooks/useGoogleClientId';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -44,6 +45,10 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
   const [challengeToken, setChallengeToken] = useState<string | null>(null);
   const [secondCode, setSecondCode] = useState('');
   const { data: googleClientId } = useGoogleClientId();
+  // Off in the app (Google refuses it there) and when Google's script is blocked: then no button and no "or" line.
+  const [googleBlocked, setGoogleBlocked] = useState(false);
+  const googleUnavailable = () => setGoogleBlocked(true);
+  const googleOn = Boolean(googleClientId) && !inApp && !googleBlocked;
 
   const loginForm = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
@@ -168,6 +173,11 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
     }
   };
 
+  // The terms box can be well above the "Create account" button, so bring the person to it when it is all that's missing.
+  const showMissingTerms = (errors: FieldErrors<SignupForm>) => {
+    if (Object.keys(errors).join() === 'acceptedTerms') document.getElementById('signup-terms')?.focus();
+  };
+
   if (challengeToken) {
     return (
       <form onSubmit={handleSecondStep} className="space-y-4" aria-label="Second step">
@@ -190,6 +200,75 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
     );
   }
 
+  // What Google can't give us. With Google on, these sit above its button, so they are asked before it is used.
+  const signupEssentials = (
+    <>
+      {signupUserType === 'exhibitor' && (
+        <>
+          <div className="space-y-2">
+            <Label htmlFor="signup-company">Business name</Label>
+            <div className="relative">
+              <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="signup-company"
+                aria-invalid={!!signupForm.formState.errors.companyName}
+                aria-describedby={signupForm.formState.errors.companyName ? 'signup-company-error' : undefined}
+                type="text"
+                autoComplete="organization"
+                placeholder="ABC Enterprises Pvt. Ltd."
+                className="pl-10"
+                {...signupForm.register('companyName')}
+              />
+            </div>
+            {signupForm.formState.errors.companyName && (
+              <p id="signup-company-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.companyName.message}</p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="signup-phone">Phone</Label>
+            <div className="relative">
+              <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                id="signup-phone"
+                aria-invalid={!!signupForm.formState.errors.phone}
+                aria-describedby={signupForm.formState.errors.phone ? 'signup-phone-error' : undefined}
+                type="tel"
+                autoComplete="tel"
+                placeholder="+91 98765 43210"
+                className="pl-10"
+                {...signupForm.register('phone')}
+              />
+            </div>
+            {signupForm.formState.errors.phone && (
+              <p id="signup-phone-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.phone.message}</p>
+            )}
+          </div>
+        </>
+      )}
+
+      <div className="space-y-2">
+        <div className="flex items-start gap-3">
+          <Checkbox
+            id="signup-terms"
+            aria-invalid={!!signupForm.formState.errors.acceptedTerms}
+            aria-describedby={signupForm.formState.errors.acceptedTerms ? 'signup-terms-error' : undefined}
+            checked={acceptedTerms}
+            onCheckedChange={(checked) => signupForm.setValue('acceptedTerms', checked === true, { shouldValidate: true })}
+            className="mt-0.5"
+          />
+          <Label htmlFor="signup-terms" className="text-sm font-normal leading-snug text-muted-foreground cursor-pointer">
+            I agree to the{' '}
+            <Link to="/terms" className="text-primary hover:underline">Terms of Service</Link> and{' '}
+            <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
+          </Label>
+        </div>
+        {signupForm.formState.errors.acceptedTerms && (
+          <p id="signup-terms-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.acceptedTerms.message}</p>
+        )}
+      </div>
+    </>
+  );
+
   return (
     <Tabs value={tab} onValueChange={setTab} className="w-full">
               <TabsList className="grid w-full grid-cols-2 mb-6">
@@ -198,6 +277,12 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
               </TabsList>
 
               <TabsContent value="login">
+                {googleOn && (
+                  <div className="mb-6 space-y-4">
+                    <GoogleSignInButton text="signin_with" onCredential={handleGoogleLogin} onUnavailable={googleUnavailable} />
+                    <OrDivider />
+                  </div>
+                )}
                 <form onSubmit={loginForm.handleSubmit(handleLogin)} className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="login-email">Email</Label>
@@ -255,16 +340,10 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                     Log in
                   </Button>
                 </form>
-                {googleClientId && (
-                  <div className="mt-6 space-y-4">
-                    <OrDivider />
-                    <GoogleSignInButton text="signin_with" onCredential={handleGoogleLogin} />
-                  </div>
-                )}
               </TabsContent>
 
               <TabsContent value="signup">
-                <form onSubmit={signupForm.handleSubmit(handleSignup)} className="space-y-4">
+                <form onSubmit={signupForm.handleSubmit(handleSignup, showMissingTerms)} className="space-y-4">
                   <div className="space-y-3">
                     <Label id="signup-role">I am a</Label>
                     <RadioGroup
@@ -287,6 +366,27 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                       </div>
                     </RadioGroup>
                   </div>
+
+                  {googleOn && (
+                    <>
+                      {signupEssentials}
+                      {/* inert while the terms (and an exhibitor's business details) are missing: Google's button is an iframe, so it can't be disabled from here. */}
+                      <div
+                        className={googleSignupReady ? undefined : 'pointer-events-none opacity-50'}
+                        {...(googleSignupReady ? {} : ({ inert: '' } as Record<string, string>))}
+                      >
+                        <GoogleSignInButton text="signup_with" onCredential={handleGoogleSignup} onUnavailable={googleUnavailable} />
+                      </div>
+                      {!googleSignupReady && (
+                        <p className="text-center text-xs text-muted-foreground">
+                          {signupUserType === 'exhibitor'
+                            ? 'To sign up with Google, enter your business name and phone, and accept the terms above.'
+                            : 'To sign up with Google, accept the terms above.'}
+                        </p>
+                      )}
+                      <OrDivider />
+                    </>
+                  )}
 
                   <div className="space-y-2">
                     <Label htmlFor="signup-name">Full name</Label>
@@ -381,94 +481,13 @@ export function AuthPanel({ initialTab = 'login', initialUserType = 'visitor', o
                     )}
                   </div>
 
-                  {signupUserType === 'exhibitor' && (
-                    <>
-                      <div className="space-y-2">
-                        <Label htmlFor="signup-company">Business name</Label>
-                        <div className="relative">
-                          <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            id="signup-company"
-                            aria-invalid={!!signupForm.formState.errors.companyName}
-                            aria-describedby={signupForm.formState.errors.companyName ? 'signup-company-error' : undefined}
-                            type="text"
-                            autoComplete="organization"
-                            placeholder="ABC Enterprises Pvt. Ltd."
-                            className="pl-10"
-                            {...signupForm.register('companyName')}
-                          />
-                        </div>
-                        {signupForm.formState.errors.companyName && (
-                          <p id="signup-company-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.companyName.message}</p>
-                        )}
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="signup-phone">Phone</Label>
-                        <div className="relative">
-                          <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                          <Input
-                            id="signup-phone"
-                            aria-invalid={!!signupForm.formState.errors.phone}
-                            aria-describedby={signupForm.formState.errors.phone ? 'signup-phone-error' : undefined}
-                            type="tel"
-                            autoComplete="tel"
-                            placeholder="+91 98765 43210"
-                            className="pl-10"
-                            {...signupForm.register('phone')}
-                          />
-                        </div>
-                        {signupForm.formState.errors.phone && (
-                          <p id="signup-phone-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.phone.message}</p>
-                        )}
-                      </div>
-                    </>
-                  )}
-
-                  <div className="space-y-2">
-                    <div className="flex items-start gap-3">
-                      <Checkbox
-                        id="signup-terms"
-                        aria-invalid={!!signupForm.formState.errors.acceptedTerms}
-                        aria-describedby={signupForm.formState.errors.acceptedTerms ? 'signup-terms-error' : undefined}
-                        checked={acceptedTerms}
-                        onCheckedChange={(checked) => signupForm.setValue('acceptedTerms', checked === true, { shouldValidate: true })}
-                        className="mt-0.5"
-                      />
-                      <Label htmlFor="signup-terms" className="text-sm font-normal leading-snug text-muted-foreground cursor-pointer">
-                        I agree to the{' '}
-                        <Link to="/terms" className="text-primary hover:underline">Terms of Service</Link> and{' '}
-                        <Link to="/privacy" className="text-primary hover:underline">Privacy Policy</Link>.
-                      </Label>
-                    </div>
-                    {signupForm.formState.errors.acceptedTerms && (
-                      <p id="signup-terms-error" role="alert" className="text-sm text-destructive">{signupForm.formState.errors.acceptedTerms.message}</p>
-                    )}
-                  </div>
+                  {!googleOn && signupEssentials}
 
                   <Button type="submit" className="w-full" disabled={isLoading}>
                     {isLoading ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : null}
                     Create account
                   </Button>
                 </form>
-                {googleClientId && (
-                  <div className="mt-6 space-y-4">
-                    <OrDivider />
-                    {/* inert while the terms (and an exhibitor's business details) are missing: Google's button is an iframe, so it can't be disabled from here. */}
-                    <div
-                      className={googleSignupReady ? undefined : 'pointer-events-none opacity-50'}
-                      {...(googleSignupReady ? {} : ({ inert: '' } as Record<string, string>))}
-                    >
-                      <GoogleSignInButton text="signup_with" onCredential={handleGoogleSignup} />
-                    </div>
-                    {!googleSignupReady && (
-                      <p className="text-center text-xs text-muted-foreground">
-                        {signupUserType === 'exhibitor'
-                          ? 'To sign up with Google, enter your business name and phone, and accept the terms above.'
-                          : 'To sign up with Google, accept the terms above.'}
-                      </p>
-                    )}
-                  </div>
-                )}
               </TabsContent>
             </Tabs>
   );
