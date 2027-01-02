@@ -131,7 +131,7 @@ export default function PlatformUserDetail() {
           </Fact>
           {user.workspaces.map((w) => (
             <Fact key={`${w.kind}-${w.id}`} label={w.kind === "organizer" ? (w.owner ? "Organizer" : "On the team of organizer") : (w.owner ? "Exhibitor business" : "On the team of exhibitor")}>
-              <Link to={`/platform/${w.kind}s/${w.id}`} className="text-primary hover:underline">{w.name || "No name yet"}</Link>
+              <Link to={w.kind === "organizer" ? `/platform/organizers/${w.id}` : `/platform/exhibitors/${w.id}`} className="text-primary hover:underline">{w.name || "No name yet"}</Link>
             </Fact>
           ))}
         </dl>
