@@ -14,8 +14,7 @@ test.describe("My Tickets", () => {
     await page.getByLabel("Full Name").fill("E2E Protected Route Visitor");
     await page.locator("#signup-email").fill(`e2e-protected-route-${Date.now()}@example.com`);
     await page.locator("#signup-password").fill(PASSWORD);
-    await page.locator("#signup-confirm-password").fill(PASSWORD);
-    await expect(page.getByRole("radio", { name: "Visitor" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Buy tickets" })).toBeChecked();
     await page.getByRole("checkbox", { name: /agree to the Terms of Service/i }).check();
     await page.getByRole("button", { name: "Create Account" }).click();
 

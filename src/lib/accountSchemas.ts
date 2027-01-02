@@ -25,14 +25,12 @@ export const signupSchema = z
     fullName: z.string().check(z.trim(), z.minLength(2, "Name must be at least 2 characters"), z.maxLength(100, "Name must be at most 100 characters")),
     email: email(),
     password: strongPassword(),
-    confirmPassword: z.string(),
     userType: z.enum(["visitor", "exhibitor", "organizer"]),
     companyName: z.optional(z.string().check(z.trim(), z.maxLength(160, "Business name must be at most 160 characters"))),
     phone: z.optional(z.string().check(z.trim(), z.maxLength(32, "Phone number must be at most 32 characters"), z.regex(/^[0-9+()\-\s]*$/, "Phone number contains invalid characters"))),
     acceptedTerms: z.boolean().check(z.refine((accepted) => accepted, "You must accept the Terms of Service and Privacy Policy")),
   })
   .check(
-    samePassword(),
     z.superRefine((data: { userType: string; companyName?: string; phone?: string }, ctx) => {
       // Exhibitors register a business, so we need its name and a contact number.
       if (data.userType !== "exhibitor") return;

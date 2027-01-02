@@ -12,7 +12,7 @@ async function check(schema: unknown, values: object) {
 }
 
 const PASSWORD = "Passw0rd!Passw0rd!";
-const visitor = { fullName: " Asha Rao ", email: " asha@example.com ", password: PASSWORD, confirmPassword: PASSWORD, userType: "visitor", companyName: "", phone: "", acceptedTerms: true };
+const visitor = { fullName: " Asha Rao ", email: " asha@example.com ", password: PASSWORD, userType: "visitor", companyName: "", phone: "", acceptedTerms: true };
 
 describe("account forms", () => {
   it("sign in: an email address and a password, spaces around the address don't matter", async () => {

@@ -112,7 +112,7 @@ test.describe("Header profile menu", () => {
     await expect(link).toHaveAttribute("href", "/auth?tab=signup&as=organizer&redirect=%2Fhost%2Fexhibitions%2Fnew");
     await link.click();
     await expect(page.getByRole("tab", { name: "Sign up" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("radio", { name: "Organizer" })).toBeChecked();
+    await expect(page.getByRole("radio", { name: "Run events" })).toBeChecked();
   });
 });
 

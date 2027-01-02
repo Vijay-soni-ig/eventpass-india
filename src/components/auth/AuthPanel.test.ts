@@ -63,7 +63,7 @@ describe("AuthPanel", () => {
   });
 
   it("keeps the terms next to the Create account button when Google is off", async () => {
-    const parts = ["#signup-name", "#signup-confirm-password", "#signup-terms", "button[type=submit]"];
+    const parts = ["#signup-name", "#signup-password", "#signup-terms", "button[type=submit]"];
     const container = await open("signup", null);
     expect(order(container, parts)).toEqual(parts);
     expect(container.querySelector("[role=separator]")).toBeNull();
